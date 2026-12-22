@@ -271,7 +271,7 @@ A compiled setup action inherits the caller’s stdin, stdout and stderr directl
 
 ### upgrade
 
-`starbay-outpost upgrade TOOL --latest` looks up the publisher’s stable release for the host architecture. Use `codex`, `gh`, `herdr-core` (the `hc` launcher), `mise` or `tree-sitter`. Codex requires `agents.codex = true`. Without `--latest`, the command targets the compiled version and checksum. Both previews skip the package download, lock and log. Only `--latest` requests metadata.
+`starbay-outpost upgrade TOOL --latest` looks up the publisher’s stable release for the host architecture. Use `codex`, `gh`, `mise`, `rex` or `tree-sitter`. Codex requires `agents.codex = true`. Without `--latest`, the command targets the compiled version and checksum. Both previews skip the package download, lock and log. Only `--latest` requests metadata.
 
 Add `--yes` as root to perform the upgrade. Each `--latest` invocation resolves the version, URL and SHA-256 once. If the publisher releases a new version between preview and confirmation, the confirmed command targets that new release. It prints its own plan, uses the apply trust checks and lock, and skips other resources and extension probes. An up-to-date launcher stays in place. A failed lookup stops the command. The previous version directory remains available. [Verification and recovery](operations.md#upgrade-one-workbench-tool)
 

@@ -36,16 +36,16 @@ var workbenchTools = []system.Tool{
 			SHA256:    "b661012cb007e5bb27ddc95946c1a4280d266f93af0c99cae7623b7480b72024",
 			Launchers: map[string]string{"gh": "gh_2.106.1_linux_arm64/bin/gh"},
 		}},
-	{Name: "herdr-core", Version: "0.1.23", Format: "tar.gz",
+	{Name: "rex", Version: "1.0.1", Format: "tar.gz",
 		AMD64: system.Asset{
-			URL:       "https://releases.herdr.dev/core/0.1.23/herdr-core-linux-x86_64.tar.gz",
-			SHA256:    "c2779a183d8dae5183e08a3492b7fcb24e95d5da26386428365a884a9c02066d",
-			Launchers: map[string]string{"hc": "herdr-core"},
+			URL:       "https://blob.superlogical.com/download/rex/stable/fd6318a2a8b1aeb29f554dc25d55aaaa8febbdb0/rex-linux-amd64.tar.gz",
+			SHA256:    "5edbd023e837b88cc376b547ac0c8408091930ba61cb941e5b429da1e22a19ac",
+			Launchers: map[string]string{"rex": "rex"},
 		},
 		ARM64: system.Asset{
-			URL:       "https://releases.herdr.dev/core/0.1.23/herdr-core-linux-aarch64.tar.gz",
-			SHA256:    "7ea2d4a3ed1d5b8b93331f72666aabf6e219dc73c1791a84ab4ff4a6ef93483d",
-			Launchers: map[string]string{"hc": "herdr-core"},
+			URL:       "https://blob.superlogical.com/download/rex/stable/fd6318a2a8b1aeb29f554dc25d55aaaa8febbdb0/rex-linux-arm64.tar.gz",
+			SHA256:    "8668f9a895c444e18c6df83094e290cdb920c5ae7cbc92eb4d3e12fc10d05cea",
+			Launchers: map[string]string{"rex": "rex"},
 		}},
 	{Name: "codex", Version: "0.175.0", Format: "tar.gz",
 		AMD64: system.Asset{

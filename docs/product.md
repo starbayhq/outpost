@@ -1,6 +1,6 @@
 # Product and scope
 
-Starbay Outpost helps one developer turn a fresh Ubuntu server into an always-on development machine. The server holds the repositories, tools and running jobs. Connect from a local macOS or Linux machine over SSH. Use the persistent terminal (`hc`) for sessions you want to return to after disconnecting.
+Starbay Outpost helps one developer turn a fresh Ubuntu server into an always-on development machine. The server holds the repositories, tools and running jobs. Connect from a local macOS or Linux machine over SSH. To return to the same shell after disconnecting, [set up a Rex session](operations.md#reconnect-to-a-coding-session). Interactive access needs a compatible Rex client.
 
 ## Who it is for
 
@@ -10,7 +10,7 @@ Outpost is for a developer who is comfortable with SSH and owns a VPS or spare s
 
 The operator creates the machine, supplies SSH keys and retains provider console or rescue access. Outpost configures that host and checks its health on demand. It sends no telemetry and needs no resident process, cloud credentials or provider API. You can use it without Starbay Pilot or any other agent.
 
-The first target is Ubuntu Server 26.04 LTS on amd64. Installation and host changes require systemd as PID 1. Arm64 is experimental and requires `--allow-experimental-platform` for the installer and commands that check the platform. Other platforms are outside v1. [Platform gate](architecture.md#platform-gate) · [Roadmap](roadmap.md)
+The first target is Ubuntu Server 26.04 LTS on amd64. Installation and host changes require systemd as PID 1. [Rex](workbench.md) requires SSE4.2 on amd64. Arm64 is experimental and requires `--allow-experimental-platform` for the installer and commands that check the platform. Other platforms are outside v1. [Platform gate](architecture.md#platform-gate) · [Roadmap](roadmap.md)
 
 ## Intended workflow
 
@@ -42,7 +42,7 @@ Use the [configuration reference](cli.md#configuration) to choose what to enable
 11. **Inspect, plan, approve and log.** With `--exit-code`, `plan` and `status` return 10 for pending changes. Status also counts script checks and operation attempts that need attention. Apply logs the commands it runs after you approve pending changes.
 12. **Name the next human step.** Show the exact command to run.
 13. **Start small.** The tuning switch adds a 4 GiB swap file when no swap is active, the swap paths are free and `/` has at least 8 GiB available. Its sysctl file sets swappiness to 10.
-14. **Terminal first.** Use Bash, Neovim with the LazyVim starter, ripgrep (`rg`), fd, fzf, jq, Git, and herdr-core (`hc`) as the persistent terminal.
+14. **Terminal first.** Use Bash, Neovim with the LazyVim starter, ripgrep (`rg`), fd, fzf, jq, Git and Rex. The developer runs a personal Rex server on demand.
 15. **Show the evidence.** State the limits and when behavior was last verified.
 
 ## What v1 must prove
@@ -50,7 +50,7 @@ Use the [configuration reference](cli.md#configuration) to choose what to enable
 - A documented path from a fresh VM to a working non-root SSH shell on disposable DigitalOcean and Hetzner instances.
 - An unchanged configuration can be reapplied without unexpected changes. Interrupted work can be recovered without reinstalling the OS.
 - Existing keys and unmanaged files are preserved. The default setup opens no new public listeners.
-- Terminal sessions and intended background jobs survive a client disconnect. Across reboot, only services explicitly configured to resume are expected to do so. There is no promise that terminal sessions survive reboot.
+- With lingering enabled, the same Rex shell and its running jobs survive the last developer logout. Confirm this by reconnecting from a client. After a reboot, expect only services configured to restart.
 - At least one documented end-to-end restore onto a fresh host passes before migration support is claimed.
 
 ## Design influences and non-goals

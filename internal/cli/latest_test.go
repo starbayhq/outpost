@@ -33,8 +33,15 @@ func githubRelease(tag, url, digest string) string {
 	return fmt.Sprintf(`{"tag_name":%q,"draft":false,"prerelease":false,"assets":[{"name":%q,"state":"uploaded","browser_download_url":%q,"digest":"sha256:%s"}]}`, tag, path.Base(url), url, digest)
 }
 
+const rexCommit = "0123456789abcdef0123456789abcdef01234567"
+
+func rexFeed(version, arch, url, digest string) string {
+	return fmt.Sprintf(`{"schemaVersion":1,"product":"rex","channel":"stable","version":%q,"commit":%q,"artifacts":[{"os":"linux","arch":%q,"filename":%q,"downloadUrl":%q,"sha256":%q}]}`,
+		version, rexCommit, arch, path.Base(url), url, digest)
+}
+
 func TestLatestUpgrade(t *testing.T) {
-	for _, tool := range []string{"codex", "gh", "herdr-core", "mise", "tree-sitter"} {
+	for _, tool := range []string{"codex", "gh", "mise", "rex", "tree-sitter"} {
 		for _, arch := range []string{"amd64", "arm64"} {
 			t.Run(tool+"/"+arch, func(t *testing.T) {
 				f := &releaseHost{Fake: upgradeHost()}
@@ -53,9 +60,9 @@ func TestLatestUpgrade(t *testing.T) {
 					tag = "rust-" + tag
 				}
 				f.response = githubRelease(tag, url, digest)
-				if tool == "herdr-core" {
-					key := map[string]string{"amd64": "linux-x86_64", "arm64": "linux-aarch64"}[arch]
-					f.response = fmt.Sprintf(`{"version":%q,"targets":{%q:{"url":%q,"sha256":%q}}}`, next, key, url, digest)
+				if tool == "rex" {
+					url = "https://blob.superlogical.com/download/rex/stable/" + rexCommit + "/rex-linux-" + arch + ".tar.gz"
+					f.response = rexFeed(next, arch, url, digest)
 				}
 				var link, from, to string
 				for name, member := range asset.Launchers {
@@ -154,5 +161,53 @@ func TestLatestRefusals(t *testing.T) {
 		if code == 0 || len(f.lookups) != 0 || len(f.Mutations()) != 0 {
 			t.Fatal(code, f.lookups, f.Mutations())
 		}
+	}
+}
+
+func TestRexStableFeed(t *testing.T) {
+	seed, _ := components.WorkbenchTool(config.Config{}, "rex")
+	const link = "/usr/local/bin/rex"
+	const original = "/opt/outpost/rex-0.0.1/rex"
+	host := func(feed string) *releaseHost {
+		f := &releaseHost{Fake: upgradeHost(), response: feed}
+		f.File(original, "keep", 0, 0755)
+		f.Link(link, original)
+		return f
+	}
+	asset := seed.AMD64
+	release := rexFeed(seed.Version, "amd64", asset.URL, asset.SHA256)
+	commit := path.Base(path.Dir(asset.URL))
+	release = strings.Replace(release, rexCommit, commit, 1)
+	f := host(release)
+	code, out, diag := run(f, "upgrade", "rex", "--latest")
+	if code != 0 || !strings.Contains(out, asset.URL) || !strings.Contains(out, "https://www.superlogical.com/terms") ||
+		diag != "" || len(f.Mutations()) != 0 {
+		t.Fatal(code, out, diag, f.Mutations())
+	}
+	good := rexFeed("9000.0.0", "amd64", strings.Replace(asset.URL, commit, rexCommit, 1), strings.Repeat("a", 64))
+	for name, feed := range map[string]string{
+		"unknown schema":     strings.Replace(good, `"schemaVersion":1`, `"schemaVersion":2`, 1),
+		"product":            strings.Replace(good, `"rex"`, `"other"`, 1),
+		"channel":            strings.ReplaceAll(good, "stable", "preview"),
+		"short commit":       strings.ReplaceAll(good, rexCommit, rexCommit[:39]),
+		"bad commit":         strings.ReplaceAll(good, rexCommit, strings.Repeat("z", 40)),
+		"mismatched commit":  strings.Replace(good, rexCommit, commit, 1),
+		"foreign origin":     strings.Replace(good, "blob.superlogical.com", "example.com", 1),
+		"wrong os":           strings.Replace(good, `"linux"`, `"darwin"`, 1),
+		"wrong arch":         strings.Replace(good, "amd64", "arm64", 1),
+		"wrong archive":      strings.ReplaceAll(good, ".tar.gz", "-musl.tar.gz"),
+		"missing hash":       strings.Replace(good, strings.Repeat("a", 64), "", 1),
+		"duplicate":          strings.TrimSuffix(good, "]}") + "," + strings.Split(good, "[")[1],
+		"conflicting commit": strings.ReplaceAll(release, commit, rexCommit),
+		"conflicting digest": strings.Replace(release, asset.SHA256, strings.Repeat("b", 64), 1),
+		"unstable version":   strings.Replace(good, "9000.0.0", "9000.0.0-preview.1", 1),
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := host(feed)
+			code, out, diag := run(f, "upgrade", "rex", "--latest", "--yes")
+			if code != 1 || out != "" || diag == "" || len(f.Mutations()) != 0 || f.Nodes[link].Target != original {
+				t.Fatal(code, out, diag, f.Mutations())
+			}
+		})
 	}
 }

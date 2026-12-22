@@ -164,7 +164,7 @@ func checkCodingBox(t *testing.T, name string) {
 	f.File("/etc/outpost/config.toml", codingBox, 0, 0644)
 	runMachine(t, f, name, 0, "doctor", "--compact")
 	plan := runMachine(t, f, name, 10, "plan", "--compact", "--exit-code")
-	for _, id := range []string{"account/user-account:dev", "workbench/tool:codex", "workbench/tool:herdr-core",
+	for _, id := range []string{"account/user-account:dev", "workbench/tool:codex", "workbench/tool:rex",
 		"workbench/home:.bashrc", "workbench/home:.codex/AGENTS.md", "workbench/home:.config/mise/config.toml",
 		"workspace/dev-dir:projects/scratch", operation} {
 		if !strings.Contains(plan, "pending  "+id+"  ") {

@@ -100,7 +100,7 @@ func FreshCloud() *Fake {
 // configuration. Managed launchers and home entries let tests focus on extensions.
 func Workbench() *Fake {
 	f := systemtest.Workbench()
-	for _, name := range []string{"mise", "tree-sitter", "gh", "herdr-core"} {
+	for _, name := range []string{"mise", "tree-sitter", "gh", "rex"} {
 		tool, ok := components.WorkbenchTool(outpost.Config{}, name)
 		if !ok || f.InstallTool(context.Background(), tool) != nil {
 			panic("cannot seed Workbench fixture for " + name)

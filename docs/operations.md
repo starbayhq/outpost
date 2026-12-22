@@ -42,7 +42,9 @@ starbay-outpost init --print --developer dev
 
 Choose the account you want. With approval, run `starbay-outpost init --developer dev` to create the file. Read `/etc/outpost/config.toml` and adjust the [switches](cli.md#configuration) before continuing. In particular, review the SSH, firewall and Bash changes. Run `starbay-outpost doctor` and resolve any `fail` finding. Review warnings and unknowns too.
 
-Run `starbay-outpost plan` and [read each proposed change](cli.md#plan-and-status). Apply has no rollback. Only when you approve the work, run `starbay-outpost apply` and confirm the plan it shows. For automation, [bind approval to the reviewed plan ID](cli.md#apply). Save the log path and repeat plan and status. [Verify the developer login](#verify-developer-ssh-access) before closing your original session. If you changed SSH or the firewall, verify a second root login by key as well.
+Run `starbay-outpost plan` and [read each proposed change](cli.md#plan-and-status). If `workbench/tool:rex` is pending, check [Rex’s CPU requirements](https://www.superlogical.com/rex/docs/linux/installation) and review [Superlogical’s license](https://www.superlogical.com/terms). The download during apply counts as acceptance.
+
+Apply has no rollback. Only when you approve the work, run `starbay-outpost apply` and confirm the plan it shows. For automation, [bind approval to the reviewed plan ID](cli.md#apply). Save the log path and repeat plan and status. [Verify the developer login](#verify-developer-ssh-access) before closing your original session. If you changed SSH or the firewall, verify a second root login by key as well.
 
 ## First login as the developer
 
@@ -54,24 +56,35 @@ Start a fresh developer login after apply. If you opted into the Bash PATH block
 4. With `agents.codex = true`, check `command -v codex` and `codex --version` before signing in yourself with `codex login`. Keep login links and codes out of chat.
 5. If Outpost prepared Docker and rootless setup is still needed, run `dockerd-rootless-setuptool.sh install` as the developer. A preserved vendor configuration needs its own review.
 
-The managed launchers for `gh`, `tree-sitter`, `hc` (herdr-core) and optional `codex` live in `/usr/local/bin`. Claude Code has a separate [vendor setup](https://code.claude.com/docs/en/setup).
+The managed launchers for `gh`, `tree-sitter`, `rex` and optional `codex` live in `/usr/local/bin`. Claude Code has a separate [vendor setup](https://code.claude.com/docs/en/setup).
 
 ### Reconnect to a coding session
 
-After checking `hc --version`, run the following in an interactive developer login to open a shell named `work` in the projects directory. Use an unused name. If the terminal already exists, skip the first command.
+Outpost installs the Rex executable. You run a personal server as the developer and connect over [SSH](https://www.superlogical.com/rex/docs/linux/remote-access). This uses your existing login and opens no additional network port. To type into a Rex terminal, use a [compatible client](https://www.superlogical.com/rex/docs/installation) such as Rex for Mac. The Linux CLI can manage sessions but has no interactive attach command.
+
+In a fresh developer login, check the executable and whether systemd keeps your user manager running after you log out.
 
 ```sh
-cd ~/projects && hc run --bg --name work
-hc attach work
+command -v rex
+rex version
+loginctl show-user "$USER" -p Linger
 ```
 
-Open a trusted repository in that shell and start your coding agent there. Press Ctrl+backslash to detach. On the next SSH login, use `hc attach work` to resume. `hc ls` lists the running terminals and can start the per-user service. A reboot ends the running shell.
+Expect `/usr/local/bin/rex` for the managed copy and `Linger=yes`. Without lingering, the last logout can remove the socket and end your sessions. Outpost’s rootless Docker preparation normally creates the linger marker. If lingering is off, ask the operator to review the change. With approval, the operator can run [`loginctl enable-linger dev`](https://manpages.ubuntu.com/manpages/resolute/man1/loginctl.1.html) as root for the chosen account. Recheck the result as the developer.
+
+To start work, run `rex ls` as the developer. It can start your personal Rex server. If you don’t already have a session called `work`, create one in your projects directory.
+
+```sh
+rex new work --cwd "$HOME/projects"
+```
+
+In [Rex for Mac](https://www.superlogical.com/rex/docs/reference/mac-actions), choose **Add Remote Host…** and enter `ssh://dev@example.com` with your verified account and host. Select `work`, open your repository and start your tools there. Choose **Disconnect Host…** when you leave. Choose **Connect Host…** and select the same session when you return. Restarting the server or rebooting the machine ends the running shell, even if Rex restores the layout.
 
 ## Daily workflow
 
 Use separate SSH logins for administration and daily work. Log in as root to install Outpost and run `apply`. Connect from macOS or Linux as the non-root developer for code, terminals and agents. Outpost grants the developer no sudo. Keep provider console or rescue access. When `apply` creates the developer, verify that login from a second terminal before closing the root session. The optional Tailscale switch installs the package and leaves enrollment to you. Keep public SSH for recovery. [Tailscale setup](baseline.md#tailscale)
 
-Use the persistent terminal to keep sessions alive through client disconnects. For jobs that should resume after reboot, configure systemd or another verified process manager. Commit source to version control and push it to a remote you control, or include uncommitted work in backups. Use SSH local forwarding for private web services.
+For jobs that should resume after reboot, configure systemd or another verified process manager. Commit source to version control and push it to a remote you control, or include uncommitted work in backups. Use SSH local forwarding for private web services.
 
 Monitor disk space and security updates, including whether the host needs a reboot. Schedule reboots and OS maintenance explicitly. See the [security rules](security.md) before changing access or network policy.
 
@@ -116,6 +129,8 @@ starbay-outpost upgrade codex --latest --yes
 ```
 
 Check `command -v codex` and `codex --version` in the developer session. A user installation earlier on PATH can hide `/usr/local/bin/codex`. An ordinary apply preserves existing tools. The [upgrade command](cli.md#upgrade) accepts one enabled Workbench tool and leaves the previous release on disk.
+
+For Rex, preview with `starbay-outpost upgrade rex --latest`. A confirmed upgrade switches the launcher and leaves any personal server running. As the developer, compare `rex version` with `rex server status` for an active session. The [running server can still use the earlier version](https://www.superlogical.com/rex/docs/linux/upgrading). Save work and arrange downtime before any restart.
 
 If an upgrade fails, inspect the launcher with `readlink /usr/local/bin/codex` before retrying. A failed download or checksum leaves the old link in place. An interruption after publication can leave a new directory with no launcher. Confirm that it is unused and move it aside before retrying. Outpost refuses to reuse an occupied directory, replace a foreign link or downgrade a newer release.
 
@@ -232,13 +247,13 @@ There is no remove command. This manual checklist covers the stock program and t
 Review SSH, firewall rules, tuning, Docker, Tailscale and any custom resources separately. Removing the binary leaves those changes in place. Use the developer login for home files and root for system files. Skip any step you haven’t authorized.
 
 1. **Developer home.** As the developer, delete the lines from `# >>> outpost PATH >>>` to `# <<< outpost PATH <<<` in `~/.bashrc`. Remove `~/.codex/AGENTS.md`, `~/.config/mise/config.toml` and `~/.config/nvim` only if you have not made them your own. `~/projects` holds your work.
-2. **Tools.** Check that each launcher points into `/opt/outpost`, then remove the links and directories. Leave out `codex` if it was not installed.
+2. **Tools.** Save your work and close Rex sessions before removing Rex. Check that each launcher points into `/opt/outpost`, then remove the links and directories. Leave out `codex` if it was not installed.
 
    ```sh
-   ls -l /usr/local/bin/mise /usr/local/bin/tree-sitter /usr/local/bin/gh /usr/local/bin/hc /usr/local/bin/codex
-   rm /usr/local/bin/mise /usr/local/bin/tree-sitter /usr/local/bin/gh /usr/local/bin/hc /usr/local/bin/codex
+   ls -l /usr/local/bin/mise /usr/local/bin/tree-sitter /usr/local/bin/gh /usr/local/bin/rex /usr/local/bin/codex
+   rm /usr/local/bin/mise /usr/local/bin/tree-sitter /usr/local/bin/gh /usr/local/bin/rex /usr/local/bin/codex
    rm -r /opt/outpost/mise-2026.12.6 /opt/outpost/tree-sitter-0.27.2 /opt/outpost/gh-2.106.1 \
-     /opt/outpost/herdr-core-0.1.23 /opt/outpost/codex-0.175.0
+     /opt/outpost/rex-1.0.1 /opt/outpost/codex-0.175.0
    ```
 
 3. **fd link.** If `readlink /usr/local/bin/fd` prints `/usr/bin/fdfind`, run `rm /usr/local/bin/fd`.

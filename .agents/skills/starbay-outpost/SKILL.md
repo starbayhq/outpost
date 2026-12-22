@@ -15,6 +15,8 @@ First installation is for a fresh Ubuntu Server 26.04 LTS machine with systemd. 
 
 Keep approval to install separate from approval to apply a live plan. Never treat a missing installation during a health check as a setup request.
 
+If the plan includes a Rex download, check SSE4.2 on amd64 and confirm the owner accepts [Superlogical’s license](https://www.superlogical.com/terms) before proceeding. Interactive use requires a compatible Rex client. For [sessions across logout](../../../docs/operations.md#reconnect-to-a-coding-session), verify developer lingering separately. Use Workbench status to inspect the launcher. Avoid `rex ls` in read-only checks because it can start a personal server.
+
 ## Identify an installed machine
 
 Match the target to the owner’s inventory before connecting. Check the authorized login with `id -un` and set `r` to the trusted installed path, usually `/usr/local/bin/starbay-outpost`.
@@ -56,7 +58,7 @@ Do the terminal work and verify it. A question authorizes inspection only. Verif
 
 - **Setup.** Review the full root plan, including access changes, replacements and service effects. Stop on unrelated work. For an approved noninteractive apply, use `"$r" apply --yes --expect-plan ID` with the original `plan_id` from `plan --exit-code --json`. Skip a clean plan. If the ID is missing or refused, inspect again and explain the difference. Never drop the guard. Keep the administration session open. Verify a fresh developer login and, after SSH or firewall changes, a fresh root key login. Repeat plan and status.
 - **Files only.** Require `files_only_eligible: true` and approval for every listed creation and replacement. Use `"$r" apply --files-only --yes --expect-plan ID`. The ID alone does not restrict execution. Never omit `--files-only` to clear a refusal. Checks can fail after files change. Review plan and status before another attempt.
-- **Upgrade.** After preview and approval to install the latest stable version, use `"$r" upgrade codex --latest --yes` as root. Each call resolves the release again. Repeat the preview and verify `codex --version` as the developer. The syntax also accepts `gh`, `mise`, `tree-sitter` and `herdr-core`. Omitting `--latest` targets the compiled pin.
+- **Upgrade.** After preview and approval to install the latest stable version, use `"$r" upgrade codex --latest --yes` as root. Each call resolves the release again. Repeat the preview and verify `codex --version` as the developer. The syntax also accepts `gh`, `mise`, `rex` and `tree-sitter`. Omitting `--latest` targets the compiled pin. For Rex, check `rex version` as the developer. A running server can still use the previous version. Restarting it ends running shells and needs separate approval.
 - **Operation.** `"$r" run COMPONENT/NAME` runs immediately as declared. Dispatch requires root and records an attempt even for a read-only developer action. Protect raw child streams. Check the exit, verify the intended outcome and recheck status. Exit 4 can indicate lock contention. Never remove the lock or blindly retry a failed operation.
 
 Keep credentials and keys out of chat, arguments and logs. Leave secret entry to the owner via protected stdin to `secret NAME`. Summarize the target, commands and exits, relevant IDs, observed changes, remaining uncertainty and next action. Omit sensitive output.

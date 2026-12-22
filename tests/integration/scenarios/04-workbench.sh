@@ -20,9 +20,10 @@ done <<'TOOLS'
 mise mise-2026.12.6
 tree-sitter tree-sitter-0.27.2
 gh gh-2.106.1
-hc herdr-core-0.1.23
+rex rex-1.0.1
 codex codex-0.175.0
 TOOLS
+as_dev /usr/local/bin/rex version | grep -Fx 'rex 1.0.1'
 as_dev python3 -IB - <<'PY'
 import os, tomllib
 from pathlib import Path

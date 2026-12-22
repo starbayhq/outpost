@@ -13,9 +13,10 @@ workbench
   pending  workbench/tool:gh  Install gh 2.106.1 (amd64) in /opt/outpost/gh-2.106.1 and link /usr/local/bin/gh.
            https://github.com/cli/cli/releases/download/v2.106.1/gh_2.106.1_linux_amd64.tar.gz
            SHA-256 1bbab1a7006c882dcfb729ea48dd592958b0a681b38da26692018f941955266d
-  pending  workbench/tool:herdr-core  Install herdr-core 0.1.23 (amd64) in /opt/outpost/herdr-core-0.1.23 and link /usr/local/bin/hc.
-           https://releases.herdr.dev/core/0.1.23/herdr-core-linux-x86_64.tar.gz
-           SHA-256 c2779a183d8dae5183e08a3492b7fcb24e95d5da26386428365a884a9c02066d
+  pending  workbench/tool:rex  Install rex 1.0.1 (amd64) in /opt/outpost/rex-1.0.1 and link /usr/local/bin/rex.
+           https://blob.superlogical.com/download/rex/stable/fd6318a2a8b1aeb29f554dc25d55aaaa8febbdb0/rex-linux-amd64.tar.gz
+           SHA-256 5edbd023e837b88cc376b547ac0c8408091930ba61cb941e5b429da1e22a19ac
+           Downloading Rex indicates acceptance of https://www.superlogical.com/terms.
   pending  workbench/tool:codex  Install codex 0.175.0 (amd64) in /opt/outpost/codex-0.175.0 and link /usr/local/bin/codex.
            https://github.com/openai/codex/releases/download/rust-v0.175.0/codex-package-x86_64-unknown-linux-musl.tar.gz
            SHA-256 b9ee41b79c26c8317001828fc6dd4ea30b38c8b191ec53ae8d56bf3148672281

@@ -268,7 +268,7 @@ Preserved foreign entries, manual SSH steps and the manual PATH block are `prese
 
 ### Workbench
 
-`workbench(cfg)` builds, in order: `pinnedTool` for mise, tree-sitter, gh and herdr-core, plus codex when `agents.codex` is true; `homeItem` for `~/projects`, `~/.local/bin`, `~/.config`, `~/.config/mise/config.toml` (Node 26.15.0) and `~/.config/nvim` (the embedded LazyVim starter); `~/.codex/AGENTS.md` when `agents.codex` is true; and `~/.bashrc` when `shell.path_block` is true.
+`workbench(cfg)` starts with a `pinnedTool` for each of mise, tree-sitter, gh and rex, then codex when `agents.codex` is true. The `homeItem` resources cover `~/projects`, `~/.local/bin`, `~/.config`, `~/.config/mise/config.toml` (Node 26.15.0) and `~/.config/nvim` (the embedded LazyVim starter). They also cover `~/.codex/AGENTS.md` when `agents.codex` is true and `~/.bashrc` when `shell.path_block` is true.
 
 ## Engine
 
@@ -386,7 +386,7 @@ The stock installation, common state paths and developer files are listed below.
 | `/opt/outpost/` | root | 0755 | `installTool` or `install.sh` | Absent |
 | `/opt/outpost/.outpost-*/` | root | 0700 | `installTool` stage | Removed on return |
 | `/opt/outpost/<name>-<version>/` | root | 0755 / 0644 | `installTool` | Tool missing |
-| `/usr/local/bin/{mise,tree-sitter,gh,hc}` | root | link | `installTool` | Absent |
+| `/usr/local/bin/{mise,tree-sitter,gh,rex}` | root | link | `installTool` | Absent |
 | `/usr/local/bin/codex` and its version directory | root | link, 0755 | `installTool` | `agents.codex` |
 | `~/projects`, `~/.local/bin`, `~/.config` | developer | umask | `mkdir -p` | Absent |
 | `~/.config/mise/config.toml` | developer | umask | `dd conv=excl` | Absent |

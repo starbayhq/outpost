@@ -23,7 +23,7 @@ for log in sorted(Path("/var/lib/outpost/logs").glob("*")):
         argv = shlex.split(line[1:-1])
         if argv[0] == "apt-get":
             apt.append(argv[1:])
-        if Path(argv[0]).name in {"sh", "bash", "mise", "tree-sitter", "hc", "herdr-core", "gh",
+        if Path(argv[0]).name in {"sh", "bash", "mise", "tree-sitter", "rex", "gh",
                                   "codex", "claude", "nvim", "node"} or argv[0].startswith("/opt/outpost/"):
             raise SystemExit("A root command attempted to run a shell or a workbench program.")
         if argv[0] != "/usr/sbin/runuser":

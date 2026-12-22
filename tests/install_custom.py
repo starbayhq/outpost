@@ -219,7 +219,7 @@ class CustomInstall(unittest.TestCase):
         self.check(self.first)
 
     def test_invalid_names_and_platform(self):
-        for name in ("-option", "../other", "X", "a" * 64, "fd", "mise", "gh", "hc", "tree-sitter", "codex"):
+        for name in ("-option", "../other", "X", "a" * 64, "fd", "mise", "gh", "rex", "tree-sitter", "codex"):
             self.install(name=name, code=2)
         self.install(expected="0" * 63, code=2)
         self.install(name="ls", code=1)

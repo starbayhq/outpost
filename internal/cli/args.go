@@ -178,7 +178,7 @@ var commandHelp = map[string]string{
 	"upgrade": " TOOL [--latest] [--config PATH] [--yes]\n\n" +
 		"Preview the compiled pin or use --latest to look up the publisher's stable release.\n" +
 		"Use --yes as root to verify the download and switch the launcher.\n" +
-		"Tools: codex, gh, herdr-core, mise, tree-sitter.",
+		"Tools: codex, gh, mise, rex, tree-sitter.",
 	"status": " [COMPONENT | COMPONENT/NAME] [--config PATH] [--exit-code] [--compact | --json | -i]\n\n" +
 		"Report resource state. On script rows, check= shows current health and last= shows the most recent attempt.\n" +
 		"History only means a completed failure is the sole reason for attention on that row.\n" +

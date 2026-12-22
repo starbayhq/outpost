@@ -164,7 +164,7 @@ func nextSteps(cfg config.Config, verifyLogin bool) string {
 		"\n  Run mise install. For the starter, check Node with mise exec -- node --version." +
 		"\n  Launch nvim once and let it finish installing plugins and parsers before you quit." +
 		"\n  Set your Git identity with git config --global --edit." +
-		"\n  Run hc in ~/projects to start or reattach to a terminal."
+		"\n  Run rex version. Check for Linger=yes with loginctl show-user \"$USER\" -p Linger before connecting with a Rex client over SSH."
 	if cfg.Codex {
 		steps += "\n  Check codex --version before signing in with codex login."
 	}

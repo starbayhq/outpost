@@ -17,7 +17,7 @@
 
 **Outpost** sets up and maintains your personal, always-on remote development environment. It is part of the Starbay ecosystem.
 
-Your projects and tools live on an Ubuntu server you control. Start a shell there with herdr-core (`hc`). It keeps running through an SSH disconnect, so you can reconnect from another computer. A reboot ends the shell. Outpost itself is one Go program you run on demand. You can use it directly or have a coding agent prepare a plan for your approval.
+Your projects and tools live on an Ubuntu server you control. [Set up Rex](#come-back-to-your-work) to leave a shell running when you disconnect. You can come back to it from another computer with a Rex client. A reboot ends the shell. Outpost itself is one Go program you run on demand. You can use it directly or have a coding agent prepare a plan for your approval.
 
 ```console
 $ starbay-outpost version
@@ -58,7 +58,7 @@ The stock build has five components. The [starter written by init](examples/mini
 | --- | --- |
 | Account | Outpost can create a missing developer account with a locked password and [eligible public keys](docs/security.md#initial-ssh-keys) from root. It grants no sudo and leaves existing accounts alone. |
 | Core | Ubuntu packages include Git, curl, jq, ripgrep, fd, fzf, Neovim and build tools. |
-| Workbench | Pinned mise, Tree-sitter CLI, GitHub CLI, herdr-core and optional Codex. Home files include a Node configuration for mise, the LazyVim starter and an optional Bash PATH block. |
+| Workbench | Pinned mise, Tree-sitter CLI, GitHub CLI, Rex and optional Codex. Home files include a Node configuration for mise, the LazyVim starter and an optional Bash PATH block. |
 | Baseline | The starter enables key-only SSH, UFW, swap and kernel tuning. Tailscale stays off. |
 | Docker | The starter prepares rootless Docker. Review the system service masks and the developer steps after apply. |
 
@@ -77,6 +77,8 @@ On a machine you already manage with Outpost, use the [operator skill](.agents/s
 ## Quick start
 
 For the stock build, start with a **fresh Ubuntu Server 26.04 LTS machine on amd64 with systemd**. Verify its SSH host key independently, use root SSH access by key and keep console or rescue access available. Outpost has no migration step. Multiple SSH drop-ins can take effect together, and writing a new file leaves earlier settings in place.
+
+On amd64, [Rex requires SSE4.2](https://www.superlogical.com/rex/docs/linux/installation). The first approved apply on a fresh machine downloads Rex from Superlogical. Read the [Rex license](https://www.superlogical.com/terms) before approving that plan. Downloading Rex means you accept its terms.
 
 <details>
 <summary>Using arm64?</summary>
@@ -115,14 +117,15 @@ Arm64 is experimental. Use the arm64 archive and pass `--allow-experimental-plat
 
 ## Come back to your work
 
-Log in as the developer and follow the [first login steps](docs/operations.md#first-login-as-the-developer). To start a named terminal in your projects folder, run this once.
+Outpost installs the Rex server and CLI. To use a Rex shell interactively, you need a [Rex client](https://www.superlogical.com/rex/docs/installation) such as Rex for Mac. An ordinary SSH login gives you a separate shell.
+
+Log in as the developer and follow the [first login steps](docs/operations.md#first-login-as-the-developer). Check `loginctl show-user "$USER" -p Linger` for `Linger=yes` so the session can survive your last logout. [If lingering is off](docs/operations.md#reconnect-to-a-coding-session), resolve that first. Create a session called `work` once.
 
 ```sh
-cd ~/projects && hc run --bg --name work
-hc attach work
+rex new work --cwd "$HOME/projects"
 ```
 
-Detach with Ctrl+backslash. After reconnecting, run `hc attach work` to return to that shell.
+In Rex for Mac, choose **Add Remote Host…**, enter `ssh://dev@203.0.113.10` with your account and address, then select `work`. Choose **Disconnect Host…** to leave the shell running. Reconnect to the same host and select `work` again to continue.
 
 | Ask | Or run on the server |
 | --- | --- |
@@ -162,6 +165,6 @@ Starbay is a home for independent, open-source projects for personal computing, 
 
 ## Credits and license
 
-Omarchy inspired the choice of tools. [herdr-core](docs/workbench.md) keeps your shell running. The editor starts with [LazyVim’s starter](THIRD-PARTY-NOTICES.md).
+Omarchy inspired the choice of tools. [Rex](docs/workbench.md) provides the persistent terminal. The editor starts with [LazyVim’s starter](THIRD-PARTY-NOTICES.md).
 
 Outpost’s code is available under the [MIT license](LICENSE). See the [third-party notices](THIRD-PARTY-NOTICES.md) and [artwork guide](branding/README.md).

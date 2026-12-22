@@ -6,6 +6,8 @@ The Starbay Outpost suite has ten scenarios in four independent guest groups. Ea
 
 Use Bash, Python 3, shasum, and OrbStack on the host. Provide both the release directory and the independently reviewed SHA-256 of the **ELF** for that target. The checkout must contain the corresponding project installer and third-party notice. The runner checks the archive manifest, static ELF, installer bytes, starter attribution, and normalized archive headers before creating a guest.
 
+The fresh guest downloads Rex and checks its version as the developer. Downloading Rex indicates acceptance of [Superlogical’s terms](https://www.superlogical.com/terms). An amd64 guest needs [SSE4.2](https://www.superlogical.com/rex/docs/linux/installation).
+
 ```sh
 bash tests/integration/run.sh --arch amd64 --dry-run
 bash tests/integration/run.sh --arch arm64 --allow-experimental-platform --dry-run

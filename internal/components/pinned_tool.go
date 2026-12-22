@@ -63,7 +63,14 @@ func (r *upgrade) Inspect(f system.Facts) (bool, string, error) {
 	}
 	u := r.plan
 	return true, fmt.Sprintf("Switch %s from %s to %s. Keep the previous release.\n%s\nSHA-256 %s",
-		u.Launcher, u.From, u.To, u.URL, u.SHA256), nil
+		u.Launcher, u.From, u.To, u.URL, u.SHA256) + r.tool.downloadNotice(), nil
+}
+
+func (r pinnedTool) downloadNotice() string {
+	if r.Name == "rex" {
+		return "\nDownloading Rex indicates acceptance of https://www.superlogical.com/terms."
+	}
+	return ""
 }
 
 func (r *upgrade) Apply(ctx context.Context, s system.System) error {
@@ -158,7 +165,7 @@ func (r pinnedTool) InspectDetails(f system.Facts) (resources.Inspection, error)
 		return resources.Inspection{}, fmt.Errorf("unexpected entry at managed installation path %s", dir)
 	}
 	return resources.Inspection{Pending: true, Message: fmt.Sprintf("Install %s %s (%s) in %s and link %s.\n%s\nSHA-256 %s",
-		r.Name, r.Version, architecture, dir, strings.Join(launchers, ", "), asset.URL, asset.SHA256)}, nil
+		r.Name, r.Version, architecture, dir, strings.Join(launchers, ", "), asset.URL, asset.SHA256) + r.downloadNotice()}, nil
 }
 
 // Apply installs the selected asset only if its launchers and directory are still absent.

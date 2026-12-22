@@ -35,12 +35,14 @@ Compare the first path with the checkout you changed. A module cache path means 
 
 Each group runs in its own new OrbStack guest, deleted afterwards. [Runner, isolation and assertions](../tests/integration/README.md)
 
+Before any guest test that downloads Rex, review [Superlogical’s terms](https://www.superlogical.com/terms). Downloading Rex indicates acceptance. To test [session persistence](operations.md#reconnect-to-a-coding-session) separately, verify developer lingering, open a Rex shell and record its PID with `echo $$`. Disconnect the client and close every developer login. After the last logout, reconnect and check the same shell’s PID and a variable you set in it. A launcher check alone cannot establish this.
+
 | Group | Scenario | Checks |
 | --- | --- | --- |
 | `fresh` | 01 read-only | `version`, `doctor`, `plan` and `status` leave the guest unchanged |
 | | 02 config | `init` creates the starter once; config errors exit 2; `--exit-code` returns 10 |
 | | 03 first apply | New account with only plain keys, core packages, nothing removed, sources unchanged |
-| | 04 workbench | Tool layout and ownership, starter tree identity, home seeds |
+| | 04 workbench | Tool layout and ownership, `rex version` as the developer, starter tree identity, home seeds |
 | | 05 PATH | PATH block with mode `0600`, a second SSH login, sudo denied |
 | | 06 repeat | Repeat apply preserves existing logs and adds only the reported log. A removed key file stays absent |
 | `existing` | 07 preserve | An existing account, groups, keys, editor directory and foreign launchers survive |

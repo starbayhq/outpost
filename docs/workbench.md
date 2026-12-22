@@ -1,6 +1,8 @@
 # Workbench pins
 
-Starbay Outpost includes mise, Tree-sitter CLI, GitHub CLI and herdr-core in the Workbench component. Enable Codex with `agents.codex = true`. Run `starbay-outpost status workbench` to see your launchers and home files. An ordinary apply preserves existing installations. To change a version, [preview an upgrade](operations.md#upgrade-one-workbench-tool).
+Starbay Outpost includes mise, Tree-sitter CLI, GitHub CLI and Rex in the Workbench component. Enable Codex with `agents.codex = true`. Run `starbay-outpost status workbench` to see your launchers and home files. An ordinary apply preserves existing installations. To change a version, [preview an upgrade](operations.md#upgrade-one-workbench-tool).
+
+Before downloading Rex, review [Superlogical’s license](https://www.superlogical.com/terms). Downloading, installing or using Rex indicates acceptance. Its [Linux binary](https://www.superlogical.com/rex/docs/linux/installation) requires SSE4.2 on amd64. It provides the server and CLI. For interactive sessions, [connect with a Rex client](operations.md#reconnect-to-a-coding-session).
 
 These are the [pins compiled into Outpost](../internal/components/pins.go). Each SHA-256 covers the download before decompression.
 
@@ -12,19 +14,19 @@ These are the [pins compiled into Outpost](../internal/components/pins.go). Each
 | Tree-sitter CLI 0.27.2 | arm64 | gz | [tree-sitter-linux-arm64.gz](https://github.com/tree-sitter/tree-sitter/releases/download/v0.27.2/tree-sitter-linux-arm64.gz) | `34fcc5c4fa7bdd2058a2a45a03b6eb9a49b03a93b6d52ec750f99b1516d98d33` | `/usr/local/bin/tree-sitter` |
 | GitHub CLI 2.106.1 | amd64 | tar.gz | [gh_2.106.1_linux_amd64.tar.gz](https://github.com/cli/cli/releases/download/v2.106.1/gh_2.106.1_linux_amd64.tar.gz) | `1bbab1a7006c882dcfb729ea48dd592958b0a681b38da26692018f941955266d` | `/usr/local/bin/gh` |
 | GitHub CLI 2.106.1 | arm64 | tar.gz | [gh_2.106.1_linux_arm64.tar.gz](https://github.com/cli/cli/releases/download/v2.106.1/gh_2.106.1_linux_arm64.tar.gz) | `b661012cb007e5bb27ddc95946c1a4280d266f93af0c99cae7623b7480b72024` | `/usr/local/bin/gh` |
-| herdr-core 0.1.23 | amd64 | tar.gz | [herdr-core-linux-x86_64.tar.gz](https://releases.herdr.dev/core/0.1.23/herdr-core-linux-x86_64.tar.gz) | `c2779a183d8dae5183e08a3492b7fcb24e95d5da26386428365a884a9c02066d` | `/usr/local/bin/hc` |
-| herdr-core 0.1.23 | arm64 | tar.gz | [herdr-core-linux-aarch64.tar.gz](https://releases.herdr.dev/core/0.1.23/herdr-core-linux-aarch64.tar.gz) | `7ea2d4a3ed1d5b8b93331f72666aabf6e219dc73c1791a84ab4ff4a6ef93483d` | `/usr/local/bin/hc` |
+| Rex 1.0.1 | amd64 | tar.gz | [rex-linux-amd64.tar.gz](https://blob.superlogical.com/download/rex/stable/fd6318a2a8b1aeb29f554dc25d55aaaa8febbdb0/rex-linux-amd64.tar.gz) | `5edbd023e837b88cc376b547ac0c8408091930ba61cb941e5b429da1e22a19ac` | `/usr/local/bin/rex` |
+| Rex 1.0.1 | arm64 | tar.gz | [rex-linux-arm64.tar.gz](https://blob.superlogical.com/download/rex/stable/fd6318a2a8b1aeb29f554dc25d55aaaa8febbdb0/rex-linux-arm64.tar.gz) | `8668f9a895c444e18c6df83094e290cdb920c5ae7cbc92eb4d3e12fc10d05cea` | `/usr/local/bin/rex` |
 | Codex 0.175.0 | amd64 | tar.gz | [codex-package-x86_64-unknown-linux-musl.tar.gz](https://github.com/openai/codex/releases/download/rust-v0.175.0/codex-package-x86_64-unknown-linux-musl.tar.gz) | `b9ee41b79c26c8317001828fc6dd4ea30b38c8b191ec53ae8d56bf3148672281` | `/usr/local/bin/codex` |
 | Codex 0.175.0 | arm64 | tar.gz | [codex-package-aarch64-unknown-linux-musl.tar.gz](https://github.com/openai/codex/releases/download/rust-v0.175.0/codex-package-aarch64-unknown-linux-musl.tar.gz) | `6eae104bf6fe9db0ab2549bd24153433e3cd85072a8f9a608de4071d49992c98` | `/usr/local/bin/codex` |
 
-Each launcher links to an executable under `/opt/outpost/<name>-<version>/`. The mise, Tree-sitter and herdr-core executables sit directly inside that directory. GitHub CLI uses `gh_2.106.1_linux_<arch>/bin/gh` and Codex uses `bin/codex`.
+Each launcher links to an executable under `/opt/outpost/<name>-<version>/`. The mise, Tree-sitter and Rex executables sit directly inside that directory. GitHub CLI uses `gh_2.106.1_linux_<arch>/bin/gh` and Codex uses `bin/codex`.
 
 ## Sources and licences
 
 - mise is MIT. Upstream publishes a checksum list, Minisign and OpenPGP signatures, and Packslip evidence. [Release](https://github.com/jdx/mise/releases/tag/v2026.12.6) · [Licence](https://github.com/jdx/mise/blob/v2026.12.6/LICENSE)
 - Tree-sitter CLI is MIT. The gzip digests come from the release asset metadata. [Release](https://github.com/tree-sitter/tree-sitter/releases/tag/v0.27.2) · [Licence](https://github.com/tree-sitter/tree-sitter/blob/v0.27.2/LICENSE)
 - GitHub CLI is MIT. The archive digests match the upstream checksum list. GitHub also publishes a release attestation. [Release](https://github.com/cli/cli/releases/tag/v2.106.1) · [Licence](https://github.com/cli/cli/blob/v2.106.1/LICENSE)
-- herdr-core is Apache-2.0. The versioned publisher manifest supplies the URLs and checksums. That manifest is unsigned. [Manifest](https://releases.herdr.dev/core/0.1.23/manifest.json) · [Licence](https://github.com/herdrdev/herdr-core/blob/v0.1.23/LICENSE)
+- Rex is proprietary. Superlogical’s [stable release feed](https://blob.superlogical.com/api/releases/rex/stable) supplies the release commit, archive URLs and SHA-256 digests. Outpost downloads the archive directly from Superlogical. The Outpost release contains no Rex binary.
 - Codex is Apache-2.0 with bundled third-party notices. Outpost checks the digest of the complete archive. Preserve the full package and notices. [Release](https://github.com/openai/codex/releases/tag/rust-v0.175.0) · [Licence](https://github.com/openai/codex/blob/rust-v0.175.0/LICENSE) · [NOTICE](https://github.com/openai/codex/blob/rust-v0.175.0/NOTICE)
 
 ## Publication and setup

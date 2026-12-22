@@ -18,7 +18,7 @@ func TestStockResourceIDs(t *testing.T) {
 	want := []string{
 		"account/user-account:dev", "core/apt-packages:tools", "core/symlink:/usr/local/bin/fd",
 		"workbench/tool:mise", "workbench/tool:tree-sitter", "workbench/tool:gh",
-		"workbench/tool:herdr-core", "workbench/tool:codex",
+		"workbench/tool:rex", "workbench/tool:codex",
 		"workbench/home:projects", "workbench/home:.local/bin", "workbench/home:.config",
 		"workbench/home:.config/mise/config.toml", "workbench/home:.config/nvim",
 		"workbench/home:.codex/AGENTS.md", "workbench/home:.bashrc",

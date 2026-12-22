@@ -30,7 +30,7 @@ func upgradeHost() *systemtest.Fake {
 func TestWorkbenchUpgrade(t *testing.T) {
 	for _, tool := range []struct{ name, launcher, previous string }{
 		{"codex", codexLink, previousCodex},
-		{"herdr-core", "/usr/local/bin/hc", "/opt/outpost/herdr-core-0.0.1/herdr-core"},
+		{"rex", "/usr/local/bin/rex", "/opt/outpost/rex-0.0.1/rex"},
 		{"gh", "/usr/local/bin/gh", "/opt/outpost/gh-2.9.0/gh_2.9.0_linux_amd64/bin/gh"},
 		{"mise", "/usr/local/bin/mise", "/opt/outpost/mise-2025.12.1/mise"},
 		{"tree-sitter", "/usr/local/bin/tree-sitter", "/opt/outpost/tree-sitter-0.1.0/tree-sitter"},

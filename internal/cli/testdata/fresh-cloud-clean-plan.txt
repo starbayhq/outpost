@@ -7,7 +7,7 @@ workbench
   present  workbench/tool:mise  /usr/local/bin/mise points to /opt/outpost/mise-2026.12.6/mise.
   present  workbench/tool:tree-sitter  /usr/local/bin/tree-sitter points to /opt/outpost/tree-sitter-0.27.2/tree-sitter.
   present  workbench/tool:gh  /usr/local/bin/gh points to /opt/outpost/gh-2.106.1/gh_2.106.1_linux_amd64/bin/gh.
-  present  workbench/tool:herdr-core  /usr/local/bin/hc points to /opt/outpost/herdr-core-0.1.23/herdr-core.
+  present  workbench/tool:rex  /usr/local/bin/rex points to /opt/outpost/rex-1.0.1/rex.
   present  workbench/tool:codex  /usr/local/bin/codex points to /opt/outpost/codex-0.175.0/bin/codex.
   present  workbench/home:projects  ~/projects is present; left unchanged.
   present  workbench/home:.local/bin  ~/.local/bin is present; left unchanged.

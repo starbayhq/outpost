@@ -322,7 +322,7 @@ func TestApplyAndStatelessRepeat(t *testing.T) {
 				}
 				continue
 			}
-			for _, next := range []string{"mise install", "mise exec -- node --version", "nvim", "git config --global --edit", "hc in ~/projects"} {
+			for _, next := range []string{"mise install", "mise exec -- node --version", "nvim", "git config --global --edit", "rex version", "Rex client over SSH"} {
 				if !strings.Contains(report, next) {
 					t.Error(next, report)
 				}

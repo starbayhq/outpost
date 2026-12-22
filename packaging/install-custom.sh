@@ -12,7 +12,7 @@ if [[ $# == 1 && ( $1 == --help || $1 == -h ) ]]; then usage; exit 0; fi
    $1 =~ ^[a-z0-9][a-z0-9-]{0,62}$ && $2 =~ ^[0-9a-f]{64}$ ]] || { usage >&2; exit 2; }
 name=$1 digest=$2
 case $name in
-    fd|mise|gh|hc|tree-sitter|codex) fail "Outpost reserves $name for a managed launcher." 2 ;;
+    fd|mise|gh|rex|tree-sitter|codex) fail "Outpost reserves $name for a managed launcher." 2 ;;
 esac
 [[ $EUID == 0 ]] || fail 'Run the installer as root.'
 # Read each release identifier once. Never evaluate os-release as a shell script.

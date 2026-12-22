@@ -5,7 +5,7 @@ Applying core/symlink:/usr/local/bin/fd
 Applying workbench/tool:mise
 Applying workbench/tool:tree-sitter
 Applying workbench/tool:gh
-Applying workbench/tool:herdr-core
+Applying workbench/tool:rex
 Applying workbench/tool:codex
 Applying workbench/home:projects
 Applying workbench/home:.local/bin
@@ -29,7 +29,7 @@ Next steps for dev in the developer session
   Run mise install. For the starter, check Node with mise exec -- node --version.
   Launch nvim once and let it finish installing plugins and parsers before you quit.
   Set your Git identity with git config --global --edit.
-  Run hc in ~/projects to start or reattach to a terminal.
+  Run rex version. Check for Linger=yes with loginctl show-user "$USER" -p Linger before connecting with a Rex client over SSH.
   Check codex --version before signing in with codex login.
   If Docker preparation succeeded and rootless setup is still needed, run dockerd-rootless-setuptool.sh install.
 Next steps in the root session

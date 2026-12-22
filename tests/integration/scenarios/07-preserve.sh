@@ -12,8 +12,8 @@ install -d -m 0755 /etc/outpost
 printf 'schema_version = 1\n[machine]\ndeveloper = "dev"\n[baseline]\ntuning = false\n' >"$config"
 chmod 0644 "$config"
 for tool in fd mise tree-sitter gh; do ln -sT /usr/bin/false "/usr/local/bin/$tool"; done
-(set -C; printf 'foreign launcher\n' >/usr/local/bin/hc)
-chmod 0755 /usr/local/bin/hc
+(set -C; printf 'foreign launcher\n' >/usr/local/bin/rex)
+chmod 0755 /usr/local/bin/rex
 as_dev bash -ceu '
     cd /home/dev
     mkdir -p .config/{mise,nvim} .ssh
@@ -22,7 +22,7 @@ as_dev bash -ceu '
     chmod 0600 .config/mise/config.toml .ssh/authorized_keys
 '
 preserved=(/home/dev/.config/mise/config.toml /home/dev/.ssh/authorized_keys /home/dev/.bashrc
-           /usr/local/bin/fd /usr/local/bin/hc /usr/local/bin/mise /usr/local/bin/tree-sitter /usr/local/bin/gh)
+           /usr/local/bin/fd /usr/local/bin/rex /usr/local/bin/mise /usr/local/bin/tree-sitter /usr/local/bin/gh)
 record() {
     stat -c '%d:%i %u:%g %a %y %z %N' "${preserved[@]}" /home/dev/.config/nvim
     sha256sum -- "${preserved[@]}"
