@@ -73,7 +73,10 @@ func TestWriteFileAtomicCreateReplaceAndSecretMode(t *testing.T) {
 	path := filepath.Join(dir, "fixture")
 	s := realSystem{}
 	first := []byte("first\n")
-	if err := s.WriteFileAtomic(path, first, 0755, true); err != nil {
+	if err := s.WriteFileAtomic(path, first, 0755, true); !errors.Is(err, fs.ErrNotExist) {
+		t.Fatal("replaced a missing file", err)
+	}
+	if err := s.WriteFileAtomic(path, first, 0755, false); err != nil {
 		t.Fatal(err)
 	}
 	old, err := os.Open(path)
@@ -191,5 +194,11 @@ func TestReplaceCheckedRevalidatesBeforeRename(t *testing.T) {
 	}
 	if data, err := os.ReadFile(path); err != nil || string(data) != "other" {
 		t.Fatal("concurrent replacement changed", err)
+	}
+	if err := os.Remove(path); err != nil {
+		t.Fatal(err)
+	}
+	if err := replaceChecked(stage, path, old); !errors.Is(err, fs.ErrNotExist) {
+		t.Fatal("published over a removed file", err)
 	}
 }

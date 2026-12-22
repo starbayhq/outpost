@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"io/fs"
 	"slices"
 	"strings"
 	"testing"
@@ -111,6 +112,33 @@ func TestApplyRefusesUnplannedCompanionCreation(t *testing.T) {
 				t.Fatal(err, out.String(), f.Mutations())
 			}
 		})
+	}
+}
+
+type vanishingFile struct{ *systemtest.Fake }
+
+func (f vanishingFile) WriteFileAtomic(path string, data []byte, mode fs.FileMode, replace bool) error {
+	delete(f.Nodes, path) // After the last inspection, as another administrator could.
+	return f.Fake.WriteFileAtomic(path, data, mode, replace)
+}
+
+func TestApplyRefusesMissingReplacementTarget(t *testing.T) {
+	const path = "/etc/example/settings"
+	f := vanishingFile{systemtest.New()}
+	f.File(path, "old", 0, 0644)
+	group := []outpost.Component{{Name: "example", Resources: []outpost.Resource{outpost.OwnedFile(path, "desired", 0644)}}}
+	var out bytes.Buffer
+	err := engine.Apply(t.Context(), f, group, output.New(f, &out, &out, true), func(rows []engine.PendingRow) error {
+		if len(rows) != 1 || !rows[0].Replaces {
+			t.Fatal(rows)
+		}
+		return nil
+	})
+	if err == nil || !strings.Contains(err.Error(), path+" is missing and the plan did not include creating it. Run plan again. See "+paths.Logs) {
+		t.Fatal(err)
+	}
+	if f.Nodes[path] != nil {
+		t.Fatal("a reviewed replacement created a missing file", f.Mutations())
 	}
 }
 

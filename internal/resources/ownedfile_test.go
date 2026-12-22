@@ -112,11 +112,11 @@ func TestOwnedFileFollowUps(t *testing.T) {
 			t.Fatal(err)
 		}
 		calls := f.Mutations()
-		if len(calls) != len(want)+2 || calls[0].Method != "MkdirAll" || calls[1].Method != "WriteFileAtomic" {
+		if len(calls) != len(want)+1 || calls[0].Method != "WriteFileAtomic" {
 			t.Fatal(calls)
 		}
 		for i, a := range want {
-			if calls[i+2].Method != "Execute" || !slices.Equal(a, calls[i+2].Args) || f.timeouts[i] != time.Minute {
+			if calls[i+1].Method != "Execute" || !slices.Equal(a, calls[i+1].Args) || f.timeouts[i] != time.Minute {
 				t.Fatal(calls, f.timeouts)
 			}
 		}
@@ -139,6 +139,22 @@ func TestPlainRootFileRemainsCreateOnly(t *testing.T) {
 	}
 	if err := r.Apply(context.Background(), f); err == nil || f.Nodes[r.Path] != n {
 		t.Fatal(err, f.Nodes[r.Path])
+	}
+}
+
+func TestRootFileInspectionLimit(t *testing.T) {
+	f := systemtest.New()
+	f.Dir("/etc", 0, 0755)
+	r := RootFile{Path: "/etc/test-file", Content: strings.Repeat("x", system.InspectionLimit+1)}
+	if pending, _, err := r.Inspect(f); pending || err == nil || !strings.Contains(err.Error(), "desired file exceeds") {
+		t.Fatal("planned a file that the next inspection cannot read", pending, err)
+	}
+	r.Content = r.Content[1:]
+	if err := r.Apply(context.Background(), f); err != nil {
+		t.Fatal(err)
+	}
+	if pending, _, err := r.Inspect(f); pending || err != nil {
+		t.Fatal(pending, err)
 	}
 }
 

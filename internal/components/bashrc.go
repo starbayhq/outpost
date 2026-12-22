@@ -81,6 +81,9 @@ func (r homeItem) readPATH(f system.Facts, user system.User, target string) (hom
 	if exact {
 		return homeState{message: "PATH block is present at the top of ~/.bashrc."}, nil
 	}
+	if len(pathBlock)+len(cat.Out) > system.InspectionLimit {
+		return manualPATH("the edited file would exceed the 8 MiB inspection limit")
+	}
 	return r.planWrite(f, user, target, homeState{
 		action: homePATH, content: cat.Out,
 		message: "Prepend the PATH block to ~/.bashrc and publish it with mode 0600.\n" + pathBlock,

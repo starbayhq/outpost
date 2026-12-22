@@ -64,7 +64,7 @@ func (f *Fake) devQuery(u system.User, flag, path string) system.Result {
 	n := f.Nodes[p]
 	perm := n.permissions(u)
 	if flag == "--" {
-		if !n.Mode.IsRegular() || perm&4 == 0 {
+		if !n.Mode.IsRegular() || perm&4 == 0 || len(n.Data) > system.InspectionLimit {
 			return unknown
 		}
 		return system.Result{Out: n.Data}

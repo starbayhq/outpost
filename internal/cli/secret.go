@@ -38,7 +38,8 @@ func storeSecret(
 		return errors.New("could not prepare the secret directory")
 	}
 	path := paths.Secrets + "/" + name
-	if err := s.WriteFileAtomic(path, data, 0600, true); err != nil {
+	_, err = s.Lstat(path)
+	if err = s.WriteFileAtomic(path, data, 0600, err == nil); err != nil {
 		return errors.New("could not store the secret at " + path)
 	}
 	return w.Text("Stored secret " + name + ".")

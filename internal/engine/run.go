@@ -42,7 +42,8 @@ func Run(
 func run(ctx context.Context, s system.System, op *resources.Script, log io.WriteCloser) error {
 	start := s.Now().UTC().Format(time.RFC3339)
 	record := func(exit string) error {
-		return s.WriteFileAtomic(op.AttemptPath(), []byte(start+" "+exit+"\n"), 0644, true)
+		_, err := s.Lstat(op.AttemptPath())
+		return s.WriteFileAtomic(op.AttemptPath(), []byte(start+" "+exit+"\n"), 0644, err == nil)
 	}
 	_, err := fmt.Fprintf(log, "start %s %s\n", start, op.ID())
 	if err == nil {

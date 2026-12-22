@@ -96,7 +96,7 @@ func (f *Fake) MkdirAll(path string, mode fs.FileMode) error {
 	return system.TrustedDirectory(writeFacts{f}, path, false)
 }
 
-// WriteFileAtomic creates a file or replaces an eligible fixture when requested.
+// WriteFileAtomic creates a file or, when requested, replaces an eligible fixture.
 func (f *Fake) WriteFileAtomic(path string, data []byte, mode fs.FileMode, replace bool) error {
 	if err := f.record("WriteFileAtomic", path, strconv.FormatBool(replace)); err != nil {
 		return err
@@ -114,6 +114,8 @@ func (f *Fake) WriteFileAtomic(path string, data []byte, mode fs.FileMode, repla
 		if !n.RootOwnedFile() {
 			return fs.ErrPermission
 		}
+	} else if replace {
+		return fs.ErrNotExist
 	}
 	f.File(path, string(data), 0, mode)
 	return nil

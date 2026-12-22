@@ -67,8 +67,7 @@ func (r RootFile) Inspect(f system.Facts) (bool, string, error) {
 // SkipIfOccupied reports whether the file is present and gives a skip reason for a foreign entry.
 func (r RootFile) SkipIfOccupied(f system.Facts) (present bool, reason string, err error) {
 	state, _, err := r.inspect(f)
-	tooLarge := errors.Is(err, system.ErrInspectionLimit) && len(r.Content) <= system.InspectionLimit
-	if state == occupied || tooLarge {
+	if state == occupied || errors.Is(err, system.ErrInspectionLimit) {
 		return true, r.Path + " is occupied; left unchanged. Skipping dependent resources.", nil
 	}
 	return err == nil && state != absent, "", err
@@ -153,7 +152,7 @@ func (r RootFile) inspect(f system.Facts) (fileMatch, string, error) {
 	if !system.ValidTarget(r.Path) || r.mode()&^0755 != 0 {
 		return exact, r.Path, fs.ErrInvalid
 	}
-	if r.Replace && len(r.Content) > system.InspectionLimit {
+	if len(r.Content) > system.InspectionLimit {
 		return exact, r.Path, errors.New("desired file exceeds inspection limit")
 	}
 	if v := r.Validation; v != nil && (v.Candidate == r.Path || !system.ValidTarget(v.Candidate) ||
@@ -200,7 +199,7 @@ func (r RootFile) publish(ctx context.Context, s system.System, state fileMatch)
 			return err
 		}
 	}
-	if dir := filepath.Dir(r.Path); r.Replace && dir != "/" {
+	if dir := filepath.Dir(r.Path); r.Replace && state == absent && dir != "/" {
 		if err := s.MkdirAll(dir, 0755); err != nil {
 			return err
 		}
@@ -208,6 +207,9 @@ func (r RootFile) publish(ctx context.Context, s system.System, state fileMatch)
 	if err := s.WriteFileAtomic(r.Path, []byte(r.Content), r.mode(), state == drift); err != nil {
 		if state == absent && errors.Is(err, fs.ErrExist) {
 			return ErrCreationConflict
+		}
+		if state == drift && errors.Is(err, fs.ErrNotExist) {
+			return fmt.Errorf("%s is missing and the plan did not include creating it. Run plan again", r.Path)
 		}
 		return err
 	}

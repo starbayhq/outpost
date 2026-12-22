@@ -39,7 +39,10 @@ func (s realSystem) WriteFileAtomic(path string, data []byte, mode fs.FileMode, 
 		var err error
 		old, err = os.Lstat(path)
 		info, err := fileInfo(old, err)
-		if !errors.Is(err, fs.ErrNotExist) && (err != nil || !info.RootOwnedFile()) {
+		if err != nil {
+			return err
+		}
+		if !info.RootOwnedFile() {
 			return fs.ErrPermission
 		}
 	}
@@ -55,7 +58,7 @@ func (s realSystem) WriteFileAtomic(path string, data []byte, mode fs.FileMode, 
 	if err := errors.Join(err, f.Close()); err != nil {
 		return err
 	}
-	if old != nil {
+	if replace {
 		return replaceChecked(f.Name(), path, old)
 	}
 	return renameExclusive(f.Name(), path)
@@ -126,7 +129,10 @@ func mkdirIfAbsent(path string, mode fs.FileMode) error {
 func replaceChecked(from, path string, old fs.FileInfo) error {
 	current, err := os.Lstat(path)
 	info, err := fileInfo(current, err)
-	if err != nil || !info.RootOwnedFile() || !os.SameFile(old, current) {
+	if err != nil {
+		return err
+	}
+	if !info.RootOwnedFile() || !os.SameFile(old, current) {
 		return fs.ErrPermission
 	}
 	return os.Rename(from, path)

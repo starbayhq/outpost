@@ -526,6 +526,9 @@ func TestWorkbenchSkipsUnsuitableBashrc(t *testing.T) {
 		"markers":     func(f *systemtest.Fake) { f.File(bashrc, bashrcFixture+"\n"+pathBlock, 1000, 0600) },
 		"duplicate":   func(f *systemtest.Fake) { f.File(bashrc, pathBlock+bashrcFixture+"\n"+pathBlock, 1000, 0600) },
 		"non-Bash":    func(f *systemtest.Fake) { f.Account("dev", 1000, "/home/dev", "/bin/zsh") },
+		"full": func(f *systemtest.Fake) {
+			f.File(bashrc, strings.Repeat("#", system.InspectionLimit-len(pathBlock)+1), 1000, 0644)
+		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			f := systemtest.Workbench()
@@ -542,6 +545,17 @@ func TestWorkbenchSkipsUnsuitableBashrc(t *testing.T) {
 				t.Fatal("unsafe .bashrc was edited or unrelated work did not proceed")
 			}
 		})
+	}
+}
+
+func TestWorkbenchLeavesBashrcReadable(t *testing.T) {
+	f := systemtest.Workbench()
+	f.File(bashrc, strings.Repeat("#", system.InspectionLimit-len(pathBlock)), 1000, 0600)
+	if err := bashrcItem.Apply(t.Context(), f); err != nil || len(f.Nodes[bashrc].Data) != system.InspectionLimit {
+		t.Fatal("expected an edit up to the limit", err)
+	}
+	if pending, _, err := bashrcItem.Inspect(system.ReportFacts(f)); pending || err != nil {
+		t.Fatal("cannot inspect the edited file", pending, err)
 	}
 }
 

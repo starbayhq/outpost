@@ -66,7 +66,8 @@ type System interface {
 	// NewLog creates a root-owned 0640 log exclusively.
 	NewLog(path string) (io.WriteCloser, error)
 	// WriteFileAtomic publishes data at path. Replacement requires a root-owned,
-	// single-link regular file. Creation fails if another entry takes its place.
+	// single-link regular file and returns fs.ErrNotExist if path is missing.
+	// Creation returns fs.ErrExist if another entry takes its place.
 	WriteFileAtomic(path string, data []byte, mode fs.FileMode, replace bool) error
 	// SymlinkAtomic creates a symlink at path pointing to target. Linux requires
 	// an absolute target and replace set to false.

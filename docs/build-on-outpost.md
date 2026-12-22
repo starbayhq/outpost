@@ -163,7 +163,7 @@ The example owns a oneshot `webapp.service` with `StandardInput=null` and `ExecS
 | `Tool`, `Asset` | Pinned tools and architecture-specific assets. |
 | `AptPackages(names...)` | Local ID `apt-packages`. Requests missing packages. |
 | `GNUCoreutilsPackage`, `WithGNUCoreutils(text)` | The target’s apt package and an explicit template expansion for GNU commands. `outpost.WithGNUCoreutils("/usr/bin/@GNU@mv")` yields `/usr/bin/gnumv` on Ubuntu 26.04. Apply it to trusted compiled text before declaring a file or script. |
-| `RootFile(path, content)` | Local ID `root-file:<path>`. Creates root:root `0644` at an absent path under existing trusted directories. |
+| `RootFile(path, content)` | Local ID `root-file:<path>`. Creates root:root `0644` at an absent path under existing trusted directories. Content may be at most 8 MiB. |
 | `Validation` | Candidate path, absolute validator command, public summary and optional prerequisite check. |
 | `ValidatedOwnedFile(path, content, mode, validation)` | Publish only after validating an identical candidate. A foreign destination stops inspection. |
 | `OwnedFile(path, content, mode, then ...[]string)` | Local ID `file:<path>`. Creates or replaces an eligible root-owned file when bytes or permissions differ. Runs follow-up vectors in order after publication. |
