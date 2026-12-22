@@ -15,7 +15,7 @@ First installation is for a fresh Ubuntu Server 26.04 LTS machine with systemd. 
 
 Keep approval to install separate from approval to apply a live plan. Never treat a missing installation during a health check as a setup request.
 
-If the plan includes a Rex download, check SSE4.2 on amd64 and confirm the owner accepts [Superlogical’s license](https://www.superlogical.com/terms) before proceeding. Interactive use requires a compatible Rex client. For [sessions across logout](../../../docs/operations.md#reconnect-to-a-coding-session), verify developer lingering separately. Use Workbench status to inspect the launcher. Avoid `rex ls` in read-only checks because it can start a personal server.
+If the plan includes a Rex download, check SSE4.2 on amd64 and confirm the owner accepts [Superlogical’s license](https://www.superlogical.com/terms) before proceeding. For [interactive sessions](../../../docs/operations.md#reconnect-to-a-coding-session), use Little Arms on Linux with Wayland or Rex for Mac on macOS. Verify developer lingering before relying on sessions across logout. Use Workbench status to inspect the launcher. Avoid `rex ls` in read-only checks because it can start a personal server.
 
 ## Identify an installed machine
 

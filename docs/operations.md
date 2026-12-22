@@ -60,7 +60,7 @@ The managed launchers for `gh`, `tree-sitter`, `rex` and optional `codex` live i
 
 ### Reconnect to a coding session
 
-Outpost installs the Rex executable. You run a personal server as the developer and connect over [SSH](https://www.superlogical.com/rex/docs/linux/remote-access). This uses your existing login and opens no additional network port. To type into a Rex terminal, use a [compatible client](https://www.superlogical.com/rex/docs/installation) such as Rex for Mac. The Linux CLI can manage sessions but has no interactive attach command.
+Outpost installs the Rex executable. You run a personal server as the developer and connect from a desktop client over [SSH](https://www.superlogical.com/rex/docs/linux/remote-access). This uses your existing login and opens no additional network port. The Linux `rex` CLI manages sessions but has no interactive attach command.
 
 In a fresh developer login, check the executable and whether systemd keeps your user manager running after you log out.
 
@@ -78,7 +78,17 @@ To start work, run `rex ls` as the developer. It can start your personal Rex ser
 rex new work --cwd "$HOME/projects"
 ```
 
-In [Rex for Mac](https://www.superlogical.com/rex/docs/reference/mac-actions), choose **Add Remote Host…** and enter `ssh://dev@example.com` with your verified account and host. Select `work`, open your repository and start your tools there. Choose **Disconnect Host…** when you leave. Choose **Connect Host…** and select the same session when you return. Restarting the server or rebooting the machine ends the running shell, even if Rex restores the layout.
+**On Linux with Wayland**, use [Little Arms](https://github.com/ryanrhughes/little-arms), an independent Rex client available on Omarchy. On your desktop, replace `dev@example.com` with the same account and host you verified in OpenSSH. Confirm that the host key is trusted and your SSH key works without a password prompt. Stop if the host key changes.
+
+```sh
+REX_SERVER=ssh://dev@example.com little-arms
+```
+
+The `REX_SERVER` setting selects the remote server for this launch. Without it, Little Arms normally opens your local server. Press **Ctrl+Shift+K**, choose `work` and press **Enter**. Close the application window to disconnect. Run the same command and select `work` to return.
+
+**On macOS**, open [Rex for Mac](https://www.superlogical.com/rex/docs/reference/mac-actions), choose **Add Remote Host…** and enter `ssh://dev@example.com` with your verified account and host. Select `work`. Choose **Disconnect Host…** when you leave. Choose **Connect Host…** and select the same session when you return.
+
+**Check the connection.** Inside `work`, run `echo $$` and `pwd`. Wait for the output, then disconnect without exiting the shell or closing its pane. Reconnect and repeat both commands. The shell PID and working directory should match. Restarting the server or rebooting the machine ends the running shell, even if Rex restores the layout.
 
 ## Daily workflow
 

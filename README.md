@@ -117,7 +117,7 @@ Arm64 is experimental. Use the arm64 archive and pass `--allow-experimental-plat
 
 ## Come back to your work
 
-Outpost installs the Rex server and CLI. To use a Rex shell interactively, you need a [Rex client](https://www.superlogical.com/rex/docs/installation) such as Rex for Mac. An ordinary SSH login gives you a separate shell.
+Outpost installs the Rex server and CLI. Use [Little Arms](https://github.com/ryanrhughes/little-arms) on Omarchy or another Linux desktop with Wayland, or [Rex for Mac](https://www.superlogical.com/rex/docs/installation) on macOS. Both connect over SSH. An ordinary SSH login opens a separate shell.
 
 Log in as the developer and follow the [first login steps](docs/operations.md#first-login-as-the-developer). Check `loginctl show-user "$USER" -p Linger` for `Linger=yes` so the session can survive your last logout. [If lingering is off](docs/operations.md#reconnect-to-a-coding-session), resolve that first. Create a session called `work` once.
 
@@ -125,7 +125,12 @@ Log in as the developer and follow the [first login steps](docs/operations.md#fi
 rex new work --cwd "$HOME/projects"
 ```
 
-In Rex for Mac, choose **Add Remote Host…**, enter `ssh://dev@203.0.113.10` with your account and address, then select `work`. Choose **Disconnect Host…** to leave the shell running. Reconnect to the same host and select `work` again to continue.
+On your computer, use the developer account and host you verified over SSH. Replace the example address below.
+
+- **Linux with Wayland** — Run `REX_SERVER=ssh://dev@203.0.113.10 little-arms`. Press **Ctrl+Shift+K** and select `work`. Close the application window to disconnect. Run the same command to return.
+- **macOS** — In Rex for Mac, choose **Add Remote Host…**, enter `ssh://dev@203.0.113.10` and select `work`. Use **Disconnect Host…** and **Connect Host…** to leave and return.
+
+Leave the shell running when you disconnect. [Check that you’re back in the same shell](docs/operations.md#reconnect-to-a-coding-session).
 
 | Ask | Or run on the server |
 | --- | --- |

@@ -35,7 +35,11 @@ Compare the first path with the checkout you changed. A module cache path means 
 
 Each group runs in its own new OrbStack guest, deleted afterwards. [Runner, isolation and assertions](../tests/integration/README.md)
 
-Before any guest test that downloads Rex, review [Superlogical’s terms](https://www.superlogical.com/terms). Downloading Rex indicates acceptance. To test [session persistence](operations.md#reconnect-to-a-coding-session) separately, verify developer lingering, open a Rex shell and record its PID with `echo $$`. Disconnect the client and close every developer login. After the last logout, reconnect and check the same shell’s PID and a variable you set in it. A launcher check alone cannot establish this.
+Before any guest test that downloads Rex, review [Superlogical’s terms](https://www.superlogical.com/terms). Downloading Rex indicates acceptance. The guest checks the launcher. To verify [interactive reconnection](operations.md#reconnect-to-a-coding-session) separately, use a disposable session with developer lingering enabled.
+
+1. Connect with Little Arms on Linux or Rex for Mac. In the session, change directories, set `marker=hello` and run `echo "$$ $PWD $marker"`. Wait for the output before closing the client.
+2. Leave the shell running. Close the client and all developer SSH logins, then reconnect to the same host and session. Run the same `echo` command again. Check that the PID, directory and marker match and that you can still type.
+3. To check work in progress, run `echo started && sleep 15 && echo finished` in the disposable session. Wait for `started`, disconnect before the delay ends and return after it expires. Look for `finished` on its own line. Exit only the disposable shell when done.
 
 | Group | Scenario | Checks |
 | --- | --- | --- |
