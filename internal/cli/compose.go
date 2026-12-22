@@ -113,6 +113,18 @@ func compose(
 		result.components = append(result.components, c)
 		result.extraNames = append(result.extraNames, c.Name)
 	}
+	if (o.command == "run" || o.command == "operations") && o.operand != "" {
+		if op := result.scripts[o.operand]; op == nil || op.Kind != "operation" {
+			return composition{}, usage("Unknown operation: " + o.operand)
+		}
+	}
+	if len(result.scripts) < len(declared.scripts) {
+		for _, id := range slices.Sorted(maps.Keys(declared.scripts)) {
+			if result.scripts[id] == nil {
+				return composition{}, usage("Script missing from configured catalog: " + id)
+			}
+		}
+	}
 	result.inspection = result.components
 	if o.scopedStatus() {
 		name, _, script := strings.Cut(o.operand, "/")
@@ -128,18 +140,6 @@ func compose(
 				return composition{}, usage("Unknown component. Use an exact component name from status.")
 			}
 			result.inspection = result.components[i : i+1]
-		}
-	}
-	if (o.command == "run" || o.command == "operations") && o.operand != "" {
-		if op := result.scripts[o.operand]; op == nil || op.Kind != "operation" {
-			return composition{}, usage("Unknown operation: " + o.operand)
-		}
-	}
-	if len(result.scripts) < len(declared.scripts) {
-		for _, id := range slices.Sorted(maps.Keys(declared.scripts)) {
-			if result.scripts[id] == nil {
-				return composition{}, usage("Script missing from configured catalog: " + id)
-			}
 		}
 	}
 	if err := resources.CheckDestinations(result.components); err != nil {
