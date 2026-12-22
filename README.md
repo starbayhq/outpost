@@ -3,6 +3,8 @@
 </h1>
 
 <p align="center">
+  <a href="https://outpost.starbayhq.com/">Website</a> &nbsp; ✦ &nbsp;
+  <a href="https://outpost.starbayhq.com/handbook/">Outpost’s Handbook</a> &nbsp; ✦ &nbsp;
   <a href="#try-it">Try it</a> &nbsp; ✦ &nbsp;
   <a href="#ask-an-agent">Ask an agent</a> &nbsp; ✦ &nbsp;
   <a href="#quick-start">Quick start</a> &nbsp; ✦ &nbsp;
