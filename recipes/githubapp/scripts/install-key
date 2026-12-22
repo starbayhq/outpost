@@ -1,0 +1,58 @@
+
+def install():
+    require(len(sys.argv) == 1 and not sys.stdin.isatty())
+    app_id = sys.stdin.buffer.read(21)
+    require(re.fullmatch(rb"[1-9][0-9]{0,18}\n", app_id))
+    name = os.environ["OUTPOST_DEVELOPER"]
+    user = pwd.getpwnam(name)
+    require(user.pw_name == name and developer_id(user.pw_uid) and pwd.getpwuid(user.pw_uid) == user)
+    home = Path(user.pw_dir)
+    require(home.is_absolute() and home != Path("/") and ".." not in home.parts and str(home) == user.pw_dir)
+    trusted_parents(SECRET)
+    info = regular(SECRET, 0, 0o600)
+    require(info.st_gid == 0)
+    record = MARKER + app_id + read_file(SECRET, info, 16384)
+    # An overprivileged App key must never reach the developer.
+    access(record)
+    require(pwd.getpwnam(name) == user)
+    subprocess.run(["/usr/sbin/runuser", "-u", name, "--", "/usr/bin/@GNU@env", "-i",
+                    "HOME=" + user.pw_dir, "USER=" + name, __file__, "--receive"],
+                   input=record, check=True, timeout=30, stdout=subprocess.DEVNULL,
+                   stderr=subprocess.DEVNULL)
+
+
+def receive():
+    require(sys.argv[1:] == ["--receive"])
+    user = pwd.getpwuid(os.geteuid())
+    require(user.pw_name == os.environ["USER"] and user.pw_dir == os.environ["HOME"])
+    path = developer_home(Path(user.pw_dir)) / CREDENTIAL
+    data = sys.stdin.buffer.read(65537)
+    require(len(data) <= 65536)
+    parse(data)
+    path.parent.mkdir(mode=0o700, exist_ok=True)
+    require(stat.S_IMODE(directory(path.parent, os.geteuid()).st_mode) == 0o700)
+    old = metadata(path)
+    if old is not None:
+        previous = read_file(path, credential_info(path))
+        parse(previous)
+    with tempfile.TemporaryDirectory(dir=path.parent) as tmp:
+        source = Path(tmp) / "credential"
+        with os.fdopen(os.open(source, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "wb") as f:
+            f.write(data)
+            f.flush()
+            os.fsync(f.fileno())
+        if old is None:
+            publish_new(source, path)
+        else:
+            current = credential_info(path)
+            require(os.path.samestat(old, current) and read_file(path, current) == previous)
+            os.replace(source, path)
+
+
+try:
+    if os.geteuid() == 0:
+        install()
+    else:
+        receive()
+except Exception:
+    sys.exit("Cannot install GitHub App credentials. Check the protected key, App ID, access scope and developer path.")

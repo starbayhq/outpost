@@ -1,0 +1,5 @@
+{
+  "Replace": {
+    "../internal/distro/ubuntu.go": "testdata/distro_test.go"
+  }
+}

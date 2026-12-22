@@ -1,0 +1,78 @@
+# Testing and release
+
+Start with `bash tests/check.sh` in a Starbay Outpost checkout. Cache the dependency with `go mod download` first. The checks run offline and simulate provisioning. The release controls build a synthetic program. Neither step installs Outpost on your computer.
+
+To test a release on Ubuntu, use only a disposable guest created for that run. Record the archive digest and distinguish simulated changes, guest observations and checks you skipped.
+
+## Test layers
+
+| Layer | Run | Needs | Touches |
+| --- | --- | --- | --- |
+| Unit | `go test ./...` | Go 1.27, macOS or Linux | Provisioning runs against the fake in `internal/system/systemtest`. Boundary checks read source files. Signal tests use the test process and a child process |
+| [Alternate profile](porting.md#test-the-profile-offline) | `go test -count=1 -run '^TestAlternateProfile$' ./packaging` | Go and cached dependencies | One test build with an overlaid profile and an in-memory host |
+| Linux system | `go test ./...` on Linux | The suite runs unprivileged. Atomic root-owned file tests skip unless run as root | Temporary directories, child processes and a fixture HTTP transport |
+| Examples | `go test ./...` inside each of `examples/personal`, `examples/webapp` and `examples/discourse` | Go | In-memory fixtures. The personal starter also checks its TOML and both builds' catalogs with `outpost.ValidateConfig` |
+| Release controls | `bash tests/integration/test-release.sh` | Go 1.27, Bash, Python 3, `shasum`, `ssh-keygen` | A temporary directory |
+| Custom installer | `python3 -IB tests/install_custom.py` | Linux amd64 or arm64, Go, Bash, Python 3 | Personal example in a temporary filesystem fixture. Covers updates, interrupted renames, recovery, lock contention and rejected inputs |
+| Integration | `bash tests/integration/run.sh` | macOS, OrbStack, a reviewed release | Disposable guests only |
+
+`TestOnlySystemAccessesHost` enforces the system boundary. It parses the module-root Go files and the Go files under `cmd`, `internal`, `recipes` and `testsupport` outside the `internal/system` package. It fails on imports of `os/exec`, `os/user`, `syscall`, `net` and `net/` packages other than `net/url` and `net/netip`; on `filepath.Walk`, `WalkDir`, `Glob`, `EvalSymlinks` and `Abs`; and on any `os` member except `Args`, `Stdin`, `Stdout`, `Stderr` and `Exit` in the module-root package, `internal/cli` and `cmd`. `TestReadOnlyBoundary` checks that the read-only wrapper refuses mutation and unlisted commands. `TestReadOnlyCommandEntryPoints` runs `doctor`, `plan` and `status` against the recording fake. `TestStockResourceIDs` pins every stock resource ID.
+
+## Check a dependent build
+
+From a trusted machine repository that uses a local `replace` for Outpost, verify which checkout Go resolves before testing. Follow that repository's test instructions. These commands use cached dependencies and leave the module files alone.
+
+```sh
+export GOWORK=off GOPROXY=off GOTOOLCHAIN=local
+go list -mod=readonly -m -f '{{.Dir}}' github.com/starbayhq/outpost
+go vet -mod=readonly ./...
+go test -mod=readonly -count=1 ./...
+```
+
+Compare the first path with the checkout you changed. A module cache path means the tests cover a pinned version. Outpost's own checks never search for private repositories. Use [the personal starter](../examples/personal/README.md#copy-and-test-locally) for a public example.
+
+## Integration scenarios
+
+Each group runs in its own new OrbStack guest, deleted afterwards. [Runner, isolation and assertions](../tests/integration/README.md)
+
+| Group | Scenario | Checks |
+| --- | --- | --- |
+| `fresh` | 01 read-only | `version`, `doctor`, `plan` and `status` leave the guest unchanged |
+| | 02 config | `init` creates the starter once; config errors exit 2; `--exit-code` returns 10 |
+| | 03 first apply | New account with only plain keys, core packages, nothing removed, sources unchanged |
+| | 04 workbench | Tool layout and ownership, starter tree identity, home seeds |
+| | 05 PATH | PATH block with mode `0600`, a second SSH login, sudo denied |
+| | 06 repeat | Repeat apply preserves existing logs and adds only the reported log. A removed key file stays absent |
+| `existing` | 07 preserve | An existing account, groups, keys, editor directory and foreign launchers survive |
+| | 08 developer writes | Home writes work without root's override rights; a linked `.bashrc` gets guidance |
+| `refusals` | 09 lock and conflict | A held lock exits 4; a missing account with creation off exits 1 |
+| `platform` | 10 unsupported | On Ubuntu 24.04, `version` works. The installer and the five commands under test (`doctor`, `plan`, `status`, `init` and `apply`) exit 3 |
+
+Local guests have limits. OrbStack guests share the host kernel; they are not full virtual machines or cloud servers. On Apple Silicon, amd64 guests run translated and their `tar` cannot unpack archives, so `fresh` and `existing` stop at an archive check. Use a disposable full amd64 VM for those cases if the archive check fails. Arm64 runs natively but is an experimental platform.
+
+## Release archives
+
+`go run ./packaging/build-release.go -out dist` builds static linux/amd64 and linux/arm64 binaries with `CGO_ENABLED=0`, `-trimpath`, no VCS stamp and `-ldflags='-buildid= -s -w'`. This removes the build ID, symbol table and DWARF data from release binaries. An ordinary `go build` retains debugging information. It builds each target twice and stops if the archives differ. Each `starbay-outpost-<version>-linux-<arch>.tar.gz` holds one directory with `LICENSE`, `THIRD-PARTY-NOTICES.md`, `VERSION`, `bin/starbay-outpost` and `install.sh`, owned by UID 0 with fixed modes. File times come from `SOURCE_DATE_EPOCH`, or 0. The builder publishes both archives and `SHA256SUMS` before printing the checksums to stdout. If that write fails, the command reports the error and the published files stay in place.
+
+Verify an archive against a SHA-256 you trust, such as your own rebuild of the same source with the same Go version and `SOURCE_DATE_EPOCH`. `tests/integration/check-release.py` also checks the layout, modes, static ELF, installer bytes, license and notices. The release test signs the checksum list with a temporary Ed25519 key and verifies that a changed list fails. No official release key or install command is published.
+
+For a private release, sign the reviewed manifest with a dedicated key using `ssh-keygen -Y sign -f "$key" -n starbay-outpost SHA256SUMS`. On the receiving side use an independently trusted allowed-signers file with principal `release`. Run `ssh-keygen -Y verify -f "$signers" -I release -n starbay-outpost -s SHA256SUMS.sig < SHA256SUMS` before `shasum -a 256 -c SHA256SUMS`. Stop on either failure.
+
+## Continuous integration
+
+The unit job also runs the CLI tests with the command name `ops-outpost`. The example job checks the webapp lifecycle and the built executable's help with the default `starbay-outpost` and the override `webapp-outpost`. [Build commands](build-on-outpost.md#choose-the-command-name)
+
+CI checks formatting, vets the host and both Linux targets, runs Go tests on Ubuntu and macOS and builds static Linux binaries for amd64 and arm64. It vets and tests all three examples, copying the personal starter and Discourse outside the checkout first. It also builds the web app and Discourse examples. On Linux, CI runs all recipe fixtures and the synthetic release controls, and verifies the approved artwork against [its checksums](../branding/SHA256SUMS). Use `bash tests/check.sh` for the local offline checks.
+
+CI verifies the ShellCheck 0.12.0 archive against a pinned SHA-256 before running `tests/shellcheck.sh`. The same script checks tracked and non-ignored untracked `*.sh` files and recipe files with shell shebangs, including extensionless probes. Use the same version locally to match CI on commands quoted for execution inside a guest. The offline checks print a skip when ShellCheck or the Git checkout is unavailable. Guest integration tests, production archives and the size count run separately.
+
+Use the following command for the raw physical count, including new untracked Go files. It includes `outpost.go` and the release builder, and filters out Go tests, the example modules and the named test-helper directories. Report the raw count and identify each subtraction for the comparable product count. [Counting rule](../CONTRIBUTING.md#run-the-checks)
+
+```sh
+git ls-files -co --exclude-standard '*.go' | grep -v '_test\.go$' \
+  | grep -Ev '^(examples|testsupport|internal/system/systemtest)/' | xargs cat | wc -l
+```
+
+Report product additions, removals and net change per named requirement. Attribute each changed line once so the piece totals match the comparable product delta. Count examples and fixtures separately, and exclude embedded seeds, pin data and test helpers from the product measurement. Explain any variance greater than 20% against a piece or total estimate, and explain any growth against a zero estimate. Every non-test line needs a named requirement. The maintainer rejects unnecessary code at any size. [Decision log](decisions.md#compiled-scripts-and-line-accounting)
+
+Acceptance requires the scenarios in the roadmap to pass on each target using the exact archive identified by its SHA-256. Record the image, commands, exit codes and guest cleanup for each run. A result covers only the binary it names. Test each new build separately. [Roadmap](roadmap.md)

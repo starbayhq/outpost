@@ -1,0 +1,97 @@
+
+from http.client import HTTPSConnection
+
+
+def latest(arch):
+    # As in Outpost's --latest, trust only the digest from the fixed HTTPS feed.
+    conn = HTTPSConnection("api.github.com", timeout=30)
+    try:
+        conn.request("GET", "/repos/discourse/dv/releases/latest", headers={"User-Agent": "starbay-outpost"})
+        response = conn.getresponse()
+        require(response.status == 200)
+        limit = 2 << 20
+        data = response.read(limit + 1)
+        require(len(data) <= limit)
+    finally:
+        conn.close()
+    release = json.loads(data)
+    require(release["draft"] is False and release["prerelease"] is False)
+    tag = release["tag_name"]
+    require(tag.startswith("v"))
+    version = tag[1:]
+    numbers(version)
+    name = f"dv_{version}_linux_{arch}.tar.gz"
+    asset, = (a for a in release["assets"] if a["name"] == name)
+    url = f"https://github.com/discourse/dv/releases/download/{tag}/{name}"
+    require(asset["state"] == "uploaded" and asset["browser_download_url"] == url
+            and re.fullmatch(r"sha256:[0-9a-f]{64}", asset["digest"]))
+    return version, asset["digest"][7:]
+
+
+def pin_identity():
+    require(regular(PIN))
+    info = PIN.lstat()
+    return info.st_dev, info.st_ino, info.st_ctime_ns
+
+
+def current():
+    ready, resolved, installed, arch, version, checksum, binary = inspect()
+    require(ready and resolved and installed)
+    reviewed_mise(arch)
+    return arch, version, checksum, binary, pin_identity(), check_config()
+
+
+def manifest(root):
+    require(directory(root))
+    files = {}
+    for path in root.iterdir():
+        require(path.name in ("dv", "LICENSE", "README.md") and regular(path))
+        files[path.name] = digest(path), path.lstat().st_mode
+    require(len(files) == 3)
+    return files
+
+
+def update():
+    original = current()
+    arch, old, previous, _, identity, fragments = original
+    resolve(old)
+    version, checksum = latest(arch)
+    require(numbers(version) >= numbers(old))
+    require(current() == original)
+    if version == old:
+        require(checksum == previous)
+        return
+
+    dest = INSTALLS / version
+    with tempfile.TemporaryDirectory(dir=DATA) as tmp:
+        staged, binary = stage(tmp, arch, version, checksum)
+        files = manifest(staged / version)
+        require(files["dv"][0] == binary and current() == original)
+        # A stopped update can leave a complete inactive version. Reuse only
+        # an exact match for a fresh verified download. Never merge or replace.
+        if not directory(dest):
+            publish(staged / version, dest, tree=True)
+        require(manifest(dest) == files)
+        verify(dest / "dv", version)
+
+    # Resolve the proposed config offline against the real installs and PATH.
+    # Leave the live selection alone until every child has finished.
+    with tempfile.TemporaryDirectory(dir=CONFIG, ignore_cleanup_errors=True) as tmp:
+        candidate = Path(tmp) / "mise/conf.d/dv.toml"
+        candidate.parent.mkdir(parents=True)
+        for path, data in fragments.items():
+            (Path(tmp) / path.relative_to(CONFIG.parent)).write_bytes(data)
+        content = pin(version, arch, checksum, binary)
+        candidate.write_bytes(content)
+        candidate.chmod(0o600)
+        resolve(version, candidate, XDG_CONFIG_HOME=tmp)
+        require(current() == original and manifest(dest) == files and os.access(dest / "dv", os.X_OK))
+        require(regular(candidate) and small_file(candidate) == content)
+        require(pin_identity() == identity)
+        os.replace(candidate, PIN)
+
+
+try:
+    update()
+except Exception:
+    sys.exit("Cannot update dv. Check setup, the release, mise and PATH before retrying.")

@@ -1,0 +1,469 @@
+Stock apt architecture amd64
+BEGIN APT before
+Source-file manifest 763627165160cc0740f4a1491a6296bb377333b51d7d8d844915d8cefbe89a6b
+resolute: enabled main universe restricted multiverse; indexed main restricted
+resolute-backports: enabled main universe restricted multiverse; indexed (none)
+resolute-security: enabled main universe restricted multiverse; indexed main restricted
+resolute-updates: enabled main universe restricted multiverse; indexed main restricted
+Missing requested packages unzip ripgrep fd-find fzf neovim
+policy -- git exit=0
+stdout
+git:
+  Installed: 1:2.53.0-1ubuntu1.1
+  Candidate: 1:2.53.0-1ubuntu1.1
+  Version table:
+ *** 1:2.53.0-1ubuntu1.1 500
+        500 <configured-archive>/ubuntu resolute-updates/main amd64 Packages
+        500 <configured-archive>/ubuntu resolute-security/main amd64 Packages
+        100 /var/lib/dpkg/status
+     1:2.53.0-1ubuntu1 500
+        500 <configured-archive>/ubuntu resolute/main amd64 Packages
+stderr
+(empty)
+policy -- curl exit=0
+stdout
+curl:
+  Installed: 8.18.0-1ubuntu2.8
+  Candidate: 8.18.0-1ubuntu2.8
+  Version table:
+ *** 8.18.0-1ubuntu2.8 500
+        500 <configured-archive>/ubuntu resolute-updates/main amd64 Packages
+        500 <configured-archive>/ubuntu resolute-security/main amd64 Packages
+        100 /var/lib/dpkg/status
+     8.18.0-1ubuntu2 500
+        500 <configured-archive>/ubuntu resolute/main amd64 Packages
+stderr
+(empty)
+policy -- ca-certificates exit=0
+stdout
+ca-certificates:
+  Installed: 20260816ubuntu0.26.04.2
+  Candidate: 20260816ubuntu0.26.04.2
+  Version table:
+ *** 20260816ubuntu0.26.04.2 500
+        500 <configured-archive>/ubuntu resolute-updates/main amd64 Packages
+        500 <configured-archive>/ubuntu resolute-security/main amd64 Packages
+        100 /var/lib/dpkg/status
+     20260223 500
+        500 <configured-archive>/ubuntu resolute/main amd64 Packages
+stderr
+(empty)
+policy -- jq exit=0
+stdout
+jq:
+  Installed: 1.8.1-4ubuntu2
+  Candidate: 1.8.1-4ubuntu2
+  Version table:
+ *** 1.8.1-4ubuntu2 500
+        500 <configured-archive>/ubuntu resolute-updates/main amd64 Packages
+        500 <configured-archive>/ubuntu resolute-security/main amd64 Packages
+        100 /var/lib/dpkg/status
+     1.8.1-4ubuntu1 500
+        500 <configured-archive>/ubuntu resolute/main amd64 Packages
+stderr
+(empty)
+policy -- unzip exit=0
+stdout
+unzip:
+  Installed: (none)
+  Candidate: 6.0-29ubuntu1
+  Version table:
+     6.0-29ubuntu1 500
+        500 <configured-archive>/ubuntu resolute/main amd64 Packages
+stderr
+(empty)
+policy -- ripgrep exit=0
+stdout
+(empty)
+stderr
+(empty)
+policy -- fd-find exit=0
+stdout
+(empty)
+stderr
+(empty)
+policy -- fzf exit=0
+stdout
+(empty)
+stderr
+(empty)
+policy -- tmux exit=0
+stdout
+tmux:
+  Installed: 3.6a-2ubuntu0.2
+  Candidate: 3.6a-2ubuntu0.2
+  Version table:
+ *** 3.6a-2ubuntu0.2 500
+        500 <configured-archive>/ubuntu resolute-updates/main amd64 Packages
+        100 /var/lib/dpkg/status
+     3.6a-2ubuntu0.1 500
+        500 <configured-archive>/ubuntu resolute-security/main amd64 Packages
+     3.6a-2 500
+        500 <configured-archive>/ubuntu resolute/main amd64 Packages
+stderr
+(empty)
+policy -- neovim exit=0
+stdout
+neovim:
+  Installed: (none)
+  Candidate: (none)
+  Version table:
+stderr
+(empty)
+policy -- outpost-it-absent-package exit=0
+stdout
+(empty)
+stderr
+(empty)
+simulation missing root exit=100
+stdout
+Reading package lists...
+Building dependency tree...
+Reading state information...
+Package neovim is not available, but is referred to by another package.
+This may mean that the package is missing, has been obsoleted, or
+is only available from another source
+
+stderr
+E: Unable to locate package ripgrep
+E: Unable to locate package fd-find
+E: Unable to locate package fzf
+E: Package 'neovim' has no installation candidate
+Observed Inst=0 Remv=0 preexisting-upgrades=(none)
+simulation missing ubuntu exit=100
+stdout
+NOTE: This is only a simulation!
+      apt-get needs root privileges for real execution.
+      Keep also in mind that locking is deactivated,
+      so don't depend on the relevance to the real current situation!
+Reading package lists...
+Building dependency tree...
+Reading state information...
+Package neovim is not available, but is referred to by another package.
+This may mean that the package is missing, has been obsoleted, or
+is only available from another source
+
+stderr
+E: Unable to locate package ripgrep
+E: Unable to locate package fd-find
+E: Unable to locate package fzf
+E: Package 'neovim' has no installation candidate
+Observed Inst=0 Remv=0 preexisting-upgrades=(none)
+simulation all-ten root exit=100
+stdout
+Reading package lists...
+Building dependency tree...
+Reading state information...
+Package neovim is not available, but is referred to by another package.
+This may mean that the package is missing, has been obsoleted, or
+is only available from another source
+
+stderr
+E: Unable to locate package ripgrep
+E: Unable to locate package fd-find
+E: Unable to locate package fzf
+E: Package 'neovim' has no installation candidate
+Observed Inst=0 Remv=0 preexisting-upgrades=(none)
+Apt-source, list and cache snapshot diff: empty.
+END APT before
+Refresh original configured sources exit=0
+BEGIN APT after
+Source-file manifest 763627165160cc0740f4a1491a6296bb377333b51d7d8d844915d8cefbe89a6b
+resolute: enabled main universe restricted multiverse; indexed main universe restricted multiverse
+resolute-backports: enabled main universe restricted multiverse; indexed universe
+resolute-security: enabled main universe restricted multiverse; indexed main universe restricted multiverse
+resolute-updates: enabled main universe restricted multiverse; indexed main universe restricted multiverse
+Missing requested packages unzip ripgrep fd-find fzf neovim
+policy -- git exit=0
+stdout
+git:
+  Installed: 1:2.53.0-1ubuntu1.1
+  Candidate: 1:2.53.0-1ubuntu1.2
+  Version table:
+     1:2.53.0-1ubuntu1.2 500
+        500 <configured-archive>/ubuntu resolute-updates/main amd64 Packages
+        500 <configured-archive>/ubuntu resolute-security/main amd64 Packages
+ *** 1:2.53.0-1ubuntu1.1 100
+        100 /var/lib/dpkg/status
+     1:2.53.0-1ubuntu1 500
+        500 <configured-archive>/ubuntu resolute/main amd64 Packages
+stderr
+(empty)
+policy -- curl exit=0
+stdout
+curl:
+  Installed: 8.18.0-1ubuntu2.8
+  Candidate: 8.18.0-1ubuntu2.8
+  Version table:
+ *** 8.18.0-1ubuntu2.8 500
+        500 <configured-archive>/ubuntu resolute-updates/main amd64 Packages
+        500 <configured-archive>/ubuntu resolute-security/main amd64 Packages
+        100 /var/lib/dpkg/status
+     8.18.0-1ubuntu2 500
+        500 <configured-archive>/ubuntu resolute/main amd64 Packages
+stderr
+(empty)
+policy -- ca-certificates exit=0
+stdout
+ca-certificates:
+  Installed: 20260816ubuntu0.26.04.2
+  Candidate: 20261130ubuntu0.26.04.1
+  Version table:
+     20261130ubuntu0.26.04.1 500
+        500 <configured-archive>/ubuntu resolute-updates/main amd64 Packages
+        500 <configured-archive>/ubuntu resolute-security/main amd64 Packages
+ *** 20260816ubuntu0.26.04.2 100
+        100 /var/lib/dpkg/status
+     20260223 500
+        500 <configured-archive>/ubuntu resolute/main amd64 Packages
+stderr
+(empty)
+policy -- jq exit=0
+stdout
+jq:
+  Installed: 1.8.1-4ubuntu2
+  Candidate: 1.8.1-4ubuntu2.1
+  Version table:
+     1.8.1-4ubuntu2.1 500
+        500 <configured-archive>/ubuntu resolute-updates/main amd64 Packages
+        500 <configured-archive>/ubuntu resolute-security/main amd64 Packages
+ *** 1.8.1-4ubuntu2 100
+        100 /var/lib/dpkg/status
+     1.8.1-4ubuntu1 500
+        500 <configured-archive>/ubuntu resolute/main amd64 Packages
+stderr
+(empty)
+policy -- unzip exit=0
+stdout
+unzip:
+  Installed: (none)
+  Candidate: 6.0-29ubuntu1
+  Version table:
+     6.0-29ubuntu1 500
+        500 <configured-archive>/ubuntu resolute/main amd64 Packages
+stderr
+(empty)
+policy -- ripgrep exit=0
+stdout
+ripgrep:
+  Installed: (none)
+  Candidate: 15.1.0-1ubuntu1
+  Version table:
+     15.1.0-1ubuntu1 500
+        500 <configured-archive>/ubuntu resolute/universe amd64 Packages
+stderr
+(empty)
+policy -- fd-find exit=0
+stdout
+fd-find:
+  Installed: (none)
+  Candidate: 10.3.0-2ubuntu1
+  Version table:
+     10.3.0-2ubuntu1 500
+        500 <configured-archive>/ubuntu resolute/universe amd64 Packages
+stderr
+(empty)
+policy -- fzf exit=0
+stdout
+fzf:
+  Installed: (none)
+  Candidate: 0.67.0-1
+  Version table:
+     0.67.0-1 500
+        500 <configured-archive>/ubuntu resolute/universe amd64 Packages
+stderr
+(empty)
+policy -- tmux exit=0
+stdout
+tmux:
+  Installed: 3.6a-2ubuntu0.2
+  Candidate: 3.6a-2ubuntu0.2
+  Version table:
+ *** 3.6a-2ubuntu0.2 500
+        500 <configured-archive>/ubuntu resolute-updates/main amd64 Packages
+        100 /var/lib/dpkg/status
+     3.6a-2ubuntu0.1 500
+        500 <configured-archive>/ubuntu resolute-security/main amd64 Packages
+     3.6a-2 500
+        500 <configured-archive>/ubuntu resolute/main amd64 Packages
+stderr
+(empty)
+policy -- neovim exit=0
+stdout
+neovim:
+  Installed: (none)
+  Candidate: 0.11.6-1
+  Version table:
+     0.11.6-1 500
+        500 <configured-archive>/ubuntu resolute/universe amd64 Packages
+stderr
+(empty)
+policy -- outpost-it-absent-package exit=0
+stdout
+(empty)
+stderr
+(empty)
+simulation missing root exit=0
+stdout
+Reading package lists...
+Building dependency tree...
+Reading state information...
+Solving dependencies...
+The following additional packages will be installed:
+  libluajit-5.1-2 libluajit-5.1-common libtree-sitter0.25 libunibilium4
+  libutf8proc3 lua-lpeg lua-luv neovim-runtime
+Suggested packages:
+  ctags vim-scripts zip
+Recommended packages:
+  python3-pynvim xclip | xsel | wl-clipboard
+The following NEW packages will be installed:
+  fd-find fzf libluajit-5.1-2 libluajit-5.1-common libtree-sitter0.25
+  libunibilium4 libutf8proc3 lua-lpeg lua-luv neovim neovim-runtime ripgrep
+  unzip
+0 upgraded, 13 newly installed, 0 to remove and 73 not upgraded.
+Inst fd-find (10.3.0-2ubuntu1 Ubuntu:26.04/resolute [amd64])
+Inst fzf (0.67.0-1 Ubuntu:26.04/resolute [amd64])
+Inst libluajit-5.1-common (2.1.0+openresty20251030-1 Ubuntu:26.04/resolute [all])
+Inst libluajit-5.1-2 (2.1.0+openresty20251030-1 Ubuntu:26.04/resolute [amd64])
+Inst libtree-sitter0.25 (0.25.9-7 Ubuntu:26.04/resolute [amd64])
+Inst libunibilium4 (2.1.1-2build1 Ubuntu:26.04/resolute [amd64])
+Inst libutf8proc3 (2.10.0-2 Ubuntu:26.04/resolute [amd64])
+Inst lua-lpeg (1.1.0-3 Ubuntu:26.04/resolute [amd64])
+Inst lua-luv (1.51.0-1-1 Ubuntu:26.04/resolute [amd64])
+Inst ripgrep (15.1.0-1ubuntu1 Ubuntu:26.04/resolute [amd64])
+Inst unzip (6.0-29ubuntu1 Ubuntu:26.04/resolute [amd64])
+Inst neovim-runtime (0.11.6-1 Ubuntu:26.04/resolute [all])
+Inst neovim (0.11.6-1 Ubuntu:26.04/resolute [amd64])
+Conf fd-find (10.3.0-2ubuntu1 Ubuntu:26.04/resolute [amd64])
+Conf fzf (0.67.0-1 Ubuntu:26.04/resolute [amd64])
+Conf libluajit-5.1-common (2.1.0+openresty20251030-1 Ubuntu:26.04/resolute [all])
+Conf libluajit-5.1-2 (2.1.0+openresty20251030-1 Ubuntu:26.04/resolute [amd64])
+Conf libtree-sitter0.25 (0.25.9-7 Ubuntu:26.04/resolute [amd64])
+Conf libunibilium4 (2.1.1-2build1 Ubuntu:26.04/resolute [amd64])
+Conf libutf8proc3 (2.10.0-2 Ubuntu:26.04/resolute [amd64])
+Conf lua-lpeg (1.1.0-3 Ubuntu:26.04/resolute [amd64])
+Conf lua-luv (1.51.0-1-1 Ubuntu:26.04/resolute [amd64])
+Conf ripgrep (15.1.0-1ubuntu1 Ubuntu:26.04/resolute [amd64])
+Conf unzip (6.0-29ubuntu1 Ubuntu:26.04/resolute [amd64])
+Conf neovim-runtime (0.11.6-1 Ubuntu:26.04/resolute [all])
+Conf neovim (0.11.6-1 Ubuntu:26.04/resolute [amd64])
+stderr
+(empty)
+Observed Inst=13 Remv=0 preexisting-upgrades=(none)
+simulation missing ubuntu exit=0
+stdout
+NOTE: This is only a simulation!
+      apt-get needs root privileges for real execution.
+      Keep also in mind that locking is deactivated,
+      so don't depend on the relevance to the real current situation!
+Reading package lists...
+Building dependency tree...
+Reading state information...
+Solving dependencies...
+The following additional packages will be installed:
+  libluajit-5.1-2 libluajit-5.1-common libtree-sitter0.25 libunibilium4
+  libutf8proc3 lua-lpeg lua-luv neovim-runtime
+Suggested packages:
+  ctags vim-scripts zip
+Recommended packages:
+  python3-pynvim xclip | xsel | wl-clipboard
+The following NEW packages will be installed:
+  fd-find fzf libluajit-5.1-2 libluajit-5.1-common libtree-sitter0.25
+  libunibilium4 libutf8proc3 lua-lpeg lua-luv neovim neovim-runtime ripgrep
+  unzip
+0 upgraded, 13 newly installed, 0 to remove and 73 not upgraded.
+Inst fd-find (10.3.0-2ubuntu1 Ubuntu:26.04/resolute [amd64])
+Inst fzf (0.67.0-1 Ubuntu:26.04/resolute [amd64])
+Inst libluajit-5.1-common (2.1.0+openresty20251030-1 Ubuntu:26.04/resolute [all])
+Inst libluajit-5.1-2 (2.1.0+openresty20251030-1 Ubuntu:26.04/resolute [amd64])
+Inst libtree-sitter0.25 (0.25.9-7 Ubuntu:26.04/resolute [amd64])
+Inst libunibilium4 (2.1.1-2build1 Ubuntu:26.04/resolute [amd64])
+Inst libutf8proc3 (2.10.0-2 Ubuntu:26.04/resolute [amd64])
+Inst lua-lpeg (1.1.0-3 Ubuntu:26.04/resolute [amd64])
+Inst lua-luv (1.51.0-1-1 Ubuntu:26.04/resolute [amd64])
+Inst ripgrep (15.1.0-1ubuntu1 Ubuntu:26.04/resolute [amd64])
+Inst unzip (6.0-29ubuntu1 Ubuntu:26.04/resolute [amd64])
+Inst neovim-runtime (0.11.6-1 Ubuntu:26.04/resolute [all])
+Inst neovim (0.11.6-1 Ubuntu:26.04/resolute [amd64])
+Conf fd-find (10.3.0-2ubuntu1 Ubuntu:26.04/resolute [amd64])
+Conf fzf (0.67.0-1 Ubuntu:26.04/resolute [amd64])
+Conf libluajit-5.1-common (2.1.0+openresty20251030-1 Ubuntu:26.04/resolute [all])
+Conf libluajit-5.1-2 (2.1.0+openresty20251030-1 Ubuntu:26.04/resolute [amd64])
+Conf libtree-sitter0.25 (0.25.9-7 Ubuntu:26.04/resolute [amd64])
+Conf libunibilium4 (2.1.1-2build1 Ubuntu:26.04/resolute [amd64])
+Conf libutf8proc3 (2.10.0-2 Ubuntu:26.04/resolute [amd64])
+Conf lua-lpeg (1.1.0-3 Ubuntu:26.04/resolute [amd64])
+Conf lua-luv (1.51.0-1-1 Ubuntu:26.04/resolute [amd64])
+Conf ripgrep (15.1.0-1ubuntu1 Ubuntu:26.04/resolute [amd64])
+Conf unzip (6.0-29ubuntu1 Ubuntu:26.04/resolute [amd64])
+Conf neovim-runtime (0.11.6-1 Ubuntu:26.04/resolute [all])
+Conf neovim (0.11.6-1 Ubuntu:26.04/resolute [amd64])
+stderr
+(empty)
+Observed Inst=13 Remv=0 preexisting-upgrades=(none)
+simulation all-ten root exit=0
+stdout
+Reading package lists...
+Building dependency tree...
+Reading state information...
+curl is already the newest version (8.18.0-1ubuntu2.8).
+curl set to manually installed.
+tmux is already the newest version (3.6a-2ubuntu0.2).
+tmux set to manually installed.
+Solving dependencies...
+The following additional packages will be installed:
+  git-man libjq1 libluajit-5.1-2 libluajit-5.1-common libtree-sitter0.25
+  libunibilium4 libutf8proc3 lua-lpeg lua-luv neovim-runtime
+Suggested packages:
+  ctags vim-scripts zip
+Recommended packages:
+  python3-pynvim xclip | xsel | wl-clipboard
+The following NEW packages will be installed:
+  fd-find fzf libluajit-5.1-2 libluajit-5.1-common libtree-sitter0.25
+  libunibilium4 libutf8proc3 lua-lpeg lua-luv neovim neovim-runtime ripgrep
+  unzip
+The following packages will be upgraded:
+  ca-certificates git git-man jq libjq1
+5 upgraded, 13 newly installed, 0 to remove and 68 not upgraded.
+Inst ca-certificates [20260816ubuntu0.26.04.2] (20261130ubuntu0.26.04.1 Ubuntu:26.04/resolute-updates, Ubuntu:26.04/resolute-security [all])
+Inst fd-find (10.3.0-2ubuntu1 Ubuntu:26.04/resolute [amd64])
+Inst fzf (0.67.0-1 Ubuntu:26.04/resolute [amd64])
+Inst git-man [1:2.53.0-1ubuntu1.1] (1:2.53.0-1ubuntu1.2 Ubuntu:26.04/resolute-updates, Ubuntu:26.04/resolute-security [all])
+Inst git [1:2.53.0-1ubuntu1.1] (1:2.53.0-1ubuntu1.2 Ubuntu:26.04/resolute-updates, Ubuntu:26.04/resolute-security [amd64])
+Inst jq [1.8.1-4ubuntu2] (1.8.1-4ubuntu2.1 Ubuntu:26.04/resolute-updates, Ubuntu:26.04/resolute-security [amd64]) []
+Inst libjq1 [1.8.1-4ubuntu2] (1.8.1-4ubuntu2.1 Ubuntu:26.04/resolute-updates, Ubuntu:26.04/resolute-security [amd64])
+Inst libluajit-5.1-common (2.1.0+openresty20251030-1 Ubuntu:26.04/resolute [all])
+Inst libluajit-5.1-2 (2.1.0+openresty20251030-1 Ubuntu:26.04/resolute [amd64])
+Inst libtree-sitter0.25 (0.25.9-7 Ubuntu:26.04/resolute [amd64])
+Inst libunibilium4 (2.1.1-2build1 Ubuntu:26.04/resolute [amd64])
+Inst libutf8proc3 (2.10.0-2 Ubuntu:26.04/resolute [amd64])
+Inst lua-lpeg (1.1.0-3 Ubuntu:26.04/resolute [amd64])
+Inst lua-luv (1.51.0-1-1 Ubuntu:26.04/resolute [amd64])
+Inst ripgrep (15.1.0-1ubuntu1 Ubuntu:26.04/resolute [amd64])
+Inst unzip (6.0-29ubuntu1 Ubuntu:26.04/resolute [amd64])
+Inst neovim-runtime (0.11.6-1 Ubuntu:26.04/resolute [all])
+Inst neovim (0.11.6-1 Ubuntu:26.04/resolute [amd64])
+Conf ca-certificates (20261130ubuntu0.26.04.1 Ubuntu:26.04/resolute-updates, Ubuntu:26.04/resolute-security [all])
+Conf fd-find (10.3.0-2ubuntu1 Ubuntu:26.04/resolute [amd64])
+Conf fzf (0.67.0-1 Ubuntu:26.04/resolute [amd64])
+Conf git-man (1:2.53.0-1ubuntu1.2 Ubuntu:26.04/resolute-updates, Ubuntu:26.04/resolute-security [all])
+Conf git (1:2.53.0-1ubuntu1.2 Ubuntu:26.04/resolute-updates, Ubuntu:26.04/resolute-security [amd64])
+Conf jq (1.8.1-4ubuntu2.1 Ubuntu:26.04/resolute-updates, Ubuntu:26.04/resolute-security [amd64])
+Conf libjq1 (1.8.1-4ubuntu2.1 Ubuntu:26.04/resolute-updates, Ubuntu:26.04/resolute-security [amd64])
+Conf libluajit-5.1-common (2.1.0+openresty20251030-1 Ubuntu:26.04/resolute [all])
+Conf libluajit-5.1-2 (2.1.0+openresty20251030-1 Ubuntu:26.04/resolute [amd64])
+Conf libtree-sitter0.25 (0.25.9-7 Ubuntu:26.04/resolute [amd64])
+Conf libunibilium4 (2.1.1-2build1 Ubuntu:26.04/resolute [amd64])
+Conf libutf8proc3 (2.10.0-2 Ubuntu:26.04/resolute [amd64])
+Conf lua-lpeg (1.1.0-3 Ubuntu:26.04/resolute [amd64])
+Conf lua-luv (1.51.0-1-1 Ubuntu:26.04/resolute [amd64])
+Conf ripgrep (15.1.0-1ubuntu1 Ubuntu:26.04/resolute [amd64])
+Conf unzip (6.0-29ubuntu1 Ubuntu:26.04/resolute [amd64])
+Conf neovim-runtime (0.11.6-1 Ubuntu:26.04/resolute [all])
+Conf neovim (0.11.6-1 Ubuntu:26.04/resolute [amd64])
+stderr
+(empty)
+Observed Inst=18 Remv=0 preexisting-upgrades=ca-certificates,git-man,git,jq,libjq1
+Apt-source, list and cache snapshot diff: empty.
+END APT after
+Source configuration bytes were identical before and after refresh.

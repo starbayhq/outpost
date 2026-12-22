@@ -1,0 +1,146 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - name: Check Go formatting
+        run: |
+          unformatted=$(gofmt -l .)
+          if [ -n "$unformatted" ]; then
+            printf '%s\n' "$unformatted"
+            exit 1
+          fi
+      - run: go vet ./...
+      - run: go vet ./...
+        env:
+          GOOS: linux
+          GOARCH: amd64
+          CGO_ENABLED: '0'
+      - run: go vet ./...
+        env:
+          GOOS: linux
+          GOARCH: arm64
+          CGO_ENABLED: '0'
+
+  unit:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - run: go test ./...
+      - name: Check installers, recipe scripts and artwork offline
+        if: runner.os == 'Linux'
+        run: |
+          python3 -IB tests/install_custom.py
+          for check in recipes/*/scripts_test.sh; do bash "$check"; done
+          for check in recipes/*/scripts_test.py; do python3 -IB "$check"; done
+          shasum -a 256 -c branding/SHA256SUMS
+          bash tests/integration/test-release.sh
+      - run: go test -ldflags '-X github.com/starbayhq/outpost/internal/paths.Command=ops-outpost' ./internal/cli
+      - name: Check the personal and Discourse examples outside the checkout
+        env:
+          GOWORK: 'off'
+        run: |
+          # Go records the replace directive in build metadata, even with -trimpath.
+          ln -s "$GITHUB_WORKSPACE" "$RUNNER_TEMP/starbay-outpost"
+          for example in personal discourse; do
+            cp -R "examples/$example" "$RUNNER_TEMP/$example"
+            go -C "$RUNNER_TEMP/$example" mod edit -replace=github.com/starbayhq/outpost=../starbay-outpost
+            go -C "$RUNNER_TEMP/$example" vet -mod=readonly ./...
+            go -C "$RUNNER_TEMP/$example" test -mod=readonly -count=1 ./...
+          done
+          cd "$RUNNER_TEMP/discourse"
+          flags='-X github.com/starbayhq/outpost/internal/paths.Command=discourse-outpost'
+          for arch in amd64 arm64; do
+            CGO_ENABLED=0 GOOS=linux GOARCH="$arch" go build -mod=readonly -trimpath \
+              -ldflags "$flags" -o "$RUNNER_TEMP/discourse-outpost-$arch" .
+            go version -m "$RUNNER_TEMP/discourse-outpost-$arch" | grep -F '../starbay-outpost'
+          done
+
+  build:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        arch: [amd64, arm64]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - name: Check stock dependencies and build
+        env:
+          GOOS: linux
+          GOARCH: ${{ matrix.arch }}
+          CGO_ENABLED: '0'
+        run: |
+          deps=$(go list -deps ./cmd/starbay-outpost)
+          if grep -E '^github\.com/starbayhq/outpost/recipes(/|$)' <<< "$deps"; then
+            echo 'The stock binary must stay independent of recipes.' >&2
+            exit 1
+          fi
+          go build -trimpath -o "$RUNNER_TEMP/starbay-outpost" ./cmd/starbay-outpost
+
+  example:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: examples/webapp/go.mod
+      - working-directory: examples/webapp
+        env:
+          CGO_ENABLED: '0'
+          GOOS: linux
+          GOARCH: amd64
+        run: |
+          go vet ./...
+          go test ./...
+          go build -trimpath -o "$RUNNER_TEMP/" .
+          "$RUNNER_TEMP/starbay-outpost" --help | grep -Fx 'Usage: starbay-outpost <command> [options]'
+          flags='-X github.com/starbayhq/outpost/internal/paths.Command=webapp-outpost'
+          go test -ldflags "$flags" ./...
+          go build -trimpath -ldflags "$flags" -o "$RUNNER_TEMP/webapp-outpost" .
+          ln -s webapp-outpost "$RUNNER_TEMP/webapp-alias"
+          "$RUNNER_TEMP/webapp-alias" --help | grep -Fx 'Usage: webapp-outpost <command> [options]'
+
+  shellcheck:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check tracked shell scripts
+        shell: bash
+        run: |
+          version=v0.12.0
+          archive="$RUNNER_TEMP/shellcheck.tar.gz"
+          curl --proto '=https' -fsSL --retry 3 --max-time 90 -o "$archive" \
+            "https://github.com/koalaman/shellcheck/releases/download/$version/shellcheck-$version.linux.x86_64.tar.gz"
+          echo "11b3672390576d2dc9d7172d52d51a90f917100b07e0f840a1a96bcc6bc9294e  $archive" | sha256sum --check -
+          tar -xzf "$archive" -C "$RUNNER_TEMP" "shellcheck-$version/shellcheck"
+          bash tests/shellcheck.sh "$RUNNER_TEMP/shellcheck-$version/shellcheck"

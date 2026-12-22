@@ -1,0 +1,252 @@
+#!/bin/bash
+# Compile this prefix with "probe setup", "probe driver" or "probe v2".
+# An action can call preflight directly. It continues only with safe inputs,
+# leaving service, enablement and context for the caller and a fixed PATH.
+# Context is missing (create), default (select) or rootless (selected).
+# 1 = unmet, 2 = conflict or query error, 3 = manual allocation required.
+
+# RootlessKit accepts name and numeric UID entries and maps multiple ranges.
+# Count only disjoint ranges that exclude the developer's own ID.
+allocations() {
+    local result
+    result=$(awk -F: -v user="$USER" -v uid="$EUID" -v own="$2" '
+        $1 == user || ("u" $1 == "u" uid) {
+            end = $2 + $3
+            if (NF != 3 || $2 !~ /^[1-9][0-9]*$/ || $3 !~ /^[1-9][0-9]*$/ ||
+                end > 4294967295 || ($2 <= own && own < end)) bad = 1
+            for (i in lo)
+                if ($2 < hi[i] && lo[i] < end) bad = 1
+            lo[NR] = $2 + 0
+            hi[NR] = end
+            count += $3
+        }
+        END { print (!bad && count >= 65536 ? "ok" : "short") }
+    ' "$1") || exit 2
+    [[ $result == ok ]] || exit 3
+}
+
+absent() { [[ ! -e $1 && ! -L $1 ]]; }
+directories() {
+    local path
+    for path do
+        absent "$path" || [[ ! -L $path && -d $path && -x $path && -r $path ]] || exit 2
+    done
+}
+
+single_link() {
+    local links
+    links=$(@GNU@stat -c %h -- "$1") && [[ $links == 1 ]]
+}
+
+regular() {
+    [[ ! -L $1 && -f $1 && -O $1 && -r $1 ]]
+}
+
+# Ordinary jq drops earlier duplicate keys. Each value has one stream event
+# at its decoded path, either a leaf or the close of a nonempty container (whose
+# event names its last child). Check uniqueness before building the object.
+json_object() {
+    local metadata
+    regular "$1" || exit 2
+    metadata=$(@GNU@stat -c '%h:%s' -- "$1") || exit 2
+    [[ $metadata =~ ^1:(0|[1-9][0-9]{0,6})$ ]] || exit 2
+    (( BASH_REMATCH[1] <= 1048576 )) || exit 2
+    jq -L /dev/null -ner --stream --arg host "$endpoint" '
+        [limit(4097; inputs | if (.[0] | length) > 64 then error("too deep") else . end)] |
+        select(length <= 4096) |
+        map(if length == 2 then .[0] else .[0][:-1] end) as $paths |
+        select(($paths | unique | length) == length) |
+        fromstream(.[]) | select(type == "object") |
+    '"$2" < "$1" || exit 2
+}
+
+# Docker enumerates metadata recursively. A second declaration of rootless
+# is ambiguous even if the normal lookup by hash would miss it.
+check_other_contexts() (
+    set -o pipefail
+    local path entries=0
+    find -P "$1" -mindepth 1 -print0 |
+        while IFS= read -r -d '' path; do
+            (( ++entries <= 512 )) || exit 2
+            [[ ! -L $path ]] || exit 2
+            [[ $path == */meta.json && $path != "$2/meta.json" ]] || continue
+            json_object "$path" '
+                to_entries | map(select(.key | ascii_downcase == "name")) |
+                length == 1 and (.[0].value | type == "string" and length > 0 and . != "rootless")'
+        done
+)
+
+inspect_context() {
+    local dir=$HOME/.docker selected=default
+    # docker/cli v29.10.2 cli/context/store/store.go, contextdirOf("rootless").
+    local hash=12b961af5feb3e9d39f93b2cefb9a1a944f18d02cca0cac2f04f5a982240605f
+    local meta=$dir/contexts/meta/$hash
+    directories "$dir" "$dir/contexts" "$dir/contexts/meta" "$meta" "$dir/contexts/tls"
+    # info discovers plugins. A rootless Unix endpoint needs no TLS material.
+    absent "$dir/cli-plugins" && absent "$dir/contexts/tls/$hash" || exit 2
+    if ! absent "$dir/config.json"; then
+        # Context selection reserializes config.json. Only switch from a
+        # minimal default configuration, leaving other settings untouched.
+        selected=$(json_object "$dir/config.json" '
+            select(all(keys[]; ascii_downcase != "clipluginsextradirs" and
+                (ascii_downcase != "currentcontext" or . == "currentContext"))) |
+            if .currentContext == "rootless" then "rootless"
+            elif ((keys - ["auths","currentContext"]) == [] and (.auths == null or .auths == {}) and
+                (.currentContext == null or .currentContext == "" or .currentContext == "default"))
+            then "default" else empty end') || exit 2
+    fi
+
+    # Check the named endpoint even when unselected. Never initialize a cold
+    # CLI or interpret a failed context lookup as permission to create one.
+    context=missing
+    absent "$dir/contexts/meta" || check_other_contexts "$dir/contexts/meta" "$meta" || exit 2
+    if ! absent "$meta"; then
+        # shellcheck disable=SC2016
+        json_object "$meta/meta.json" '
+            .Name == "rootless" and
+            (keys - ["Name","Endpoints","Metadata"] == []) and
+            (.Metadata | type == "object" and (keys - ["Description"] == []) and
+                (.Description == null or (.Description | type == "string"))) and
+            .Endpoints == {docker: {Host: $host, SkipTLSVerify: false}}'
+        context=default
+    fi
+    if [[ $selected == rootless ]]; then
+        [[ $context == default ]] || exit 2
+        context=rootless
+    fi
+}
+
+# Both user sockets can outlive the manager. Match user-manager/enable's
+# system unit query before attempting any systemctl --user command.
+check_manager() {
+    local unit="user@$EUID.service" row
+    row=$(systemctl list-units --all --plain --no-legend --no-pager --full "$unit") || exit 2
+    [[ -n $row ]] || exit 1
+    [[ $row != *$'\n'* ]] || exit 2
+    [[ $row =~ ^[[:blank:]]*"$unit"[[:blank:]]+loaded[[:blank:]]+([a-z]+)[[:blank:]]+[^[:blank:]] ]] || exit 2
+    case ${BASH_REMATCH[1]} in
+        active|reloading|refreshing) ;;
+        inactive|failed|activating|deactivating) exit 1 ;;
+        *) exit 2 ;;
+    esac
+}
+
+inspect_service() {
+    local dir=$HOME/.config/systemd/user unit output line key digest
+    unit=$dir/docker.service
+    directories "$HOME/.config" "$HOME/.config/systemd" "$dir" "$dir/default.target.wants"
+    absent "$dir/docker.service.d" && absent "$dir/docker.socket" || exit 2
+
+    local -A state=()
+    output=$(systemctl --user show --all \
+        --property=LoadState,FragmentPath,DropInPaths,TriggeredBy,NeedDaemonReload,UnitFileState,ActiveState,SubState \
+        docker.service) || exit 2
+    output+=$'\n'
+    while [[ -n $output ]]; do
+        line=${output%%$'\n'*}
+        output=${output#*$'\n'}
+        key=${line%%=*}
+        case $key in
+            LoadState|FragmentPath|DropInPaths|TriggeredBy|NeedDaemonReload|UnitFileState|ActiveState|SubState)
+                [[ $line == *=* && ! -v state[$key] ]] || exit 2
+                state[$key]=${line#*=} ;;
+            *) exit 2 ;;
+        esac
+    done
+    [[ ${#state[@]} == 8 && -z ${state[DropInPaths]} && -z ${state[TriggeredBy]} &&
+        ${state[NeedDaemonReload]} == no ]] || exit 2
+    enablement=${state[UnitFileState]}
+    # Enabling the unit must not collide with an existing entry.
+    [[ $enablement == enabled ]] || absent "$dir/default.target.wants/docker.service" || exit 2
+    if absent "$unit"; then
+        # The installer selects rootless even in its manual fallback.
+        # A context without a unit may belong to another installation.
+        [[ $context == missing ]] || exit 2
+        [[ ${state[LoadState]} == not-found && -z ${state[FragmentPath]} && -z $enablement &&
+            ${state[ActiveState]} == inactive && ${state[SubState]} == dead ]] || exit 2
+        service=missing
+        return
+    fi
+
+    # moby docker-v29.10.2 contrib/dockerd-rootless-setuptool.sh install_systemd,
+    # BIN=/usr/bin, PATH=/usr/bin:/bin, no flags (ExecStart ends in a space).
+    regular "$unit" || exit 2
+    single_link "$unit" || exit 2
+    digest=$(@GNU@sha256sum < "$unit") || exit 2
+    [[ $digest == '52626d6d5bac94bf5cc3e3aef969183e740ce0926ea340ef082195b502ba792d  -' &&
+        ${state[LoadState]} == loaded && ${state[FragmentPath]} == "$unit" ]] || exit 2
+    case $enablement in
+        enabled|disabled|enabled-runtime) ;;
+        *) exit 2 ;;
+    esac
+    case ${state[ActiveState]}/${state[SubState]} in
+        active/running) service=running ;;
+        activating/start)
+            [[ $enablement == enabled ]] || exit 2
+            service=starting ;;
+        inactive/dead|failed/failed) service=stopped ;;
+        *) exit 2 ;;
+    esac
+}
+
+preflight() {
+    local runtime=$XDG_RUNTIME_DIR bin tool sockets effective
+    [[ -n $USER && $EUID -ge 1000 && $HOME == /* && $runtime == "/run/user/$EUID" ]] || exit 2
+    [[ -z ${!DOCKER_*} && ! -v XDG_CONFIG_HOME && ! -v DBUS_SESSION_BUS_ADDRESS ]] || exit 2
+
+    # Check what the developer would run before excluding shims from queries
+    # and the installer's generated unit.
+    bin=$(command -v docker) || bin=
+    PATH=/usr/bin:/bin
+    [[ -z $bin || $bin == /usr/bin/docker ]] || exit 2
+    for tool in docker dockerd-rootless.sh dockerd-rootless-setuptool.sh newuidmap newgidmap jq; do
+        absent "/usr/bin/$tool" && exit 1
+        [[ -f /usr/bin/$tool && -x /usr/bin/$tool ]] || exit 2
+    done
+    [[ -n $bin ]] || exit 2
+    allocations /etc/subuid "$EUID"
+    allocations /etc/subgid "${GROUPS[0]}"
+
+    absent "$runtime" && exit 1
+    [[ ! -L $runtime && -d $runtime && -O $runtime && -w $runtime && -x $runtime ]] || exit 2
+    local socket=$runtime/docker.sock
+    local endpoint=unix://$socket
+    inspect_context
+    absent "$runtime/bus" && exit 1
+    [[ ! -L $runtime/bus && -S $runtime/bus && -O $runtime/bus ]] || exit 2
+    check_manager
+    # Query the user manager over its private connection. Do not connect
+    # to a socket-activated service to test whether it is running.
+    sockets=$(systemctl --user list-sockets --state=active --full --no-legend --no-pager) || exit 2
+    [[ $sockets =~ (^|$'\n')"$runtime/bus"[[:blank:]]+dbus\.socket[[:blank:]] &&
+        $sockets != *"$socket"* ]] || exit 2
+    inspect_service
+    # The socket can appear before the daemon reports readiness.
+    if absent "$socket"; then
+        [[ $service != running ]] || exit 2
+    else
+        [[ $service == running || $service == starting ]] || exit 2
+        [[ ! -L $socket && -S $socket && -O $socket && -w $socket ]] || exit 2
+        single_link "$socket" || exit 2
+    fi
+    if [[ $context == rootless ]]; then
+        # No name or override. Ask the CLI for the effective selection and
+        # reject warnings too (it can ignore a configuration load failure).
+        effective=$(docker context inspect --format '{{.Name}}|{{.Endpoints.docker.Host}}' 2>&1) || exit 2
+        [[ $effective == "rootless|$endpoint" ]] || exit 2
+    fi
+} >/dev/null 2>&1
+
+probe() {
+    local info
+    preflight
+    [[ $service == running && $enablement == enabled && $context == rootless ]] || exit 1
+    info=$(docker info --format '{{range .SecurityOptions}}{{if eq . "name=rootless"}}rootless{{end}}{{end}}|{{.CgroupDriver}}|{{.CgroupVersion}}') || exit 2
+    [[ $info =~ ^rootless\|([a-z0-9_-]*)\|([0-9]*)$ ]] || exit 2
+    case $1 in
+        setup) return 0 ;;
+        driver) [[ ${BASH_REMATCH[1]} == systemd ]] ;;
+        v2) [[ ${BASH_REMATCH[2]} == 2 ]] ;;
+        *) exit 2 ;;
+    esac
+} >/dev/null 2>&1

@@ -1,0 +1,30 @@
+# Starbay Outpost configuration
+schema_version = 1
+
+[machine]
+# The non-root account for daily development.
+developer = "dev"
+# Allow apply to create this account if it is missing.
+create_developer = true
+
+[shell]
+# Allow apply to add the workbench PATH block to the developer's ~/.bashrc.
+path_block = true
+
+[agents]
+# Install Codex CLI for the developer.
+codex = true
+
+[baseline]
+# Require key-only SSH logins and turn off X11 forwarding.
+ssh = true
+# Allow the SSH ports and enable UFW.
+firewall = true
+# Configure swap and kernel settings.
+tuning = true
+# Install Tailscale from its signed apt source. Connecting the machine stays manual.
+tailscale = false
+
+[docker]
+# Install Docker for rootless use by the developer. No root daemon runs.
+rootless = true

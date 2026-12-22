@@ -1,0 +1,23 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+*.egg-info/
+.ruff_cache/
+
+# Build output
+/starbay-outpost
+/examples/*/starbay-outpost
+/examples/webapp/webapp-outpost
+/examples/discourse/discourse-outpost
+dist/
+build/
+
+# Editors and OS
+.DS_Store
+.idea/
+.vscode/
+*.swp
+
+# Local test artifacts
+tests/integration/.work/

@@ -1,0 +1,1 @@
+Created /etc/outpost/config.toml. Review starbay-outpost plan for the proposed SSH and firewall changes, swap and kernel settings, ~/.bashrc edit, Codex installation and rootless Docker installation. Apply will create the developer account. Verify a second developer login before closing the root session.

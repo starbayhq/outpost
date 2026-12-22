@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96" width="256" height="256" role="img">
+  <title>Starbay Outpost</title>
+  <desc>A satellite with two solar panels above the sunlit horizon.</desc>
+  <path fill="#ffab73" d="M14 72L49 68 82 72 60 73H34Z"/>
+  <g transform="rotate(-18 48 36)">
+  <path fill="#fff1d8" d="M26 31H70V37H26ZM45 10H51V20H45ZM45 48H51V55H45Z"/>
+  <path fill="#fff1d8" d="M36 23L42 17H54L60 23V44L54 50H42L36 44ZM4 24H30V44H4ZM66 24H92V44H66ZM42 54H54L58 58H38Z"/>
+  <path fill="#80c1b2" d="M4 34L30 29V44H4ZM66 34L92 29V44H66ZM51 17H54L60 23V44L54 50H51Z"/>
+  <path fill="#ffab73" d="M40.5 3.5H55.5V12H40.5Z"/>
+  </g>
+  <path fill="#ffab73" d="M4 72Q48 59 92 72Z"/>
+  <path fill="#e7a0af" d="M4 72Q48 59 92 72Q48 65 4 72Z"/>
+  <path fill="#ffab73" d="M19 80L68 78 77 81 37 84ZM36 89L61 87 47 94Z"/>
+</svg>

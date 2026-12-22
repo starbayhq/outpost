@@ -1,0 +1,36 @@
+#!/bin/bash
+set -euo pipefail
+umask 077
+[[ $(id -u) != 0 && $(uname -m) == x86_64 ]]
+version=0.1.16
+sha=f1ba7ef3a640126cfdffd328e2ddbc3d634aa251189889f10b2242a481d413ca
+export T3CODE_HOME="$HOME/.t3"
+versions=$T3CODE_HOME/runtime/versions
+target=$versions/$version
+launcher=$HOME/.local/bin/t3
+if [[ -e $launcher || -L $launcher ]]; then
+    echo "Preserving occupied T3 Code launcher: $launcher" >&2
+    exit 1
+fi
+mkdir -p -- "$versions" "$HOME/.local/bin"
+stage=$(mktemp -d "$versions/.install.XXXXXXXX")
+trap 'rm -rf -- "$stage"' EXIT
+cd "$stage"
+curl -qfsSL --proto '=https' --max-time 720 --max-filesize 268435456 \
+    "https://github.com/pingdotgg/t3code/releases/download/v$version/t3-$version-linux-x64.tar.gz" -o archive
+printf '%s  archive\n' "$sha" | sha256sum --check --status
+mkdir release
+tar -xzf archive --strip-components=1 -C release
+[[ -f release/t3 && ! -L release/t3 && $(release/t3 --version) == "t3 v$version" ]]
+printf '%s\n' "$version" > release/.install-complete
+mv -nT release "$target"
+# Resume after a failed launcher install only with an identical verified tree.
+if [[ -d release ]]; then
+    [[ -d $target && ! -L $target && -x $target/t3 ]] || exit 1
+    diff -qr --no-dereference release "$target" >/dev/null || {
+        echo "Preserving a different T3 Code installation at $target." >&2
+        exit 1
+    }
+fi
+[[ ! -e $launcher && ! -L $launcher ]]
+"$target/t3" install

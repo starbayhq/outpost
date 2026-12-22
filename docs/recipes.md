@@ -1,0 +1,121 @@
+# Recipes
+
+A recipe adds a reusable component or resource to a custom Starbay Outpost binary. For example, you can start the developer’s systemd manager before login or check whether a backup is current. Recipes are optional. The stock CLI has no dependency on them.
+
+To use a component, compile its factory into your binary and pass it to `outpost.Main`. Built-ins run first, then your components in order. Recipes use the existing configuration schema. They add no runtime plugins or hooks.
+
+The [webapp example](../examples/webapp/) uses a timer verifier inside its own component. The [Discourse example](../examples/discourse/README.md) combines three components through the same [public API](build-on-outpost.md#public-api). Test your build [locally](build-on-outpost.md#validate-a-configuration-locally) before installing it.
+
+## GitHub App access
+
+The optional [GitHub App recipe](../recipes/githubapp/) sets up one developer checkout with a public HTTPS origin and a separate private repository. The build supplies the App and repository names. The operator installs the key separately, reviews the checkout plan, then verifies access without pushing. The recipe has offline tests. Live GitHub authentication with this public implementation remains unverified.
+
+## Optional resources
+
+Add these scripts to a component’s `Resources` slice. The [personal starter](../examples/personal/) demonstrates offline validation. Keep installation and upgrade decisions separate.
+
+- [usermanager](../recipes/usermanager/) provides `usermanager.Enable(cfg, "linger")` for a component that already owns the developer’s user manager setup. Place it after the account and before any user services. Pass the existing script name to preserve its ID. For a standalone component use `usermanager.Component` instead. Both validate the local account and linger marker, enable linger and start the manager.
+- `usermanager.MemoryLimits(cfg, highMiB, maxMiB)` follows the local developer’s user manager setup. This optional root setup targets only `user-UID.slice` on cgroup v2. The plan shows the [memory limits](https://www.freedesktop.org/software/systemd/man/259/systemd.resource-control.html#MemoryHigh=). Set a positive throttle threshold and pass zero for the maximum to leave it alone. A higher maximum sets a hard limit that can cause the kernel to kill processes in that slice. Apply refuses a new maximum at or below current usage. [systemctl set-property](https://www.freedesktop.org/software/systemd/man/259/systemctl.html#set-property%20UNIT%20PROPERTY=VALUE%E2%80%A6) updates the running slice and saves the settings for future boots. The probe checks both the live values and the systemd control files. Review conflicting settings and UID changes manually before applying.
+- [gitupdate](../recipes/gitupdate/) provides `gitupdate.Operation([]gitupdate.Checkout{{Dir: "app", Origin: "https://example.com/dev/app.git"}}, "projects/preview")`. The developer operation `update-repositories` checks exact HTTPS origins under `~/projects`, skips local work and any selected home-relative exclusions, and only fast-forwards clean `main` branches. It rechecks eligibility after fetch.
+- [misepin](../recipes/misepin/) provides `Go(version)`, `Lazygit(initial)`, `UpdateLazygit()` and `NodeCheck(required...)` for developer scripts. Use Python 3.11+ and Workbench mise. Use one numeric pin per managed `conf.d/go.toml` or `conf.d/lazygit.toml`. Setup selects the declared Go version and preserves an existing lazygit pin. Explicit lazygit updates use mise’s latest stable version and refuse downgrades. Actions verify the installed program and staged resolution before switching. Checks verify that the developer PATH selects the expected Node, Go or lazygit shim and that it points to Workbench mise. They never run mise or its shims. A missing shim needs setup. A conflicting shim or a higher-priority command in `~/.local/bin` needs review. Keep other writers away during updates.
+- [t3code](../recipes/t3code/) provides `t3code.CLI()` for Linux amd64. It installs a checksum-verified standalone [T3 Code](https://t3.codes/docs/cli) release as the developer when `~/.local/bin/t3` is absent. Its probe checks the launcher and completed installation without executing them. The optional [user service](#t3-code-user-service) includes this resource.
+- [systemd](../recipes/systemd/) provides `VerifyTimer(name, service, timer)` after matching `0644` owned files under `/etc/systemd/system`. Pass the unit stem and both file contents. The setup verifies digests and syntax, then checks both loaded paths and reload states in one systemd query. It never enables or starts the timer. See the [webapp](../examples/webapp/main.go).
+- `systemd.Service(name, port)` checks the named service and, for a nonzero port, HTTP 200 on loopback `/healthz`. `systemd.Backup(name, maxAge)` checks the timer, service result and age of `/var/lib/NAME/success`. Have the job update that marker only after verifying the backup. Missing, future or stale markers need attention. A restore still needs an independent drill. Both checks use the unit stem as the script ID and run as root during status.
+
+## T3 Code user service
+
+Review the [example unit](../recipes/t3code/testdata/editor.service) and embed your copy as a string named `unit`. Keep the foreground server on `127.0.0.1:3773` with `~/.t3` as its home and pairing details out of logs. The build supplies the unit stem, contents and restart policy. The host needs `ss` alongside Core’s `curl` and `jq`.
+
+```go
+outpost.Main(usermanager.Component, func(cfg outpost.Config) outpost.Component {
+    return t3code.Service(cfg, "editor", unit)
+})
+```
+
+The component installs `t3code/cli`, publishes the explicit `t3code/update` operation, seeds an absent `~/.config/systemd/user/editor.service` and enables and starts it through `t3code/service`. If another component calls `usermanager.Enable`, set the returned component’s `Requires` to include that component in place of `user-manager`.
+
+The `t3code/service` probe checks the file digest, boot enablement, loaded path, drop-ins and reload state. The active unit’s main PID must match the runtime record and sole loopback listener. An anonymous session request must report an unauthenticated client. A stopped manager or inactive service leaves setup pending. An active service with an invalid runtime version, conflicting listener or failed readiness check stops inspection. Resolve the conflict or changed file manually. Outpost preserves existing developer files. When changing the unit, arrange downtime, disconnect clients, stop the old service and move the reviewed file aside before planning again.
+
+`starbay-outpost status t3code/update` compares the verified launcher version with `serverVersion` in `~/.t3/userdata/server-runtime.json` without running T3 Code. A failed restart can leave the old server healthy. A version mismatch counts as current attention even then. It never schedules setup or a restart. Use `starbay-outpost status t3code` to check service health as well. Once the versions match, a previous nonzero update exit alone counts as history only.
+
+Setup and update also run `t3 status --json` and refuse LAN access, T3 Connect or a second service installed by T3. Run `starbay-outpost run t3code/update` from outside T3 Code only after approving a possible interruption. It uses the vendor’s stable updater and restarts only when the running version differs. Verify SSH access afterward. The recipe has offline tests for setup, service checks and updates. It provides no rollback.
+
+## Author contract
+
+Give each package one job, a unique component name and stable resource IDs. Script IDs determine installed paths and operation records. Export `Component(cfg outpost.Config) outpost.Component` unless you need build-time options. Use the standard library and Outpost’s public API, with `outpost.Facts` and `outpost.System` for host access.
+
+Pin recipes and Outpost together with one `github.com/starbayhq/outpost` requirement. Use a local `replace` for a reviewed checkout. For distribution remove it and pin a reachable commit’s Go pseudo-version or a published tag. Expect API changes before 1.0 and retest upgrades.
+
+**Compiled code has the privileges of the process.** Review Go, dependencies and [embedded scripts](security.md#compiled-scripts). Command and file checks provide no sandbox. Use fixed vectors. Run home and tool operations as the developer with `"$USER"` and `"$HOME"`. Scripts running as root receive `"$OUTPOST_DEVELOPER"` even before account creation. Never substitute root or embed secrets.
+
+Declare identical scripts and requirements in both passes, first with zero `outpost.Config`, then with the configuration loaded for plan, status, apply and run. Test catalog equality. Put configuration-dependent decisions in `outpost.Unless` or `outpost.WaitFor` guards.
+
+`Requires` checks order only. Disabled built-ins count. Inspect readiness separately.
+
+| Condition | Result |
+| --- | --- |
+| Required switch off, permanent conflict or failed query | Return an inspection error. |
+| Repairable absence, including a prerequisite an earlier row can supply | Keep setup pending. Apply revisits only pending rows after confirmation. |
+| A separate prerequisite needs operator action | Return a reason from a `WaitFor` guard. The row stays visible as waiting until a new plan. |
+| Optional work can be omitted | Return an `Unless` guard reason. The row counts as present. |
+
+Probes and children must be silent, bounded, noninteractive and observational. Exit 0 for satisfied, 1 for known unmet. Other exits and execution failures stop inspection. Setup must pass its postcheck. Report health it cannot repair through a separate status check.
+
+Use [testsupport](../testsupport/) to check order, IDs, identities and zero framework writes during plan and status. The fake misses subprocess writes. On a disposable guest compare files and metadata and watch for network and background activity with cold, warm and stale state.
+
+## Discourse example
+
+The [standalone module](../examples/discourse/) enables [stock preparation](baseline.md#docker) with `docker.rootless = true`. Its [entry point](../examples/discourse/main.go) adds `user-manager`, `rootless-docker` and `discourse-dev` in order. None takes recipe options. See the [walkthrough](../examples/discourse/README.md) for the build, IDs, first login and recovery. The [composition tests](../examples/discourse/main_test.go) check the build against a fake host.
+
+[`usermanager.Component`](../recipes/usermanager/) adds `user-manager/enable` after the account. It runs as root to enable linger if needed and start `user@UID.service` even when the stock Docker step already created the linger marker. A developer running status cannot run this root probe. Check it as root.
+
+For just the dv CLI on top of the built-ins, pass [`discoursedev.Component`](../recipes/discoursedev/) alone to `outpost.Main`. It needs Workbench, Python 3.11 or newer at `/usr/bin/python3` and Linux exclusive rename support (`renameat2` with `RENAME_NOREPLACE`). Arrange Docker independently for container work.
+
+### dv and mise
+
+Stable [dv v1.0.116](https://github.com/discourse/dv/releases/tag/v1.0.116) ships under the [MIT license](https://github.com/discourse/dv/blob/v1.0.116/LICENSE). Both Linux entries in [checksums.txt](https://github.com/discourse/dv/releases/download/v1.0.116/checksums.txt) match [GitHub’s asset digests](https://github.com/discourse/dv/releases/expanded_assets/v1.0.116). Archive bytes and attestations remain unverified. Arm64 is experimental in Outpost.
+
+| Archive | SHA-256 |
+| --- | --- |
+| `dv_1.0.116_linux_amd64.tar.gz` | `b9825e6792ad90bda5573076581a6b39de658dac6dabd247530683a89546169e` |
+| `dv_1.0.116_linux_arm64.tar.gz` | `ab4db24c163f217f890af046fc415cba56687c448c358a42d30fb04afff69bd4` |
+
+Outpost pins mise v2026.12.6. Its [GitHub backend](https://github.com/jdx/mise/blob/v2026.12.6/src/backend/github.rs#L3438-L3457) prefers the API digest and otherwise looks for a release checksum. Without an expected hash, mise can [generate one from the download](https://github.com/jdx/mise/blob/v2026.12.6/src/backend/mod.rs#L7535-L7542). A successful install alone cannot prove verification.
+
+**Setup.** `discourse-dev/dv` starts at `github:discourse/dv@1.0.116`. Setup requires `/usr/local/bin/mise` to point to Workbench’s [v2026.12.6 binary](../internal/components/pins.go) with the reviewed SHA-256 for this architecture. Workbench can preserve another release. The recipe stages just dv in an empty home with an explicit [asset name and checksum](https://github.com/jdx/mise/blob/v2026.12.6/docs/dev-tools/backends/github.md#L538-L551). It creates `~/.config/mise/conf.d/dv.toml` exclusively and keeps later managed pins. An interrupted installation stays pending until setup verifies the active pin, `mise which dv` and the shim on Outpost’s developer PATH.
+
+**Explicit update.** After setup, use the custom binary’s `run discourse-dev/update-dv`. As the developer it checks the active installation and reviewed mise, then trusts [GitHub’s latest stable release metadata](security.md#downloads) for the exact Linux archive and SHA-256. An equal pin stays in place. Downgrades and changed digests for the same version fail. It checks the new executable, offline mise resolution and PATH before replacing the pin atomically. Live updates and interruption tests still need a disposable guest.
+
+**Recovery.** Keep other writers out during the update. After interruption check `status` and the pin. The previous version directory stays available. Finish pending setup with `apply`, resolve conflicts manually and retry the operation. A retry checks any inactive candidate against a fresh verified download. Apply alone never requests a newer version.
+
+**Configuration.** The stock Node seed and separate `conf.d/*.toml` files can coexist. Each additional file may contain a `[tools]` line and one distinct short tool name with a quoted three-part numeric version, such as `go = "1.27.5"`. The recipe refuses links, duplicate tools, dv overrides and hooks. Resolve conflicts such as `~/.local/bin/dv` manually. Avoid [dv upgrade](https://github.com/discourse/dv/blob/v1.0.116/internal/cli/upgrade.go#L68-L125), which replaces the executable without checking the published digest.
+
+**Inspection.** For an installed dv, the probe requires a regular `.mise.backend.toml` in the tool’s installs directory. It checks the executable hash recorded in the developer-owned pin and runs [`dv version`](https://github.com/discourse/dv/blob/v1.0.116/internal/cli/version.go) directly from `~/.local/share/mise/installs/github-discourse-dv/<version>/dv`. It sets `DV_SKIP_UPDATE_CHECK=1` to suppress [background requests and state writes](https://github.com/discourse/dv/blob/v1.0.116/internal/cli/update_check.go#L66-L130). It bypasses mise and shims because [config loading](https://github.com/jdx/mise/blob/v2026.12.6/src/config/mod.rs#L5384-L5388) can [write tracking entries](https://github.com/jdx/mise/blob/v2026.12.6/src/config/tracking.rs#L35-L49). The [local fixtures](../recipes/discoursedev/scripts_test.sh) exercise the scripts with simulated tools. Verify PATH in a fresh developer login.
+
+### Rootless Docker
+
+Pass [`usermanager.Component`](../recipes/usermanager/) then [`rootlessdocker.Component`](../recipes/rootlessdocker/) to `outpost.Main`. Set `docker.rootless = true`. Stock preparation can skip conflicts. This recipe stops inspection on a disabled switch or a [stock conflict](baseline.md#docker) and reports the reason. Account creation, packages and the user manager can still be pending.
+
+**Prerequisites.** Use a local developer with [linger](https://www.freedesktop.org/software/systemd/man/260/loginctl.html#enable-linger%20USER%E2%80%A6), a running user manager, a writable runtime directory and a working user bus. The developer probe checks [`newuidmap`, `newgidmap` and at least 65,536 subordinate UIDs and GIDs each](https://docs.docker.com/engine/security/rootless/#prerequisites). Probe exit 1 means unmet, 2 means a conflict or query failure and 3 means the operator must resolve the developer’s allocations in `/etc/subuid` and `/etc/subgid` manually. The recipe never edits those files. Outpost reports a failed check as CLI exit 1 for probe exits 2 and 3.
+
+[Docker’s Debian packaging](https://github.com/docker/docker-ce-packaging/blob/a6096dc7e15e97f55a60d53b0cccacaf72f766c2/deb/common/rules#L123-L126) supplies `dockerd-rootless-setuptool.sh` in `docker-ce-rootless-extras`. The [29.10.2 source](https://github.com/moby/moby/blob/docker-v29.10.2/contrib/dockerd-rootless-setuptool.sh#L55-L71) selects systemd only if `systemctl --user show-environment` succeeds. Otherwise it gives manual startup instructions. [Both paths](https://github.com/moby/moby/blob/docker-v29.10.2/contrib/dockerd-rootless-setuptool.sh#L334-L459) select `rootless` and reuse an existing context by name. Packaged bytes remain unchecked.
+
+**Manager recovery.** Before querying the user manager, the probes list `user@UID.service` through the system manager. An absent or inactive manager leaves setup pending even if its sockets remain. Apply runs `user-manager/enable` first and checks Docker again. An absent bus socket also means unmet. A failed system query or a failed user bus query with an active manager is an inspection error.
+
+**Setup.** `rootless-docker/setup` plans to enable and start the user service and select the `rootless` context. Outpost can run the developer probe only once its exact file and the account exist. Apply checks again before setup. The action uses `PATH=/usr/bin:/bin` and runs the packaged `dockerd-rootless-setuptool.sh install` without force only when the unit and context are absent and the systemd test passes. A manual fallback fails setup.
+
+When the recognized, enabled Docker unit is `activating/start`, the probes report unmet whether or not its socket has appeared. Setup waits for the start job with `systemctl --user start docker.service` and rechecks the unit before continuing.
+
+**Retry.** With the recognized unit, rerun apply to enable it persistently, start it or finish creating and selecting the context as needed. The recipe accepts only the reviewed unit bytes for that PATH, with no drop-ins or socket activation. It refuses ambiguous state such as a socket beside a stopped unit, a context without the unit, malformed metadata or a conflicting endpoint. Selection can rewrite `~/.docker/config.json` only from the default context with no other settings except empty `auths`. The recipe refuses to switch a custom selection. Resolve conflicts manually and keep other writers out during apply.
+
+**Verification.** dv invokes the [Docker CLI](https://github.com/discourse/dv/blob/v1.0.116/internal/docker/docker.go#L76-L84) for containers. The setup check requires an enabled, running user service and the selected `rootless` endpoint `unix://$XDG_RUNTIME_DIR/docker.sock` before running plain `docker info` as the developer to verify rootless mode. Outpost uses a clean environment and the probe rejects [Docker overrides](https://github.com/docker/cli/blob/v29.10.2/cli/command/cli.go#L419-L480) and a shadowed CLI. Probes never request a service start or pull an image.
+
+Status checks `rootless-docker/cgroup-driver` for the systemd driver and `rootless-docker/cgroup-v2` for version 2. An unmet check needs attention and schedules no reinstall. Docker can ignore [cgroup limits](https://docs.docker.com/engine/security/rootless/tips/#limiting-resources) without both. Delegation may cover only memory and process counts.
+
+For a recovery test, use a disposable guest. Verify that the manager starts before login after a reboot, then check `docker info` in a fresh developer session. Review [the probe fixtures](../recipes/rootlessdocker/scripts_test.sh) for stopped or conflicting units.
+
+### Developer choices
+
+Leave images, containers, forwarding and pushes to the developer. Scope [GitHub App access](https://docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app/generating-an-installation-access-token-for-a-github-app) to the required repositories and permissions. [PR lookups](https://github.com/discourse/dv/blob/v1.0.116/internal/cli/github_pr.go#L60-L85) can use environment tokens or GitHub CLI credentials. Review [environment defaults](https://github.com/discourse/dv/blob/v1.0.116/internal/config/config.go#L197-L205) and [copy rules](https://github.com/discourse/dv/blob/v1.0.116/internal/config/config.go#L533-L627) first. [Running an agent](https://github.com/discourse/dv/blob/v1.0.116/internal/cli/run_agent.go#L133-L137) can pass `GH_TOKEN` and copy host sign-ins into a container. Keep credentials on the host unless transfer is explicitly authorized.
+
+Use a disposable clone for [dv extract](https://github.com/discourse/dv/blob/v1.0.116/internal/cli/extract.go#L168-L314). Check the container’s origin before cloning. Extraction can move aside a mismatched default clone, hard-reset tracked files, clean untracked files and reset branches. Keep valuable work elsewhere.

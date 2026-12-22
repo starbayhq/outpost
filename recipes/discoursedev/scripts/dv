@@ -1,0 +1,55 @@
+
+def publish_text(target, content):
+    with tempfile.NamedTemporaryFile(dir=target.parent, delete=False) as stage:
+        stage.write(content)
+    try:
+        publish(Path(stage.name), target)
+    except Exception:
+        os.unlink(stage.name)
+        raise
+
+
+def install(arch, version, checksum, binary):
+    # mise can reuse an existing version directory or remove it on failure.
+    # Give it an empty home, then move only verified files into vacant paths.
+    DATA.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=DATA) as tmp:
+        staged, actual = stage(tmp, arch, version, checksum, binary)
+        source = staged / version / "dv"
+        # Recheck after the download, before publishing into the developer's home.
+        ready, _, installed, *current = inspect()
+        require(ready and not installed and current == [arch, version, checksum, binary])
+        content = pin(version, arch, checksum, actual)
+        if binary is None:
+            PIN.parent.mkdir(parents=True, exist_ok=True)
+            publish_text(PIN, content)
+
+        dest = INSTALLS / version
+        dest.mkdir(parents=True, exist_ok=True)
+        # Even with an existing shim, seeing the binary alone must not
+        # complete a setup interrupted before the real resolution checks.
+        if not pending():
+            publish_text(PENDING, content)
+        # Keep mise's tool-local backend identity. Leave its shared manifest alone.
+        for name in (".mise.backend.toml", f"{version}/LICENSE", f"{version}/README.md"):
+            if not regular(INSTALLS / name):
+                publish(staged / name, INSTALLS / name)
+        publish(source, dest / "dv")
+
+
+def setup():
+    ready, resolved, installed, arch, version, checksum, binary = inspect()
+    require(ready)
+    if installed and resolved:
+        return
+    if not installed:
+        install(arch, version, checksum, binary)
+    resolve(version, create_shim=True)
+    if pending():
+        PENDING.unlink()
+
+
+try:
+    setup()
+except Exception:
+    sys.exit("Cannot install or resolve pinned dv. Check the mise configuration, installation and PATH.")

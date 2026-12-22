@@ -1,0 +1,5 @@
+try:
+    _, occupied, ready = inspect()
+except Exception:
+    sys.exit(2)
+sys.exit(0 if occupied and ready else 1)

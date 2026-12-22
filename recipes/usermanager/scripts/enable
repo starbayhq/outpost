@@ -1,0 +1,14 @@
+#!/bin/bash
+set -eu
+[[ -n ${OUTPOST_DEVELOPER:-} ]] || exit 2
+record=$(grep "^$OUTPOST_DEVELOPER:" /etc/passwd)
+[[ $record =~ ^"$OUTPOST_DEVELOPER":[^:]*:([1-9][0-9]{3,9}):[0-9]+:[^:]*:[^:]*:[^:]*$ ]] || exit 2
+uid=${BASH_REMATCH[1]}
+(( uid != 65535 && uid < 4294967295 )) || exit 2
+
+# Stock provisioning can seed the marker without starting the manager.
+@GNU@test -f "/var/lib/systemd/linger/$OUTPOST_DEVELOPER" || {
+    [[ $? == 1 ]] || exit 2
+    loginctl --no-ask-password enable-linger "$uid"
+}
+systemctl --no-ask-password start "user@$uid.service"

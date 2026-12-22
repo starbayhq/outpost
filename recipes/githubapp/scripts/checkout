@@ -1,0 +1,20 @@
+
+def checkout():
+    target, occupied, ready = inspect()
+    require(ready and not occupied)
+    directory(target.parent, os.geteuid())
+    os.umask(0o077)
+    with tempfile.TemporaryDirectory(dir=target.parent) as tmp:
+        stage = Path(tmp) / "tree"
+        git("clone", "--template=", "--origin", "origin", "--", PUBLIC_URL, stage, timeout=540, https=True)
+        for key, value in SETTINGS.items():
+            git("-C", stage, "config", "--local", "--add", key, value)
+        check_tree(stage)
+        require(inspect() == (target, False, True))
+        publish_new(stage, target)
+
+
+try:
+    checkout()
+except Exception:
+    sys.exit("Cannot create the checkout. Check Git configuration, paths, the helper and anonymous access to origin.")

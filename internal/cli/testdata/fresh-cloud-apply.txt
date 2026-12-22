@@ -1,0 +1,36 @@
+Command log: /var/lib/outpost/logs/apply-20270115T080000Z-<run-id>.log
+Applying account/user-account:dev
+Applying core/apt-packages:tools
+Applying core/symlink:/usr/local/bin/fd
+Applying workbench/tool:mise
+Applying workbench/tool:tree-sitter
+Applying workbench/tool:gh
+Applying workbench/tool:herdr-core
+Applying workbench/tool:codex
+Applying workbench/home:projects
+Applying workbench/home:.local/bin
+Applying workbench/home:.config
+Applying workbench/home:.config/mise/config.toml
+Applying workbench/home:.config/nvim
+Applying workbench/home:.codex/AGENTS.md
+Applying workbench/home:.bashrc
+Applying baseline/ssh
+Applying baseline/firewall
+Applying baseline/swap
+Applying baseline/sysctl
+Applying docker/mask:docker.service
+Applying docker/mask:docker.socket
+Applying docker/mask:containerd.service
+Applying docker/modules
+Applying docker/apt-source
+Applying docker/apt-packages
+Applying docker/linger:dev
+Next steps for dev in the developer session
+  Run mise install. For the starter, check Node with mise exec -- node --version.
+  Launch nvim once and let it finish installing plugins and parsers before you quit.
+  Set your Git identity with git config --global --edit.
+  Run hc in ~/projects to start or reattach to a terminal.
+  Check codex --version before signing in with codex login.
+  If Docker preparation succeeded and rootless setup is still needed, run dockerd-rootless-setuptool.sh install.
+Next steps in the root session
+  Test a new SSH login from a second terminal before you close this session.

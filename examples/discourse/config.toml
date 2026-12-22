@@ -1,0 +1,7 @@
+schema_version = 1
+
+[machine]
+developer = "dev"
+
+[docker]
+rootless = true

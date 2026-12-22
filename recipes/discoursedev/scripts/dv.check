@@ -1,0 +1,6 @@
+
+try:
+    ready, resolved, installed, *_ = inspect()
+except Exception:
+    sys.exit(2)
+sys.exit(0 if ready and resolved and installed else 1)

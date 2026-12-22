@@ -1,0 +1,18 @@
+[Unit]
+Description=T3 Code editor
+
+[Service]
+WorkingDirectory=%h
+Environment=PATH=%h/.local/bin:%h/.local/share/mise/shims:/usr/local/bin:/usr/bin:/bin
+Environment=T3CODE_HOME=%h/.t3
+UnsetEnvironment=T3CODE_LAN T3CODE_TAILSCALE_SERVE
+ExecStart=%h/.local/bin/t3 serve --host 127.0.0.1 --port 3773
+# Keep pairing details out of the journal.
+StandardOutput=null
+StandardError=null
+UMask=0077
+Restart=always
+RestartSec=1
+
+[Install]
+WantedBy=default.target

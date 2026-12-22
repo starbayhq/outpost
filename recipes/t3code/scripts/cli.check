@@ -1,0 +1,16 @@
+#!/bin/bash
+# Check the vendor's launcher and completion marker without executing it.
+set -eu
+launcher=$HOME/.local/bin/t3
+[[ -e $launcher || -L $launcher ]] || exit 1
+[[ -f $launcher && ! -L $launcher && -x $launcher ]] || exit 2
+mapfile -t -n 2 lines < "$launcher" || exit 2
+[[ ${#lines[@]} == 2 ]] || exit 2
+prefix="$HOME/.t3/runtime/versions"
+version=${lines[1]#"exec '$prefix/"}
+version=${version%%/*}
+[[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || exit 2
+target=$prefix/$version
+[[ -f $target/t3 && ! -L $target/t3 && -x $target/t3 && -f $target/.install-complete ]] || exit 2
+[[ $(< "$target/.install-complete") == "$version" ]] || exit 2
+printf '#!/bin/sh\nexec '\''%s/t3'\'' "$@"\n' "$target" | cmp -s - "$launcher" || exit 2

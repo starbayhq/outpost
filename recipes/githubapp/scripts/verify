@@ -1,0 +1,13 @@
+try:
+    _, occupied, ready = inspect()
+    require(occupied and ready)
+    # Git 2.53 on Ubuntu 26.04 must ask the helper even if the private
+    # repository has become public. Only the helper requests an App token.
+    version = re.fullmatch(rb"git version ([0-9]+)\.([0-9]+)\.[0-9.]+\n", git("--version"))
+    require(version and tuple(map(int, version.groups())) >= (2, 53))
+    git("-c", "http.proactiveAuth=basic", "-c", "credential.interactive=false",
+        "-c", "credential.useHttpPath=true", "-c", "credential.helper=",
+        "-c", "credential.helper=" + str(HELPER), "ls-remote", "--", PRIVATE_URL,
+        timeout=150, https=True)
+except Exception:
+    sys.exit("Cannot verify the checkout, GitHub App scope and private Git access.")

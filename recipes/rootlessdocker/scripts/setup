@@ -1,0 +1,48 @@
+#!/bin/bash
+# Appended to scripts/probe. Keep installer diagnostics and manager environment
+# out of the caller's streams. Outpost runs probe setup again on success.
+# preflight sets service, enablement and context.
+# shellcheck disable=SC2154
+(
+    preflight || exit 2
+    if [[ $service == missing ]]; then
+        # Match the packaged installer's systemd test. Never accept its
+        # manual fallback, even if the installer exits successfully.
+        systemctl --user show-environment || exit 2
+        dockerd-rootless-setuptool.sh install || exit 2
+        preflight || exit 2
+        [[ $service != missing ]] || exit 2
+    fi
+
+    if [[ $enablement != enabled ]]; then
+        systemctl --user enable docker.service || exit 2
+        preflight || exit 2
+        [[ $enablement == enabled ]] || exit 2
+    fi
+    # A blocking start also waits for an existing start job.
+    if [[ $service == stopped || $service == starting ]]; then
+        systemctl --user start docker.service || exit 2
+        preflight || exit 2
+    fi
+    [[ $service == running && $enablement == enabled ]] || exit 2
+
+    # Resume an interrupted install without recreating a context or
+    # reserializing a config that already selects rootless.
+    if [[ $context == missing ]]; then
+        docker context create rootless --docker "host=unix://$XDG_RUNTIME_DIR/docker.sock" || exit 2
+        preflight || exit 2
+    fi
+    if [[ $context == default ]]; then
+        docker context use rootless || exit 2
+        preflight || exit 2
+    fi
+    [[ $service == running && $enablement == enabled && $context == rootless ]] || exit 2
+) </dev/null >/dev/null 2>&1
+code=$?
+case $code in
+    0) exit 0 ;;
+    1) echo 'Rootless Docker prerequisites are incomplete. Check the packages and user manager.' ;;
+    3) echo 'Manually allocate at least 65,536 subordinate UIDs and GIDs each in /etc/subuid and /etc/subgid.' ;;
+    *) echo 'Rootless Docker setup failed. Check the user unit, socket and Docker context before retrying.' ;;
+esac >&2
+exit "$code"
