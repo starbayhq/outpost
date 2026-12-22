@@ -187,7 +187,7 @@ The starter sets `create_developer = true` only when the account does not exist,
 | Memory pressure | Warns when the 60-second [Linux stall averages](https://docs.kernel.org/accounting/psi.html) reach 10% for some tasks or 1% for all active tasks. These are Outpost’s warning thresholds |
 | Failed units | Warns if the systemd system manager reports any failed units. Use `systemctl --failed` to identify them |
 | Apt and dpkg | `dpkg --audit` reports nothing |
-| Security updates | `unattended-upgrades` is installed and periodic, with a security origin |
+| Security updates | `unattended-upgrades` is installed and periodic, with an origin that covers the release’s security suite. Outpost recognizes `*` and `?` wildcards. Patterns with brackets, backslashes, or a component or site restriction cannot establish coverage on their own |
 | Reboot | `/run/reboot-required` is absent |
 | Pending updates | With `--updates`, counts upgradable package and architecture pairs across all origins in local APT lists. A nonzero count is a warning. Stale lists can miss updates |
 

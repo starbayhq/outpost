@@ -2,6 +2,7 @@ package doctor
 
 import (
 	"fmt"
+	"path"
 	"regexp"
 	"slices"
 	"strconv"
@@ -118,8 +119,18 @@ func periodicUpgrades(settings string) Finding {
 			enabled = value
 		case "APT::Periodic::Unattended-Upgrade":
 			interval = value
-		case "Unattended-Upgrade::Allowed-Origins::", "Unattended-Upgrade::Origins-Pattern::":
-			security = security || strings.Contains(value, "-security")
+		case "Unattended-Upgrade::Allowed-Origins::":
+			// Legacy pairs treat commas as literal characters.
+			if strings.Contains(value, ",") {
+				continue
+			}
+			origin, suite, ok := strings.Cut(value, ":")
+			if !ok {
+				origin, suite, _ = strings.Cut(value, " ")
+			}
+			security = security || selectsSecurity("o="+origin+",a="+suite)
+		case "Unattended-Upgrade::Origins-Pattern::":
+			security = security || selectsSecurity(value)
 		}
 	}
 	days, err := strconv.ParseUint(interval, 10, 32)
@@ -135,4 +146,33 @@ func periodicUpgrades(settings string) Finding {
 				"cover security updates."}
 	}
 	return Finding{updatesTitle, pass, "Periodic unattended upgrades and a security origin are configured."}
+}
+
+// updateNames expands the variables unattended-upgrades accepts in its origins.
+var updateNames = strings.NewReplacer("${distro_id}", distro.Name, "${distro_codename}", distro.Codename)
+
+// selectsSecurity reports whether an unattended-upgrades pattern covers the whole
+// security suite. Every field must match the suite's release metadata. A component
+// or site narrows the pattern, so neither counts.
+func selectsSecurity(pattern string) bool {
+	// Python's fnmatch and Go's path.Match disagree on character classes and escapes.
+	if strings.ContainsAny(pattern, "[]\\") {
+		return false
+	}
+	for field := range strings.SplitSeq(updateNames.Replace(pattern), ",") {
+		key, value, _ := strings.Cut(field, "=")
+		var want string
+		switch strings.TrimSpace(key) {
+		case "o", "origin", "l", "label":
+			want = distro.Name
+		case "a", "archive", "suite":
+			want = distro.Codename + "-security"
+		case "n", "codename":
+			want = distro.Codename
+		}
+		if match, _ := path.Match(strings.TrimSpace(value), want); !match || want == "" {
+			return false
+		}
+	}
+	return true
 }

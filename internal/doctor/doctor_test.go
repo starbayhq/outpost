@@ -219,7 +219,7 @@ func TestPackageFindingsShareOneQueryAndFailIndependently(t *testing.T) {
 }
 
 func TestUbuntuUpdateSettings(t *testing.T) {
-	const origin = "Unattended-Upgrade::Origins-Pattern:: \"archive=ubuntu-security\";\n"
+	const origin = "Unattended-Upgrade::Origins-Pattern:: \"origin=Ubuntu,archive=resolute-security\";\n"
 	for _, tc := range []struct{ enable, interval, status string }{
 		{"1", "always", "pass"}, {"1", "0", "warn"}, {"0", "1", "warn"},
 		{"other", "1", "unknown"}, {"0", "other", "unknown"},
@@ -233,6 +233,47 @@ func TestUbuntuUpdateSettings(t *testing.T) {
 			t.Fatal(err)
 		}
 		finding(t, d, "Security updates", tc.status, "")
+	}
+}
+
+func TestUbuntuSecurityOrigins(t *testing.T) {
+	const allowed, pattern = "Allowed-Origins", "Origins-Pattern"
+	for _, tc := range []struct{ setting, value, status string }{
+		{allowed, "${distro_id}:${distro_codename}-security", "pass"},
+		{allowed, "Ubuntu:resolute-security", "pass"},
+		{allowed, "Ubuntu resolute-security", "pass"},
+		{pattern, "origin=${distro_id},archive=${distro_codename}-security,label=Ubuntu", "pass"},
+		{pattern, "o=Ubuntu, a=resolute-security, n=resolute", "pass"},
+		{pattern, "suite=*-security", "pass"},
+		{pattern, "archive=?esolute-security", "pass"},
+		{pattern, "origin=Ubuntu", "pass"}, // Every Ubuntu suite.
+
+		{allowed, "${distro_id}:${distro_codename}-updates", "unknown"},
+		{allowed, "${distro_id}ESMApps:${distro_codename}-apps-security", "unknown"},
+		{allowed, "Ubuntu:noble-security", "unknown"},
+		{allowed, "Ubuntu:[!r]*", "unknown"},
+		{allowed, "Ubuntu:resolute-security,o=Ubuntu", "unknown"},
+		{allowed, "example-security", "unknown"},
+		{pattern, "site=non-security.example.com", "unknown"},
+		{pattern, "origin=Ubuntu,site=security.ubuntu.com", "unknown"}, // The mirror in use can differ.
+		{pattern, "origin=Ubuntu,archive=resolute-security,component=main", "unknown"},
+		{pattern, "origin=example-security", "unknown"},
+		{pattern, "origin=Debian,archive=resolute-security", "unknown"},
+		{pattern, "origin=Ubuntu,archive=[!r]*", "unknown"},
+		{pattern, "archive=\\resolute-security", "unknown"},
+		{pattern, "archive=[-security", "unknown"},
+		{pattern, "", "unknown"},
+	} {
+		t.Run(tc.setting+" "+tc.value, func(t *testing.T) {
+			f := systemtest.Ubuntu()
+			f.Script(system.Result{Out: "APT::Periodic::Unattended-Upgrade \"1\";\n" +
+				"Unattended-Upgrade::" + tc.setting + ":: \"" + tc.value + "\";\n"}, "apt-config", "dump")
+			d, err := runDoctor(t, f, "")
+			if err != nil {
+				t.Fatal(err)
+			}
+			finding(t, d, "Security updates", tc.status, "")
+		})
 	}
 }
 
