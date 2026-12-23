@@ -174,4 +174,4 @@ Starbay is a home for independent, open-source projects for personal computing, 
 
 Omarchy inspired the choice of tools. [Rex](docs/workbench.md) provides the persistent terminal. The editor starts with [LazyVim’s starter](THIRD-PARTY-NOTICES.md).
 
-Outpost’s code is available under the [MIT license](LICENSE). See the [third-party notices](THIRD-PARTY-NOTICES.md) and [artwork guide](branding/README.md).
+Outpost’s code is available under the [MIT license](LICENSE). It doesn’t cover the Starbay names and logos. See the [third-party notices](THIRD-PARTY-NOTICES.md) and [artwork guide](branding/README.md).
