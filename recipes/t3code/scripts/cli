@@ -2,8 +2,8 @@
 set -euo pipefail
 umask 077
 [[ $(id -u) != 0 && $(uname -m) == x86_64 ]]
-version=0.1.16
-sha=f1ba7ef3a640126cfdffd328e2ddbc3d634aa251189889f10b2242a481d413ca
+version=0.1.17
+sha=bf4f5fb427ccc44d980f67884252febc8f34f5902ac07734c1cac2b2b33f332e
 export T3CODE_HOME="$HOME/.t3"
 versions=$T3CODE_HOME/runtime/versions
 target=$versions/$version

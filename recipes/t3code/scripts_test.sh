@@ -9,7 +9,7 @@ cat > "$HOME/fixture/t3" <<'CLI'
 #!/bin/bash
 set -eu
 case $1 in
-    --version) echo "t3 v0.1.16" ;;
+    --version) echo "t3 v0.1.17" ;;
     install)
         [[ ! -e $HOME/fail ]]
         launcher=$HOME/.local/bin/t3
@@ -37,9 +37,9 @@ touch "$HOME/fail"
 if bash "$HOME/setup"; then exit 1; fi
 check 1
 rm "$HOME/fail"
-touch "$HOME/.t3/runtime/versions/0.1.16/foreign"
+touch "$HOME/.t3/runtime/versions/0.1.17/foreign"
 if bash "$HOME/setup" 2>/dev/null; then exit 1; fi
-rm "$HOME/.t3/runtime/versions/0.1.16/foreign"
+rm "$HOME/.t3/runtime/versions/0.1.17/foreign"
 bash "$HOME/setup"
 check 0
 launcher=$HOME/.local/bin/t3
