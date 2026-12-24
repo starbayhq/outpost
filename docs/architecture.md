@@ -291,7 +291,7 @@ Plain text, JSON and the interactive status browser share `engine.InspectRows`. 
 
 With [compact reports](cli.md#compact-reports), inspection omits headings and most present rows. SSH key warnings stay visible. Those warnings and fresh script installations can supply shorter descriptions. The engine still checks each progress write before applying the resource. `Writer.EndProgress` finishes a group of dots when the component changes, before a setup action and when apply returns.
 
-After a full apply report, `nextSteps` prints the developer's runtime, editor and Git setup. Enabled switches add instructions for Codex sign-in, rootless Docker setup, a fresh SSH login or Tailscale enrolment.
+After a full apply report whose plan included `account`, `workbench`, `baseline` or `docker` work, `nextSteps` prints the developer's runtime, editor and Git setup. Enabled switches add instructions for Codex sign-in, rootless Docker setup, a fresh SSH login or Tailscale enrolment.
 
 ## CLI
 

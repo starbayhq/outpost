@@ -18,7 +18,7 @@ The examples use the default command `starbay-outpost`. For a [custom build](bui
 | `doctor` | No. Some checks need root | No | Fourteen findings, plus pending packages with `--updates` |
 | `plan` | No. Run as root or as the developer | No | Each resource with its state, then a count |
 | `status [COMPONENT \| COMPONENT/NAME]` | Same as `plan` | No | Resource state, checks and last attempts across the machine, for one configured component or for one compiled script |
-| `apply` | Yes | Yes | The plan, a prompt, the log path, progress and next steps |
+| `apply` | Yes | Yes | The plan, a prompt, the log path, progress and any next steps |
 | `upgrade TOOL [--latest]` | No | No | The current launcher and the target release, or a refusal |
 | `upgrade TOOL [--latest] --yes` | Yes | Installs a verified newer release and switches its launcher when needed | The plan for that tool, the log path and progress |
 | `secret NAME` | Yes | Creates or rotates `/etc/outpost/secrets/NAME` | `Stored secret NAME.` on success |
@@ -54,7 +54,7 @@ Use `--compact` to focus on remaining work. Omit it for the full report, includi
 - `doctor --compact` hides passing findings and the list of extra components. The summary still counts every check.
 - `plan --compact` and `apply --compact` omit component headings and `present` rows except SSH key warnings. A new script gets a short description when every file for that script is absent. Partial installations and replacements keep their file details.
 - `status --compact` shows SSH key warnings and `pending`, `waiting` and `attention` rows with their check results and operation history. A failed attempt stays visible even when the script also needs repair.
-- `apply --compact` writes a dot before each change under its component name. Each setup action gets its own `Applying ID` line. Apply keeps the confirmation and command log path. It keeps the login reminder when account creation, SSH configuration or the firewall is enabled. Other first-login steps appear only in the full report.
+- `apply --compact` writes a dot before each change under its component name. Each setup action gets its own `Applying ID` line. Apply keeps the confirmation and command log path. It keeps the login reminder when the plan includes `account` or `baseline` work and account creation, SSH configuration or the firewall is enabled. Other first-login steps appear only in the full report.
 
 Waiting rows remain visible in all three compact resource reports. The option leaves inspections, exit codes, command logging and script streams unchanged.
 
@@ -255,7 +255,7 @@ Outpost refuses the entire pending plan before publishing anything if a row need
 
 `apply` checks the platform and systemd (exit 3 on failure), root privileges (exit 1) and the installed executable and its parents (exit 1). It requires a readable configuration (exit 2), trusted ownership and permissions along its path (exit 1), and valid contents (exit 2). It then takes the lock (exit 4 when held), prints the plan and asks for confirmation when anything is pending.
 
-After confirmation it opens the command log, prints `Command log: PATH`, and inspects each pending item again. Items that no longer need work print as `present`. An unmet `WaitFor` guard at recheck prints `waiting` and prevents the change. For each remaining change, apply prints `Applying ID`. Recheck errors and creation conflicts report the ID and reason and exit 1. Other resource failures also report the log path. A run with nothing pending still opens a log. A full, standard apply ends with the developer’s next steps. File-only apply asks you to verify with plan and status. [Internals](architecture.md#engine)
+After confirmation it opens the command log, prints `Command log: PATH`, and inspects each pending item again. Items that no longer need work print as `present`. An unmet `WaitFor` guard at recheck prints `waiting` and prevents the change. For each remaining change, apply prints `Applying ID`. Recheck errors and creation conflicts report the ID and reason and exit 1. Other resource failures also report the log path. A run with nothing pending still opens a log. A full, standard apply ends with the developer’s next steps when the plan includes `account`, `workbench`, `baseline` or `docker` work. Changes to `core` or an extension print none. If a first apply stops early, the steps appear only after a later run that still has such work. File-only apply asks you to verify with plan and status. [Internals](architecture.md#engine)
 
 Apply rechecks the reviewed action for each owned file, including a script body and its companion check separately. A new file change or a switch between creating and replacing a file requires a new plan. The explicit package request may shrink as packages become available. It cannot grow, even after `apt-get update`. Apt still resolves dependencies. If apply stops partway through, inspect the host again. Earlier changes can remain.
 

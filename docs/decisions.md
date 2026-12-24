@@ -80,6 +80,7 @@ See [architecture](architecture.md), [CLI](cli.md), and [workbench pins](workben
 
 | Decision | Status | Rationale |
 | --- | --- | --- |
+| Print first-login steps only after account, Workbench, baseline or Docker work | Owner | They describe a new server. Repeating them after every extension change hides what the apply did. |
 | Use conditional wording for the rootless Docker reminder | Adopted | The developer or a custom build may have completed setup already. The full apply report keeps the reminder tied to `docker.rootless` without probing the developer's Docker configuration. [Docker](baseline.md#docker) |
 | Tailscale is an opt-in switch | Owner | The owner approved installing it. `baseline.tailscale` adds the vendor's signed apt source with its key inline, installs the package and lets stable updates install automatically. Outpost never enrols the machine, and `init` writes the switch as false because enrolment needs the owner's account |
 | Include rootless Docker in the host baseline | Owner | Outpost masks the system units before installing the packages from the vendor’s signed apt source. It adds nobody to the `docker` group. The developer finishes rootless setup. |

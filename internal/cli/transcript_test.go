@@ -42,8 +42,7 @@ func TestFreshCloudTranscript(t *testing.T) {
 		{[]string{"plan"}, 0, cleanPlan},
 		{[]string{"status", "--exit-code"}, 0, cleanPlan},
 		{[]string{"apply", "--compact"}, 0, "Nothing to change.\n" +
-			"Command log: /var/lib/outpost/logs/apply-20270115T080000Z-<run-id>.log\n" +
-			"Test a new SSH login from a second terminal before you close this session.\n"},
+			"Command log: /var/lib/outpost/logs/apply-20270115T080000Z-<run-id>.log\n"},
 	} {
 		f.Calls = nil
 		code, out, stderr := run(f, step.args...)

@@ -297,6 +297,14 @@ func TestApplyAndStatelessRepeat(t *testing.T) {
 		if code != 0 || stderr.Len() != 0 || !strings.Contains(out.String(), "Apply these changes?") || strings.Contains(out.String(), "Next steps in the root session") {
 			t.Fatal(code, out.String(), stderr.String())
 		}
+		for _, next := range []string{"mise install", "mise exec -- node --version", "nvim", "git config --global --edit", "rex version", "Rex client over SSH"} {
+			if !strings.Contains(out.String(), next) {
+				t.Error(next, out.String())
+			}
+		}
+		if strings.Contains(out.String(), "codex login") != withSwitches || strings.Contains(out.String(), "codex --version") != withSwitches {
+			t.Fatal(out.String())
+		}
 		var logs []string
 		for _, c := range f.Mutations() {
 			if c.Method == "NewLog" {
@@ -322,13 +330,8 @@ func TestApplyAndStatelessRepeat(t *testing.T) {
 				}
 				continue
 			}
-			for _, next := range []string{"mise install", "mise exec -- node --version", "nvim", "git config --global --edit", "rex version", "Rex client over SSH"} {
-				if !strings.Contains(report, next) {
-					t.Error(next, report)
-				}
-			}
-			if strings.Contains(report, "codex login") != withSwitches || strings.Contains(report, "codex --version") != withSwitches {
-				t.Fatal(report)
+			if strings.Contains(report, "Next steps") {
+				t.Fatal("repeated the next steps", report)
 			}
 			for _, c := range f.Mutations() {
 				if c.Method == "NewLog" {

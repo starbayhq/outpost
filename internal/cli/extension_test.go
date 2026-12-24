@@ -9,6 +9,7 @@ import (
 	"github.com/starbayhq/outpost"
 	"github.com/starbayhq/outpost/internal/cli"
 	"github.com/starbayhq/outpost/internal/paths"
+	"github.com/starbayhq/outpost/internal/system/systemtest"
 	"github.com/starbayhq/outpost/testsupport"
 )
 
@@ -64,6 +65,39 @@ func TestExtraComponents(t *testing.T) {
 		}
 	}
 	run(0, "status", "--exit-code")
+}
+
+func TestNextStepsFollowBuiltInWork(t *testing.T) {
+	const reminder = "Test a new SSH login from a second terminal"
+	for _, compact := range []bool{false, true} {
+		f := testsupport.FreshCloud()
+		f.File(paths.Config, systemtest.Minimal+"create_developer=true\n", 0, 0644)
+		apply := func(dirs ...string) string {
+			t.Helper()
+			args := []string{"apply", "--yes"}
+			if compact {
+				args = append(args, "--compact")
+			}
+			var out, stderr bytes.Buffer
+			code := cli.RunContext(context.Background(), nil, args, f, nil, &out, &stderr, func(cfg outpost.Config) outpost.Component {
+				c := outpost.Component{Name: "webapp"}
+				for _, dir := range dirs {
+					c.Resources = append(c.Resources, outpost.DeveloperDir(cfg.Developer, dir))
+				}
+				return c
+			})
+			if code != 0 || stderr.Len() != 0 {
+				t.Fatalf("exit %d\n%s\n%s", code, &out, &stderr)
+			}
+			return out.String()
+		}
+		if report := apply("first"); !strings.Contains(report, reminder) || strings.Contains(report, "Next steps") == compact {
+			t.Fatal(report)
+		}
+		if report := apply("first", "second"); f.Nodes["/home/dev/second"] == nil || strings.Contains(report, reminder) || strings.Contains(report, "Next steps") {
+			t.Fatal(report)
+		}
+	}
 }
 
 func TestExtensionNameValidation(t *testing.T) {

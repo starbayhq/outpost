@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 
 	"github.com/starbayhq/outpost/internal/apperr"
 	"github.com/starbayhq/outpost/internal/components"
@@ -77,7 +78,16 @@ func runConfiguredCommand(
 	case "run":
 		return 0, engine.Run(ctx, s, selected.scripts[o.operand], w, revalidate)
 	case "apply":
+		var setup, access bool
 		authorize := func(pending []engine.PendingRow) error {
+			for _, row := range pending {
+				switch component, _, _ := strings.Cut(row.ID(), "/"); component {
+				case "account", "baseline":
+					setup, access = true, true
+				case "workbench", "docker":
+					setup = true
+				}
+			}
 			if o.expectPlan != "" {
 				id, err := planID(s, o.machine, cfg, pending)
 				if err != nil {
@@ -108,8 +118,9 @@ func runConfiguredCommand(
 		if o.filesOnly {
 			return 0, w.Text("File-only apply complete. Verify with plan and status.")
 		}
-		verifyLogin := cfg.CreateDeveloper || cfg.SSH || cfg.Firewall
-		if !o.compact {
+		// Changes to core or an extension leave the first login as it was.
+		verifyLogin := access && (cfg.CreateDeveloper || cfg.SSH || cfg.Firewall)
+		if setup && !o.compact {
 			return 0, w.Text(nextSteps(cfg, verifyLogin))
 		}
 		if verifyLogin {
