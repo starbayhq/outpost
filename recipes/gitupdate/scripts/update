@@ -1,9 +1,9 @@
 #!/bin/bash
 set -eu
 export PATH=/usr/local/bin:/usr/bin:/bin GIT_TERMINAL_PROMPT=0
-[[ -d $HOME/projects && -O $HOME/projects && ! -L $HOME/projects ]]
-cd "$HOME/projects"
+cd "$HOME"
 
+# A plain name means a checkout under ~/projects.
 # Report only checkout names, outcomes and revisions. Git diagnostics may include credentials.
 update_checkout() (
     dir=$1
@@ -11,8 +11,11 @@ update_checkout() (
     skip() { printf 'SKIP     %s  %s\n' "$dir" "$1"; exit 0; }
     repo_git() { git -c core.hooksPath=/dev/null -c submodule.recurse=false "$@" 2>/dev/null; }
 
-    [[ -O $dir && ! -L $dir && -d $dir/.git && -O $dir/.git && ! -L $dir/.git ]] || fail 'missing or unsafe checkout'
-    cd "$dir" || fail 'cannot open checkout'
+    path=$dir
+    [[ $dir == */* ]] || path=projects/$dir
+    [[ -d ${path%/*} && -O ${path%/*} && ! -L ${path%/*} ]] || fail 'missing or unsafe folder'
+    [[ -O $path && ! -L $path && -d $path/.git && -O $path/.git && ! -L $path/.git ]] || fail 'missing or unsafe checkout'
+    cd "$path" || fail 'cannot open checkout'
     [[ $(repo_git rev-parse --show-toplevel) == "$PWD" ]] || fail 'unexpected work tree'
     origin=$(repo_git remote get-url --all origin && printf .) || fail 'cannot read origin'
     [[ $origin == "$2"$'\n.' ]] || fail 'unexpected origin'

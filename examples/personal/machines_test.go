@@ -239,11 +239,17 @@ func TestOptionalRecipes(t *testing.T) {
 			t.Fatalf("want valid=%t, got %v", valid, err)
 		}
 	}
+	work := gitupdate.Checkout{Dir: "work/app", Origin: app.Origin}
+	if op := gitupdate.Operation([]gitupdate.Checkout{app, work}); !strings.Contains(op.Body, "\napp "+app.Origin+"\nwork/app "+app.Origin+"\n") {
+		t.Fatal("unexpected checkout folders")
+	}
 	check(true, op, misepin.Go("1.2.3"), misepin.Lazygit("1.2.3"), misepin.UpdateLazygit(),
 		systemd.Service("app", 8080), systemd.Backup("archive", 24*time.Hour))
 	check(false, misepin.Go("latest"))
 	check(false, systemd.Service("../app", 0))
-	for _, list := range [][]gitupdate.Checkout{{app, app}, {{Dir: "../app", Origin: app.Origin}}, {{Dir: "app", Origin: app.Origin + "\nother"}}} {
+	for _, list := range [][]gitupdate.Checkout{{app, app}, {app, {Dir: "projects/app", Origin: app.Origin}},
+		{{Dir: "../app", Origin: app.Origin}}, {{Dir: "/app", Origin: app.Origin}}, {{Dir: "work/../app", Origin: app.Origin}}, {{Dir: "work/team/app", Origin: app.Origin}},
+		{{Dir: "app", Origin: app.Origin + "\nother"}}} {
 		check(false, gitupdate.Operation(list))
 	}
 }
