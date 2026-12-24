@@ -234,6 +234,8 @@ Declare the same script IDs with the same fields when the factory receives a zer
 
 Use `outpost.Unless` to skip an optional script. Use `outpost.WaitFor` for a prerequisite the operator must supply separately, such as installing credentials. Both take a read-only `func(outpost.Facts) (string, error)`. Return an empty reason to proceed, a visible reason to defer, or an error to stop. The first guard to return a reason or error wins, starting at the outside. A named operation refuses to run while guarded. The guards can depend on configuration and may differ between passes. Configuration also selects the developer account for scripts with `As: "developer"`.
 
+Outpost keeps no record of the paths an earlier build used. If you rename a folder or file in your components, the plan offers to create the new one and says nothing about the old one, so a setup may clone or generate everything again. Before you install the renamed build, guard the resource that creates the new path with `outpost.Unless` and return an error while the old path exists. `plan` and `apply` then stop at that row. Move the content yourself, check the plan again and remove the guard once every machine has moved.
+
 | Kind | Apply | Status and run |
 | --- | --- | --- |
 | Setup | Publish or repair bodies, then act only on known unmet state. A passing postcheck is required | Report convergence. The setup is outside the operation namespace |
