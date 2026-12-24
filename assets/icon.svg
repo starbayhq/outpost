@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96" width="96" height="96" role="img">
+  <title>Starbay Outpost</title>
+  <desc>A satellite with two solar panels above the sunlit horizon.</desc>
+  <style>.shape{fill:#11181a}.light{fill:#e1662d}.edge{fill:#d66382}.facet{fill:#23665c}.lamp{fill:#e1662d}.core{fill:none}@media (prefers-color-scheme:dark){.shape{fill:#fff1d8}.light{fill:#ffab73}.edge{fill:#e7a0af}.facet{fill:#80c1b2}.lamp{fill:#ffab73}.core{fill:#fff1d8}}</style>
+  <path class="shape" d="M24 36L72 24V30L24 42ZM36 18H42L48 30H42Z"/>
+  <path class="shape" d="M36 30L54 24 60 48 42 54ZM6 36L24 30 30 48 12 54ZM66 18L84 12 90 30 72 36Z"/>
+  <path class="light" d="M24 12L42 6 48 18 30 24Z"/>
+  <path class="light" d="M6 72Q48 48 90 72Z"/>
+  <path class="light" d="M18 78H78L48 90Z"/>
+</svg>
