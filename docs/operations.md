@@ -86,6 +86,13 @@ REX_SERVER=ssh://dev@example.com little-arms
 
 The `REX_SERVER` setting selects the remote server for this launch. Without it, Little Arms normally opens your local server. Press **Ctrl+Shift+K**, choose `work` and press **Enter**. Close the application window to disconnect. Run the same command and select `work` to return.
 
+To keep the server in the app, save it once on each desktop that has Rex installed. Little Arms and the `rex` command share this list. The check should report `reachable`.
+
+```sh
+rex hosts add my-server ssh://dev@example.com
+rex hosts check my-server
+```
+
 **On macOS**, open [Rex for Mac](https://www.superlogical.com/rex/docs/reference/mac-actions), choose **Add Remote Host…** and enter `ssh://dev@example.com` with your verified account and host. Select `work`. Choose **Disconnect Host…** when you leave. Choose **Connect Host…** and select the same session when you return.
 
 **Check the connection.** Inside `work`, run `echo $$` and `pwd`. Wait for the output, then disconnect without exiting the shell or closing its pane. Reconnect and repeat both commands. The shell PID and working directory should match. Restarting the server or rebooting the machine ends the running shell, even if Rex restores the layout.
