@@ -1,6 +1,6 @@
 # Manage these machines
 
-These instructions apply to your private copy of the Starbay Outpost starter. In the public repository, keep product commands read-only on real machines. In the private workspace, do the authorized terminal work and verify the result. Ask in chat only for a missing decision, access or personal interaction. Keep credentials, keys and raw sensitive output out of chat and logs. Use verified SSH aliases in this private copy. An unset row is an example, never a live target.
+These instructions apply to your private copy of the Starbay Outpost starter. In the public repository, keep product commands read-only on real machines. In the private workspace, do the authorized terminal work and verify the result. That includes setup and any other command that needs an interactive terminal. Run it in a terminal session the owner can watch, such as Rex or tmux, instead of giving the owner commands to type. Type a confirmation only after the owner agreed to that step in chat. Leave personal sign-ins, passkeys, secret entry and commands that print a secret to the owner, and don’t read the terminal while it shows a sign-in link or code. Ask in chat only for a missing decision, access or personal interaction. Keep credentials, keys and raw sensitive output out of chat and logs. Use verified SSH aliases in this private copy. An unset row is an example, never a live target.
 
 | Target | Connection | Installed binary | Expected extras from `version --json` | Required claim |
 | --- | --- | --- | --- | --- |
