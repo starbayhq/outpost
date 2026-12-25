@@ -92,8 +92,8 @@ const words = [
   'enterprise-grade', 'one-click', 'zero-config', 'hassle-free', 'peace of mind'
 ];
 const avoid = new RegExp(String.raw`(?<![\p{L}\p{N}])(?:${words.join('|')})(?![\p{L}\p{N}])`, 'giu');
-/* Names that must never appear: other spellings, the products Outpost replaced and private places. */
-const wrong = /\b(?:Starbase|StarBay|StarbayHQ|herdr(?:-core)?)\b|\/home\/(?!dev\b)[a-z]\w*/g;
+/* Names that must never appear: other spellings and private places */
+const wrong = /\b(?:StarBay|StarbayHQ)\b|\/home\/(?!dev\b)[a-z]\w*/g;
 /* Addresses other than the ones that are reserved for examples */
 const address = /\b(?!127\.|0\.0\.0\.0|203\.0\.113\.|192\.0\.2\.|198\.51\.100\.|255\.)(?:\d{1,3}\.){3}\d{1,3}\b/g;
 

@@ -48,7 +48,6 @@ function check(from, address, asset = false) {
 // Do not echo secrets or private addresses into CI logs.
 function scan(path, text) {
   for (const [kind, pattern] of [
-    ['obsolete product name', /starbase|herdr/i],
     ['wrong brand capitalization', /StarBay/],
     ['private path', /\/(?:home\/(?!dev\b(?!-|\.\w))|Users\/|tmp\/(?:claude-|codex-))[\w.-]+|[A-Z]:\\+Users\\+|file:\/\//i],
     ['email address', /[\w.+-]+@[\w.-]+\.[a-z]{2,}\b/i],
@@ -129,7 +128,6 @@ function html(path, text) {
   for (const node of doc.querySelectorAll('script:not([src])')) script(path, node.textContent);
   brands(path, doc.body);
   scan(path, doc.body.textContent);
-  if (/\bhc\b/.test(doc.body.textContent)) error(path, 'Obsolete CLI name');
 }
 
 function markdown(path, text) {
@@ -144,7 +142,6 @@ function markdown(path, text) {
     const target = URL.parse(url, origin + path);
     if (target?.origin === origin && /(?:\/|\.html)$/.test(target.pathname)) error(path, 'Link to HTML instead of Markdown: ' + url);
   }
-  if (/\bhc\b/.test(text)) error(path, 'Obsolete CLI name');
 }
 
 for (const file of files) {

@@ -307,7 +307,7 @@ pnpm test
 ```
 
 - `pnpm check` runs Astro and Svelte diagnostics, the handbook checks and `pnpm facts --check`. Use `pnpm check:handbook rex-sessions` for one chapter’s structure, wording, terms, citations, links and command examples. Omit the slug to check all chapters, prompt commands and reference coverage.
-- `pnpm check:dist` checks local links and fragments in HTML and Markdown, search, metadata, the sitemap and agent editions. It scans for old names, private details and external requests. It doesn’t visit external links.
+- `pnpm check:dist` checks local links and fragments in HTML and Markdown, search, metadata, the sitemap and agent editions. It scans for wrong spellings of Starbay, private details and external requests. It doesn’t visit external links.
 - `pnpm test` runs Chromium against `dist/`. [Playwright](scripts/lib/browser.mjs) answers requests from disk and blocks other origins. No running server is needed. Tests cover the simulations, builder, search, copying, keyboard use, contrast, small screens, print and reading without JavaScript.
 
 ### Check the pictures
