@@ -58,6 +58,8 @@ The [Wrangler configuration](wrangler.jsonc) names the Worker `outpost-website` 
 
 In [Workers Builds](https://developers.cloudflare.com/workers/ci-cd/builds/advanced-setups/), choose `starbayhq/outpost`, production branch `main` and root directory `website`. Use `pnpm build` for the build and `npx wrangler deploy` for deployment. Set the [include path](https://developers.cloudflare.com/workers/ci-cd/builds/build-watch-paths/) to `website/*` so changes elsewhere in Outpost can skip the build.
 
+After pushing a change under `website/` to `main`, open the build history for `outpost-website`. Find the build triggered by your push, match its commit to the one you pushed and check that its version is serving traffic. Search [Outpost’s Handbook](https://outpost.starbayhq.com/handbook/) for “Little Arms” and open the Linux chapter.
+
 Cloudflare builds without `.source/`, so run the [full source checks](AUTHORING.md#check-against-outpost) before you push.
 
 ## Where things are
