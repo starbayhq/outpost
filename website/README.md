@@ -56,6 +56,8 @@ Replace the final slash of a chapter’s address with `.md` for its Markdown edi
 
 The [Wrangler configuration](wrangler.jsonc) names the Worker `outpost-website` and serves `dist/` at `outpost.starbayhq.com`. Keep that name and domain when connecting the Worker to Outpost.
 
+Automatic builds require the [Cloudflare Workers & Pages GitHub App](https://developers.cloudflare.com/workers/ci-cd/builds/git-integration/github-integration/#repository-access) to have access to `starbayhq/outpost`. In the organization’s **Installed GitHub Apps**, choose **Configure** for that app. If **Repository access** is set to **Only select repositories**, include `outpost` in the list.
+
 In [Workers Builds](https://developers.cloudflare.com/workers/ci-cd/builds/advanced-setups/), choose `starbayhq/outpost`, production branch `main` and root directory `website`. Use `pnpm build` for the build and `npx wrangler deploy` for deployment. Set the [include path](https://developers.cloudflare.com/workers/ci-cd/builds/build-watch-paths/) to `website/*` so changes elsewhere in Outpost can skip the build.
 
 After pushing a change under `website/` to `main`, open the build history for `outpost-website`. Find the build triggered by your push, match its commit to the one you pushed and check that its version is serving traffic. Search [Outpost’s Handbook](https://outpost.starbayhq.com/handbook/) for “Little Arms” and open the Linux chapter.
