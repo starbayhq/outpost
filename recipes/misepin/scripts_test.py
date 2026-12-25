@@ -41,10 +41,11 @@ esac
     local.mkdir(parents=True)
 
     def run(call, code=0):
-        body = probe + (install if call.startswith("apply") else "") + call
+        # Publication must not create a second link, even for a moment.
+        body = probe + (install + "\nos.link = None\n" if call.startswith(("apply", "publish")) else "") + call
         r = subprocess.run([sys.executable, "-ISB", "-c", body], cwd=home, capture_output=True,
                            env={"HOME": str(home), "PATH": f"{local}:{shims}:/usr/bin:/bin"}, timeout=10)
-        assert r.returncode == code and (call.startswith("apply") or not r.stdout + r.stderr), (call, r.returncode, r.stdout, r.stderr)
+        assert r.returncode == code and (call.startswith(("apply", "publish")) or not r.stdout + r.stderr), (call, r.returncode, r.stdout, r.stderr)
 
     def check_shim(name, call):
         shim = shims / name
@@ -58,6 +59,14 @@ esac
         (local / name).symlink_to("/bin/false")
         run(call, 2)
         (local / name).unlink()
+
+    # A killed publication must leave either no pin or one with a single link.
+    (home / "candidate").touch()
+    run("publish(Path('candidate'), Path('pin'))")
+    assert not (home / "candidate").exists() and (home / "pin").stat().st_nlink == 1
+    (home / "candidate").write_text("new")
+    run("publish(Path('candidate'), Path('pin'))", 1)
+    assert (home / "pin").read_text() == "" and (home / "candidate").exists()
 
     pins = home / ".config/mise/conf.d"
     go, lazy = pins / "go.toml", pins / "lazygit.toml"

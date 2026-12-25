@@ -40,12 +40,17 @@ verify
 [[ $(wc -l < "$unit.calls") == 1 ]]
 if meta=0:0:1:600 verify; then exit 1; else [[ $? == 1 ]]; fi
 if meta=1:0:1:644 verify; then exit 1; else [[ $? == 2 ]]; fi
-if query_status=1 verify; then exit 1; fi
-for bad in "" "$service_state" "${reply/NeedDaemonReload=no/NeedDaemonReload=yes}" "${reply/job.timer/other.timer}" \
-           "$service_state"$'\n\n'"${timer_state/NeedDaemonReload=no/NeedDaemonReload=yes}" \
-           "$service_state"$'\n\n'"$service_state" "$reply"$'\nNeedDaemonReload=no' \
-           "$service_state"$'\nNeedDaemonReload=no\n\n'"FragmentPath=$unit.timer"; do
-    if reply=$bad verify; then exit 1; else [[ $? == 1 ]]; fi
+if query_status=1 verify; then exit 1; else [[ $? == 2 ]]; fi
+for stale in "${reply/NeedDaemonReload=no/NeedDaemonReload=yes}" "${reply/job.timer/other.timer}" "${reply/$unit.service/}" \
+             "$service_state"$'\n\n'"${timer_state/NeedDaemonReload=no/NeedDaemonReload=yes}" \
+             "$service_state"$'\n\n'"$service_state"; do
+    if reply=$stale verify; then exit 1; else [[ $? == 1 ]]; fi
+done
+for bad in "" "$service_state" "$reply"$'\nNeedDaemonReload=no' "${reply/NeedDaemonReload=no/NeedDaemonReload=maybe}" \
+           "$service_state"$'\nNeedDaemonReload=no\n\n'"FragmentPath=$unit.timer" \
+           "$service_state"$'\n\nNeedDaemonReload=no\nNeedDaemonReload=no' \
+           "${service_state/=no/=yes}"$'\n\nNeedDaemonReload=no\nNeedDaemonReload=no'; do
+    if reply=$bad verify; then exit 1; else [[ $? == 2 ]]; fi
 done
 echo changed >"$unit.timer"
 if verify; then exit 1; fi

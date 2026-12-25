@@ -1,4 +1,12 @@
+import ctypes
 import tempfile
+
+
+def publish(source, target):
+    # Linux renameat2(AT_FDCWD, ..., RENAME_NOREPLACE). A kill cannot leave
+    # the pin linked to both the stage and the live path, which the probe refuses.
+    rename = ctypes.CDLL(None).renameat2
+    require(rename(-100, os.fsencode(source), -100, os.fsencode(target), 1) == 0)
 
 
 def apply(name, target):
@@ -38,6 +46,6 @@ def apply(name, target):
             require(pins()[1] == files and present(candidate) and candidate.read_bytes() == content)
             if old != target:
                 candidate.chmod(0o600)
-                (os.replace if old else os.link)(candidate, path)
+                (os.replace if old else publish)(candidate, path)
     except Exception:
         sys.exit(f"Cannot install {name}. Check the pin, mise and the requested version.")
