@@ -59,6 +59,14 @@ func dispatch(
 ) int {
 	invocation.Lock()
 	defer invocation.Unlock()
+	// A blocked terminal must not hold the lock, so the notice is joined after the command.
+	var notice sync.WaitGroup
+	ctx = system.WithWaitNotice(ctx, func(program string) {
+		notice.Go(func() {
+			fmt.Fprintf(streams.Err, "\nWaiting for %s to finish. Stopping it partway could break the host.\n", program)
+		})
+	})
+	s = system.WithQueryContext(s, ctx)
 
 	if !paths.ValidName(paths.Command) {
 		fmt.Fprintln(streams.Err, "Invalid command name compiled into this build.")
@@ -130,7 +138,7 @@ func dispatch(
 	case o.command == "init":
 		err = initConfig(s, o, w)
 	case o.command == "doctor":
-		code, err = runDoctor(ctx, system.NewReadOnly(system.WithQueryContext(s, ctx)), o, w, report)
+		code, err = runDoctor(ctx, system.NewReadOnly(s), o, w, report)
 	case o.interactive:
 		code, err = interactiveStatus(ctx, s, streams, w, o, extra, declared)
 	case o.command == "secret":
@@ -141,6 +149,7 @@ func dispatch(
 		code, err = runConfiguredCommand(ctx, s, streams, w, o, extra, declared, report)
 	}
 
+	notice.Wait()
 	if report != nil {
 		if writeErr := report.write(streams.Out, declared.extraNames, code, err); writeErr != nil {
 			err = writeErr

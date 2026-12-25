@@ -46,7 +46,7 @@ func TestRootScriptChildEnvironment(t *testing.T) {
 		t.Fatal("missing variable in silent probe", probe)
 	}
 	// Even the same context cannot add the name to an ordinary command.
-	ordinary := run(ctx, argv, time.Second, nil, captureOutput, nil)
+	ordinary := run(ctx, argv, time.Second, nil, queryOutput, nil)
 	if ordinary.Code != 1 || ordinary.Out != "" {
 		t.Fatalf("ordinary exit %d, developer %q", ordinary.Code, ordinary.Out)
 	}
@@ -66,11 +66,11 @@ func TestCommandBoundaries(t *testing.T) {
 		t.Fatal("unbounded query timeout")
 	}
 	for _, timeout := range []time.Duration{0, -1} {
-		if r := run(context.Background(), []string{"must-never-start"}, timeout, nil, captureOutput, nil); r.Code != -1 {
+		if r := run(context.Background(), []string{"must-never-start"}, timeout, nil, queryOutput, nil); r.Code != -1 {
 			t.Fatal(r)
 		}
 	}
-	if r := run(context.Background(), nil, time.Second, nil, captureOutput, nil); r.Code != -1 {
+	if r := run(context.Background(), nil, time.Second, nil, queryOutput, nil); r.Code != -1 {
 		t.Fatal(r)
 	}
 	var b limitedBuffer

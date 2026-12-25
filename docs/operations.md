@@ -253,6 +253,8 @@ A failed finding makes `doctor` exit 1 and report what needs attention. All code
 
 Each apply inspects the machine, shows finished items as `present` and retries pending work. Fix the cause, run `plan`, then `apply`. If a package step was interrupted, check the Apt and dpkg finding in `doctor` first.
 
+If Outpost keeps waiting for `apt-get`, `ufw` or `useradd`, open another root session. Look at the process tree with `ps -ef --forest`, and for packages at `/var/log/apt/term.log` and `/var/log/dpkg.log`. Leave the lock file in place. After an interrupted account creation, check the account and its `authorized_keys` separately, because Outpost may have stopped before it copied the keys.
+
 Some partial changes need manual recovery. A partly seeded `~/.config/nvim` counts as present. Inspect it and move it aside before applying again to reseed it. If key seeding failed after account creation, add the key by hand as the plan describes. Keep the original SSH session open until developer access is verified. If an owned file was published before a follow-up failed, fix the cause and run the reported remaining commands as root in order. [Failure table](architecture.md#failure-and-recovery)
 
 To select an earlier installed Outpost version, use the activation steps under [Install and upgrade](#install-and-upgrade). Package downgrades and whole-machine rollback can be unsafe. Database schema reversals and replacing current data with older snapshots must never happen silently. Verify the recovery procedure and its data impact before relying on it.

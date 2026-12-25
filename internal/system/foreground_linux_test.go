@@ -14,9 +14,11 @@ import (
 	"slices"
 	"testing"
 	"time"
+
+	"github.com/starbayhq/outpost/internal/distro"
 )
 
-func TestDeveloperForegroundStopsChild(t *testing.T) {
+func TestForegroundStopsChild(t *testing.T) {
 	exe, err := os.Executable()
 	if err != nil {
 		t.Fatal(err)
@@ -27,9 +29,9 @@ func TestDeveloperForegroundStopsChild(t *testing.T) {
 	useRunuser := s.Euid() == 0 && lookupErr == nil && u.UID >= 1000 && envErr == nil
 	var fixtures []string
 	for _, tc := range []struct {
-		raw    bool
+		mode   commandMode
 		cancel bool
-	}{{false, false}, {false, true}, {true, false}, {true, true}} {
+	}{{foreground, false}, {foreground, true}, {discardOutput, true}, {scriptForeground, false}, {scriptForeground, true}} {
 		dir := t.TempDir()
 		binary := exe
 		if useRunuser {
@@ -65,17 +67,19 @@ func TestDeveloperForegroundStopsChild(t *testing.T) {
 		}
 		finished := make(chan outcome, 1)
 		go func() {
-			if tc.raw {
-				if useRunuser {
-					argv = DeveloperVector(u, argv)
-				}
-				finished <- outcome{result: run(ctx, argv, timeout, nil, scriptForeground, &Streams{})}
-			} else if useRunuser {
+			if useRunuser && tc.mode == foreground {
 				result, err := s.DevExecute(ctx, u, argv, timeout)
 				finished <- outcome{result: result, err: err}
-			} else {
-				finished <- outcome{result: run(ctx, argv, timeout, nil, developerForeground, nil)}
+				return
 			}
+			if useRunuser {
+				argv = DeveloperVector(u, argv)
+			}
+			var streams *Streams
+			if tc.mode == scriptForeground {
+				streams = &Streams{}
+			}
+			finished <- outcome{result: run(ctx, argv, timeout, nil, tc.mode, streams)}
 		}()
 		poll := time.NewTicker(5 * time.Millisecond)
 		startup := time.NewTimer(3 * time.Second)
@@ -122,6 +126,75 @@ func TestDeveloperForegroundStopsChild(t *testing.T) {
 		if _, err := os.Stat(filepath.Join(dir, "continued")); !errors.Is(err, fs.ErrNotExist) {
 			t.Fatal("foreground child continued after cancellation or timeout", err)
 		}
+	}
+}
+
+// The parent stands in for apt-get or ufw and the child for dpkg or UFW's loader.
+func TestStepMode(t *testing.T) {
+	for _, tc := range []struct {
+		argv []string
+		want commandMode
+	}{
+		{AptInstall("ufw"), finishStep},
+		{AptUpdate(), foreground},
+		{[]string{distro.UFW, "allow", "22/tcp"}, finishStep},
+		{[]string{distro.UFW, "--force", "enable"}, finishStep},
+		{[]string{"useradd", "--", "dev"}, finishStep},
+		{[]string{"systemctl", "try-reload-or-restart", "ssh.service"}, foreground},
+	} {
+		if got := stepMode(tc.argv); got != tc.want {
+			t.Errorf("%q: mode %d, want %d", tc.argv, got, tc.want)
+		}
+	}
+}
+
+// The step outlasts the pipe delay, so a kill at that point would lose its last command.
+func TestStepFinishes(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		timeout time.Duration
+	}{
+		{"cancelled", time.Minute},
+		{"late", 500 * time.Millisecond},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			dir := t.TempDir()
+			argv := []string{"/bin/sh", "-ec", `: > "$1/ready"
+/bin/sleep 2
+: > "$1/finished"`, "sh", dir}
+			var notices []string
+			ctx, stop := context.WithCancel(WithWaitNotice(t.Context(), func(name string) { notices = append(notices, name) }))
+			defer stop()
+			done := make(chan Result, 1)
+			go func() { done <- run(ctx, argv, tc.timeout, nil, finishStep, nil) }()
+			for end := time.Now().Add(5 * time.Second); ; time.Sleep(5 * time.Millisecond) {
+				if _, err := os.Stat(filepath.Join(dir, "ready")); err == nil {
+					break
+				} else if time.Now().After(end) {
+					t.Fatal("step fixture did not start", err)
+				}
+			}
+			if tc.timeout == time.Minute {
+				stop()
+			}
+			r := <-done
+			_, err := os.Stat(filepath.Join(dir, "finished"))
+			if r.Code != 124 || err != nil || !slices.Equal(notices, []string{"sh"}) {
+				t.Fatalf("code %d, finished %v, notices %q", r.Code, err, notices)
+			}
+			// A step that has not started yet must not start after cancellation.
+			stop()
+			if err := os.Remove(filepath.Join(dir, "ready")); err != nil {
+				t.Fatal(err)
+			}
+			if r := run(ctx, argv, time.Minute, nil, finishStep, nil); r.Code != 124 {
+				t.Fatal("cancelled step ran", r)
+			}
+			if _, err := os.Stat(filepath.Join(dir, "ready")); err == nil {
+				t.Fatal("cancelled step started")
+			}
+		})
 	}
 }
 

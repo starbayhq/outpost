@@ -19,7 +19,7 @@ func (s realSystem) DevExecute(
 	if argv == nil || s.Euid() != 0 || !s.developer(u) {
 		return Result{Code: -1}, fs.ErrPermission
 	}
-	return execute(ctx, argv, timeout, nil, developerForeground)
+	return execute(ctx, argv, timeout, nil, foreground)
 }
 
 // BindScript connects a compiled path to the Linux runner. Nil streams select a silent probe.

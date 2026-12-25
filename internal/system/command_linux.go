@@ -18,6 +18,8 @@ import (
 	"sync"
 	"syscall"
 	"time"
+
+	"github.com/starbayhq/outpost/internal/distro"
 )
 
 // Query checks read admission and resolves the sshd query to its system binary.
@@ -38,10 +40,21 @@ func (realSystem) ExecuteContext(
 	if os.Geteuid() != 0 || !canExecute(argv) {
 		return Result{Code: -1}, fs.ErrPermission
 	}
+	mode := stepMode(argv)
 	if argv[0] == "useradd" {
 		argv = append([]string{"/usr/sbin/useradd"}, argv[1:]...)
 	}
-	return execute(ctx, argv, timeout, nil, captureOutput)
+	return execute(ctx, argv, timeout, nil, mode)
+}
+
+// stepMode picks how a cancelled or late command ends. Stopping apt-get install, UFW or useradd
+// partway leaves unmet dependencies, half a firewall or half an account, so those finish.
+// Even SIGINT stops apt-get between two dpkg runs, and the next install then fails.
+func stepMode(argv []string) commandMode {
+	if packageArgs(argv, AptInstall()) || argv[0] == distro.UFW || argv[0] == "useradd" {
+		return finishStep
+	}
+	return foreground
 }
 
 const (
@@ -57,13 +70,15 @@ var commandEnv = []string{
 type commandMode int
 
 const (
-	captureOutput commandMode = iota
+	queryOutput commandMode = iota
 	discardOutput
-	developerForeground
+	foreground
+	finishStep
 	scriptForeground
 )
 
-func (s realSystem) withQueryContext(ctx context.Context) System {
+// WithQueryContext returns a host whose queries use ctx.
+func (s realSystem) WithQueryContext(ctx context.Context) System {
 	s.queryCtx = ctx
 	return s
 }
@@ -73,7 +88,7 @@ func (s realSystem) query(argv []string) Result {
 	if err := LogCommand(ctx, argv); err != nil {
 		return Result{Code: -1, Err: "could not write command log"}
 	}
-	return run(ctx, argv, queryTimeout, nil, captureOutput, nil)
+	return run(ctx, argv, queryTimeout, nil, queryOutput, nil)
 }
 
 func execute(
@@ -105,8 +120,13 @@ func run(
 	if !filepath.IsAbs(program) {
 		program = filepath.Join("/usr/bin", program)
 	}
-	cmd := exec.CommandContext(ctx, program, argv[1:]...)
-	if mode == developerForeground || mode == scriptForeground {
+	kill := ctx
+	if mode == finishStep {
+		kill = context.WithoutCancel(ctx)
+	}
+	cmd := exec.CommandContext(kill, program, argv[1:]...)
+	cmd.WaitDelay = time.Second
+	if mode != queryOutput {
 		foregroundSession(cmd)
 	}
 	cmd.Dir = "/"
@@ -114,17 +134,30 @@ func run(
 	if developer := RootScriptDeveloper(ctx); mode == scriptForeground && developer != "" {
 		cmd.Env = append(slices.Clip(commandEnv), "OUTPOST_DEVELOPER="+developer)
 	}
-	cmd.WaitDelay = time.Second
 	if stdin != nil {
 		cmd.Stdin = bytes.NewReader(stdin)
 	}
 	var out, stderr limitedBuffer
 	if streams != nil {
 		cmd.Stdin, cmd.Stdout, cmd.Stderr = streams.In, streams.Out, streams.Err
-	} else if mode == captureOutput || mode == developerForeground {
+	} else if mode != discardOutput && mode != scriptForeground {
 		cmd.Stdout, cmd.Stderr = &out, &stderr
 	}
-	return commandResult(ctx, cmd.Run(), mode, &out, &stderr)
+	if err := ctx.Err(); err != nil {
+		return commandResult(ctx, err, mode, &out, &stderr)
+	}
+	told := make(chan struct{})
+	stop := context.AfterFunc(ctx, func() {
+		defer close(told)
+		if mode == finishStep {
+			NotifyWait(ctx, filepath.Base(program))
+		}
+	})
+	err := cmd.Run()
+	if !stop() {
+		<-told
+	}
+	return commandResult(ctx, err, mode, &out, &stderr)
 }
 
 func foregroundSession(cmd *exec.Cmd) {

@@ -157,10 +157,11 @@ Untagged files let the same tests run on macOS and Linux. They cover the command
 - **Environment.** `commandEnv`: `PATH=/usr/sbin:/usr/bin:/sbin:/bin`, `LANG` and `LC_ALL` set to `C.UTF-8`, `DEBIAN_FRONTEND=noninteractive`, `NEEDRESTART_MODE=l`. Working directory `/`. Nothing is inherited from the caller. Outpost sets its process umask to `022` at startup.
 - **Root scripts.** For a compiled action or probe with `As: "root"`, `run` adds `OUTPOST_DEVELOPER` to the child's environment. `BindRootScript` carries the validated `machine.developer` in the call context. The execution identity stays root, so dispatch requires EUID 0, skips the account lookup and logs only `[path]`.
 - **Timeouts.** A positive timeout is required. Queries and built-in home operations use `queryTimeout` (15 s). `DevExecute` takes a timeout from the resource. Owned-file follow-ups have 1 min each. `apt-get update` has 15 min, `apt-get install` 30 min and `useradd` 1 min. Tool download and unpack share `toolTimeout` (10 min). Timeout or cancellation returns result code 124, and `WaitDelay` is 1 s.
+- **Cancellation.** Every command except a query runs in its own session, and cancellation sends `SIGKILL` to that process group. `apt-get install`, `ufw` and `useradd` get no signal, because they would stop partway. `stepMode` makes that choice. Outpost waits for these commands without a limit, and `WithWaitNotice` tells the operator which one is still running.
 - **Output.** `limitedBuffer` caps stdout and stderr at 8 MiB each; overflow fails the call. `DevRun` and unpacking discard output.
 - **Logging.** `execute` calls `LogCommand` before running. Queries are logged only after `WithQueryContext` attaches the apply log, which happens after confirmation.
 
-`DevExecute` runs `/usr/sbin/runuser -u NAME -- /usr/bin/gnuenv -i -C HOME` followed by these assignments and the admitted vector. It passes no stdin payload. On Linux, `Setsid` puts the wrapper in a new session and cancellation sends `SIGKILL` to the foreground process group. Go waits for the direct child. This covers foreground children that stay in the group. [Developer execution rules](security.md#writes-in-the-developers-home)
+`DevExecute` runs `/usr/sbin/runuser -u NAME -- /usr/bin/gnuenv -i -C HOME` followed by these assignments and the admitted vector. It passes no stdin payload. Cancellation covers the wrapper’s process group. Go waits for the direct child. This covers foreground children that stay in the group. [Developer execution rules](security.md#writes-in-the-developers-home)
 
 ```text
 PATH=HOME/.local/bin:HOME/.local/share/mise/shims:/usr/local/bin:/usr/bin:/bin
@@ -415,7 +416,7 @@ Apply stops at the first resource error. It reports the ID and reason. An error 
 | `.bashrc` edit | The stage directory, named in the error | Prior stages are not examined or removed |
 | LazyVim seed part-way | A partial `~/.config/nvim` | Treats it as present; remove it to reseed |
 | Owned-file follow-up fails | The published file and any earlier successful actions | If the file still matches, plan reports it present. Fix the cause and run the reported failed and unrun vectors as root in order |
-| Interrupt | The running command is cancelled | Same as any failure |
+| Interrupt | The running command and its foreground children stop. A running `apt-get install`, `ufw` or `useradd` finishes first | Same as any failure |
 | SSH session lost | Apply ignores SIGHUP. A child may fail on disconnected I/O, and apply stops if it cannot print progress. | Reconnect, check the lock and logs, then review a fresh plan. |
 
 Recovery uses live-state inspection and manual steps for partial results. Apply keeps no rollback history or previous contents of replaced files. [Core and Workbench decisions](decisions.md#core-and-workbench)

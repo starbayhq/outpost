@@ -15,8 +15,8 @@ func WithCommandLog(ctx context.Context, record func([]string) error) context.Co
 
 // WithQueryContext passes cancellation and any command log to host queries.
 func WithQueryContext(s System, ctx context.Context) System {
-	if real, ok := s.(interface{ withQueryContext(context.Context) System }); ok {
-		return real.withQueryContext(ctx)
+	if host, ok := s.(interface{ WithQueryContext(context.Context) System }); ok {
+		return host.WithQueryContext(ctx)
 	}
 	return s
 }
@@ -29,4 +29,17 @@ func LogCommand(ctx context.Context, argv []string) error {
 	return nil
 }
 
+// WithWaitNotice attaches the function that names a step still finishing after ctx ended.
+func WithWaitNotice(ctx context.Context, notify func(program string)) context.Context {
+	return context.WithValue(ctx, waitNoticeKey{}, notify)
+}
+
+// NotifyWait names a program that is still finishing after ctx ended.
+func NotifyWait(ctx context.Context, program string) {
+	if notify, ok := ctx.Value(waitNoticeKey{}).(func(string)); ok {
+		notify(program)
+	}
+}
+
 type commandLogKey struct{}
+type waitNoticeKey struct{}

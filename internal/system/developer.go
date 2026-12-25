@@ -51,17 +51,17 @@ func RootScriptDeveloper(ctx context.Context) string {
 
 // BindIdentity captures a compiled path and resolves its account at each call.
 // An earlier resource may create the developer after the script is bound.
-func BindIdentity(f Facts, path, developer string, action bool,
+func BindIdentity(s System, path, developer string, action bool,
 	start func(context.Context, []string) (int, error),
 ) ScriptCall {
 	return func(ctx context.Context) (int, error) {
-		uid := f.Euid()
+		uid := s.Euid()
 		argv := []string{path}
 		if uid != 0 && (action || developer == "") {
 			return -1, ErrReadOnly
 		}
 		if developer != "" {
-			u, err := f.LookupUser(developer)
+			u, err := WithQueryContext(s, ctx).LookupUser(developer)
 			if err != nil && !errors.Is(err, fs.ErrNotExist) {
 				return -1, err
 			}

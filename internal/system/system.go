@@ -59,7 +59,8 @@ type Facts interface {
 type System interface {
 	Facts
 
-	// ExecuteContext runs an admitted root command for up to timeout.
+	// ExecuteContext runs an admitted root command for up to timeout. After that, or once ctx
+	// ends, apt-get install, ufw and useradd still finish and the call waits for them.
 	// Its result carries the command status and output. A failure also returns an error.
 	ExecuteContext(ctx context.Context, argv []string, timeout time.Duration) (Result, error)
 	// AcquireLock takes a nonblocking exclusive lock. Close the handle to release it.

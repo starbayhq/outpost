@@ -25,7 +25,7 @@ func runConfiguredCommand(
 ) (int, error) {
 	facts := system.NewReadOnly(s)
 	if o.command == "plan" || o.command == "status" {
-		facts = system.ReportFacts(system.WithQueryContext(s, ctx))
+		facts = system.ReportFacts(s)
 	}
 	review := o.command == "plan" && o.json && facts.Euid() == 0
 	cfg, file, err := loadConfig(facts, o, len(declared.scripts) != 0 || review)
