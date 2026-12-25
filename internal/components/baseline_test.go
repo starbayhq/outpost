@@ -188,6 +188,34 @@ func TestBaselineSSHReview(t *testing.T) {
 	}
 }
 
+// Apply must read live settings each time. A single report can share one reading.
+func TestReportSharesSSHSettings(t *testing.T) {
+	f := disabledUFW()
+	f.Dir("/etc/ssh/sshd_config.d", 0, 0755)
+	f.File("/root/.ssh/authorized_keys", systemtest.TestKey(), 0, 0600)
+	rs := components.All(config.Config{SSH: true, Firewall: true})[3].Resources
+	for _, tc := range []struct {
+		facts   system.Facts
+		queries int
+	}{{system.ReportFacts(f), 1}, {system.NewReadOnly(f), 2}} {
+		f.Calls = nil
+		for _, r := range rs {
+			if _, _, err := r.Inspect(tc.facts); err != nil {
+				t.Fatal(err)
+			}
+		}
+		queries := 0
+		for _, c := range f.Calls {
+			if c.Method == "Query" && slices.Equal(c.Args, sshFacts) {
+				queries++
+			}
+		}
+		if queries != tc.queries {
+			t.Fatalf("%d sshd queries, want %d", queries, tc.queries)
+		}
+	}
+}
+
 func TestBaselineFirewall(t *testing.T) {
 	ports := "port 22\nport 65535\nport 022\nlistenaddress 203.0.113.2:22\nlistenaddress 203.0.113.2:65535\n"
 	for _, tc := range []struct {
@@ -478,6 +506,11 @@ func TestFirewallChecksSavedRulePairs(t *testing.T) {
 			{"COMMIT", "-P INPUT ACCEPT\nCOMMIT"},
 			{"COMMIT", "-A ufw-user-input -j DROP\nCOMMIT"},
 			{"### RULES ###", "-A INPUT -j ACCEPT\n### RULES ###"},
+			{"### LOGGING ###", "### LOGGING ###\n-A ufw-user-logging-input -j REJECT"},
+			{"### LOGGING ###", "### LOGGING ###\n-A ufw6-before-logging-input -p tcp -j REJECT"},
+			{"### LOGGING ###", "### LOGGING ###\n-I ufw-before-logging-input -j RETURN"},
+			{"### LOGGING ###", "### LOGGING ###\n-A ufw-user-limit -p tcp --dport 22 -j RETURN"},
+			{`-j LOG --log-prefix "[UFW BLOCK] "`, `-j LOG --log-prefix "[UFW BLOCK] " -j DROP`},
 		} {
 			f := disabledUFW()
 			f.UFWPorts("22")
@@ -488,6 +521,68 @@ func TestFirewallChecksSavedRulePairs(t *testing.T) {
 			if err != nil || !row.Waiting || row.Pending || !strings.Contains(row.Message, path) {
 				t.Fatalf("%s: accepted %q: %+v, %v", path, edit, row, err)
 			}
+		}
+	}
+}
+
+// These lines come from ufw logging LEVEL with the Ubuntu 26.04 package, version 0.36.2-9build1.
+func TestFirewallAcceptsLogLevels(t *testing.T) {
+	const limit = " -m limit --limit 3/min --limit-burst 10"
+	medium := `-A ufw-after-logging-input -j LOG --log-prefix "[UFW BLOCK] "` + limit + `
+-A ufw-after-logging-output -j LOG --log-prefix "[UFW ALLOW] "` + limit + `
+-A ufw-logging-deny -m conntrack --ctstate INVALID -j LOG --log-prefix "[UFW AUDIT INVALID] "` + limit + `
+-A ufw-logging-deny -j LOG --log-prefix "[UFW BLOCK] "` + limit + `
+-A ufw-logging-allow -j LOG --log-prefix "[UFW ALLOW] "` + limit + `
+-I ufw-before-logging-input -j LOG --log-prefix "[UFW AUDIT] " -m conntrack --ctstate NEW` + limit + "\n"
+	for level, rules := range map[string]string{
+		"off":    "-I ufw-user-logging-input -j RETURN\n-I ufw-user-logging-output -j RETURN\n-I ufw-user-logging-forward -j RETURN\n",
+		"medium": medium,
+		"high":   strings.ReplaceAll(medium, " -m conntrack --ctstate NEW", ""),
+		"full":   strings.ReplaceAll(strings.ReplaceAll(medium, " -m conntrack --ctstate NEW", ""), limit, ""),
+	} {
+		t.Run(level, func(t *testing.T) {
+			f := disabledUFW()
+			f.UFWPorts("22")
+			for path, chain := range map[string]string{"/etc/ufw/user.rules": " ufw-", "/etc/ufw/user6.rules": " ufw6-"} {
+				before, rest, _ := strings.Cut(f.Nodes[path].Data, "### LOGGING ###\n")
+				_, after, found := strings.Cut(rest, "### END LOGGING ###\n")
+				if !found {
+					t.Fatal("fixture has no logging section", path)
+				}
+				f.Nodes[path].Data = before + "### LOGGING ###\n" + strings.ReplaceAll(rules, " ufw-", chain) + "### END LOGGING ###\n" + after
+			}
+			row, err := resources.Describe(t.Context(), components.All(config.Config{Firewall: true})[3].Resources[1], f)
+			if err != nil || !row.Pending {
+				t.Fatalf("rejected saved rules: %+v, %v", row, err)
+			}
+		})
+	}
+}
+
+// Every rejected line resembles one that UFW writes for another chain or level.
+func TestFirewallRefusesOtherLogRules(t *testing.T) {
+	const limit = " -m limit --limit 3/min --limit-burst 10"
+	for _, rule := range []string{
+		`-A ufw-after-logging-input -j LOG --log-prefix "[UFW CUSTOM] "` + limit,
+		`-A ufw-after-logging-custom -j LOG --log-prefix "[UFW BLOCK] "` + limit,
+		`-I ufw-after-logging-input -j LOG --log-prefix "[UFW BLOCK] "` + limit,
+		`-A ufw-logging-deny -j LOG --log-prefix "[UFW ALLOW] "` + limit,
+		`-A ufw-logging-allow -j LOG --log-prefix "[UFW BLOCK] "` + limit,
+		`-A ufw-logging-deny -j LOG --log-prefix "[UFW BLOCK] " -m conntrack --ctstate NEW` + limit,
+		`-I ufw-before-logging-input -j LOG --log-prefix "[UFW AUDIT] " -m conntrack --ctstate NEW`,
+		`-I ufw-user-logging-input -j LOG --log-prefix "[UFW AUDIT] "`,
+		"-I ufw-before-logging-input -j RETURN",
+		`-A ufw6-after-logging-input -j LOG --log-prefix "[UFW BLOCK] "` + limit,
+		"-I ufw-logging-deny -m conntrack --ctstate INVALID -j RETURN",
+		"-A ufw-user-logging-input -p tcp --dport 22 -j REJECT",
+	} {
+		f := disabledUFW()
+		f.UFWPorts("22")
+		file := f.Nodes["/etc/ufw/user.rules"]
+		file.Data = strings.Replace(file.Data, "### LOGGING ###\n", "### LOGGING ###\n"+rule+"\n", 1)
+		row, err := resources.Describe(t.Context(), components.All(config.Config{Firewall: true})[3].Resources[1], f)
+		if err != nil || row.Pending {
+			t.Errorf("accepted %s: %v", rule, err)
 		}
 	}
 }

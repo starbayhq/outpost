@@ -92,11 +92,24 @@ func RuleConflict(s system.Facts, ports []string, required int) string {
 	return ""
 }
 
-// The packaged templates omit END RULES. Permit only chain declarations
-// before the UI section and UFW logging and rate limits after it.
+const (
+	hook     = `(?:input|output|forward)`
+	logLimit = ` -m limit --limit 3/min --limit-burst 10`
+)
+
+// The packaged templates omit END RULES. Permit only chain declarations before
+// the UI section and the exact lines UFW writes after it. Logging chains run before
+// the SSH allowance, so a REJECT rule there would block new logins.
 var ruleHeader = regexp.MustCompile(`^\*filter\n(?::ufw6?-[a-z-]+ - \[0:0\]\n)+$`)
 var ruleTail = regexp.MustCompile(`^(?:\n|### (?:END )?(?:LOGGING|RATE LIMITING) ###\n|` +
-	`-[AI] ufw6?-(?:[a-z-]*logging-[a-z]+|user-limit) .*?-j (?:LOG|REJECT|RETURN)\b.*\n|-A ufw6?-user-limit-accept -j ACCEPT\n)*COMMIT\n$`)
+	`-A ufw6?-after-logging-` + hook + ` -j LOG --log-prefix "\[UFW (?:BLOCK|ALLOW)\] "(?:` + logLimit + `)?\n|` +
+	`-A ufw6?-logging-deny -m conntrack --ctstate INVALID -j LOG --log-prefix "\[UFW AUDIT INVALID\] "(?:` + logLimit + `)?\n|` +
+	`-A ufw6?-logging-(?:deny -j LOG --log-prefix "\[UFW BLOCK|allow -j LOG --log-prefix "\[UFW ALLOW)\] "(?:` + logLimit + `)?\n|` +
+	`-I ufw6?-before-logging-` + hook + ` -j LOG --log-prefix "\[UFW AUDIT\] "(?:(?: -m conntrack --ctstate NEW)?` + logLimit + `)?\n|` +
+	`-I ufw6?-user-logging-` + hook + ` -j RETURN\n|` +
+	`-I ufw6?-logging-deny -m conntrack --ctstate INVALID -j RETURN` + logLimit + `\n|` +
+	`-A ufw6?-user-limit -m limit --limit 3/minute -j LOG --log-prefix "\[UFW LIMIT BLOCK\] "\n|` +
+	`-A ufw6?-user-limit -j REJECT\n|-A ufw6?-user-limit-accept -j ACCEPT\n)*COMMIT\n$`)
 
 func sshRules(data, chain, any string, ports []string, required int) bool {
 	header, rest, ok := strings.Cut(data, "### RULES ###\n")
@@ -115,7 +128,10 @@ func sshRules(data, chain, any string, ports []string, required int) bool {
 			return false
 		}
 	}
-	return strings.Trim(rules, "\n") == "" && ruleTail.MatchString(tail)
+	// A chain of the other family belongs in the other file.
+	family := " " + strings.TrimSuffix(chain, "user-input")
+	return strings.Trim(rules, "\n") == "" && ruleTail.MatchString(tail) &&
+		strings.Count(tail, " ufw") == strings.Count(tail, family)
 }
 
 // Each caller requires nonempty, trusted contents. Missing or unreadable files

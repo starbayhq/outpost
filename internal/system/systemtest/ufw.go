@@ -22,20 +22,37 @@ func (f *Fake) UFWFiles() {
 	f.UFWPorts()
 }
 
-// UFWPorts writes matching UFW descriptors and packet filter lines for each family.
+// UFWPorts writes the files UFW 0.36.2 ships when no port is given. Otherwise it writes
+// the files that ufw allow saves for the ports at the default log level.
 func (f *Fake) UFWPorts(ports ...string) {
-	for _, r := range []struct{ path, chain, any string }{
-		{distro.UFWRules, "ufw-user-input", "0.0.0.0/0"},
-		{distro.UFW6Rules, "ufw6-user-input", "::/0"},
+	const limit = "-A ufw-user-limit -m limit --limit 3/minute -j LOG --log-prefix \"[UFW LIMIT BLOCK] \"\n" +
+		"-A ufw-user-limit -j REJECT\n-A ufw-user-limit-accept -j ACCEPT\n"
+	const logging = " before-logging-input before-logging-output before-logging-forward user-logging-input user-logging-output" +
+		" user-logging-forward after-logging-input after-logging-output after-logging-forward logging-deny logging-allow"
+	for _, r := range []struct{ path, prefix, any, limits, stock, saved string }{
+		{distro.UFWRules, "ufw", "0.0.0.0/0", " user-limit user-limit-accept", limit,
+			"\n### RATE LIMITING ###\n" + limit + "### END RATE LIMITING ###\n"},
+		{distro.UFW6Rules, "ufw6", "::/0", "", "", ""},
 	} {
-		var b strings.Builder
-		fmt.Fprintf(&b, "*filter\n:%s - [0:0]\n### RULES ###\n", r.chain)
-		for _, port := range ports {
-			fmt.Fprintf(&b, "\n### tuple ### allow tcp %s %s any %s in\n-A %s -p tcp --dport %s -j ACCEPT\n", port, r.any, r.any, r.chain, port)
-		}
+		chains, body := "user-input user-output user-forward", r.stock
 		if len(ports) != 0 {
-			b.WriteString("\n### END RULES ###\n")
+			chains, body = chains+logging, ""
+			for _, port := range ports {
+				body += fmt.Sprintf("\n### tuple ### allow tcp %s %s any %s in\n-A %s-user-input -p tcp --dport %s -j ACCEPT\n",
+					port, r.any, r.any, r.prefix, port)
+			}
+			body += "\n### END RULES ###\n\n### LOGGING ###\n" + strings.ReplaceAll(`-A ufw-after-logging-input -j LOG --log-prefix "[UFW BLOCK] " LIMIT
+-A ufw-after-logging-forward -j LOG --log-prefix "[UFW BLOCK] " LIMIT
+-I ufw-logging-deny -m conntrack --ctstate INVALID -j RETURN LIMIT
+-A ufw-logging-deny -j LOG --log-prefix "[UFW BLOCK] " LIMIT
+-A ufw-logging-allow -j LOG --log-prefix "[UFW ALLOW] " LIMIT
+`, "LIMIT", "-m limit --limit 3/min --limit-burst 10") + "### END LOGGING ###\n" + r.saved
+			body = strings.ReplaceAll(body, " ufw-", " "+r.prefix+"-")
 		}
-		f.File(r.path, b.String()+"COMMIT\n", 0, 0640)
+		data := "*filter\n"
+		for _, chain := range strings.Fields(chains + r.limits) {
+			data += ":" + r.prefix + "-" + chain + " - [0:0]\n"
+		}
+		f.File(r.path, data+"### RULES ###\n"+body+"COMMIT\n", 0, 0640)
 	}
 }
