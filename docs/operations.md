@@ -233,7 +233,7 @@ Each apply that reaches the log step prints `Command log: PATH`, even when nothi
 | Exit | Message includes | What to do |
 | --- | --- | --- |
 | 2 | `Cannot read the configuration` | Run `starbay-outpost init`, or pass a readable `--config` path |
-| 2 | A key name, such as `machine.developer:` | Fix every listed key. All problems are listed at once |
+| 2 | A key name, such as `machine.developer:` | Fix every listed key, then run the command again |
 | 3 | `Unsupported platform` | Nothing changed. Use Ubuntu 26.04 on amd64 with systemd, or add `--allow-experimental-platform` on arm64 |
 | 4 | `Another apply, upgrade or run holds the lock` | Wait for the command holding the lock to finish, then retry |
 | 1 | `apply requires the root administration session` | Run apply as root |

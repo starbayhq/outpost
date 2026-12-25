@@ -318,7 +318,7 @@ After launch and successful bookkeeping, the return code is the direct child’s
 
 ## Configuration
 
-The file is strict TOML at schema version 1. Unknown keys, wrong types and invalid values are errors. All problems are reported together, with a suggestion for a likely typo. Syntax errors report only the line number, never the input text.
+The file is strict TOML at schema version 1. Unknown keys, wrong types and invalid values are errors. Problems are reported together, with a suggestion for a likely typo. A very long list ends after 16 KiB with a note that more follow. Syntax errors report only the line number, never the input text.
 
 | Key | Type | Default | Effect |
 | --- | --- | --- | --- |

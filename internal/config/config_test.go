@@ -2,6 +2,7 @@ package config_test
 
 import (
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -71,6 +72,52 @@ func TestUnknownPathsAndSuggestions(t *testing.T) {
 				t.Fatal(err)
 			}
 		})
+	}
+}
+
+func TestProblemReportIsBounded(t *testing.T) {
+	const last = "More problems follow. Fix these first."
+	many, table := strings.Builder{}, strings.Repeat("t", 4096)
+	for i := range 200 {
+		fmt.Fprintf(&many, "\n%s.k%d=1", strings.Repeat("a.", 200)+"b", i)
+	}
+	short := strings.Builder{}
+	for i := range 2000 {
+		fmt.Fprintf(&short, "\nk%d=1", i)
+	}
+	for _, tc := range []struct {
+		name, toml string
+		lines      int
+	}{
+		{"nested keys", minimal + many.String(), 10},
+		{"short keys", minimal + short.String(), 100},
+		{"invalid name comes last", "schema_version=1" + short.String() + "\n[machine]\ndeveloper='root'", 100},
+		{"one long path", minimal + "\n" + strings.Repeat(strings.Repeat("a", 99)+".", 200) + "b=1", 1},
+	} {
+		_, err := config.Parse([]byte(tc.toml))
+		if err == nil {
+			t.Fatal("accepted unknown keys", tc.name)
+		}
+		lines := strings.Split(err.Error(), "\n")
+		if len(err.Error()) > 16<<10 || len(lines) < tc.lines || lines[len(lines)-1] != last || strings.Count(err.Error(), last) != 1 {
+			t.Errorf("%s: %d bytes on %d lines, last %q", tc.name, len(err.Error()), len(lines), lines[len(lines)-1])
+		}
+	}
+	// A full report ends the walk, so more keys must not cost more memory.
+	for _, nested := range []bool{true, false} {
+		allocated := func(leaves int) float64 {
+			keys := make(map[string]any)
+			for i := range leaves {
+				keys[fmt.Sprintf("k%04d", i)] = int64(1)
+			}
+			if nested {
+				keys = map[string]any{table: keys}
+			}
+			return testing.AllocsPerRun(5, func() { _, _ = config.Validate(keys) })
+		}
+		if few, more := allocated(1000), allocated(5000); more > few+50 {
+			t.Errorf("nested %t: %v allocations for 1000 keys, %v for 5000", nested, few, more)
+		}
 	}
 }
 
