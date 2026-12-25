@@ -195,6 +195,9 @@ func (f *Fake) InstallTool(_ context.Context, tool system.Tool) error {
 	if f.UID != 0 {
 		return fs.ErrPermission
 	}
+	if err := system.CheckTool(f, tool, a); err != nil {
+		return err
+	}
 	for name, member := range a.Launchers {
 		path := "/usr/local/bin/" + name
 		if f.Nodes[path] != nil {

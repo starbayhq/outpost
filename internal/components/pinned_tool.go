@@ -164,6 +164,9 @@ func (r pinnedTool) InspectDetails(f system.Facts) (resources.Inspection, error)
 		}
 		return resources.Inspection{}, fmt.Errorf("unexpected entry at managed installation path %s", dir)
 	}
+	if err := system.CheckTool(f, r.Tool, asset); err != nil {
+		return resources.Inspection{}, err
+	}
 	return resources.Inspection{Pending: true, Message: fmt.Sprintf("Install %s %s (%s) in %s and link %s.\n%s\nSHA-256 %s",
 		r.Name, r.Version, architecture, dir, strings.Join(launchers, ", "), asset.URL, asset.SHA256) + r.downloadNotice()}, nil
 }

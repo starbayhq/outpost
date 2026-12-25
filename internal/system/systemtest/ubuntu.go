@@ -30,6 +30,7 @@ func Ubuntu() *Fake {
 	f.Account("dev", 1000, "/home/dev", "/bin/bash")
 	f.File("/bin/bash", "", 0, 0755)
 	f.File(paths.AuthorizedKeys("/home/dev"), TestKey()+" fixture", 1000, 0600)
+	f.Dir("/usr/local/bin", 0, 0755)
 	f.Binary = "/opt/outpost/test/bin/starbay-outpost"
 	f.File(f.Binary, "", 0, 0755)
 	f.File(paths.OSRelease, "ID=ubuntu\nVERSION_ID=\"26.04\"\nVERSION_CODENAME=resolute\n", 0, 0644)

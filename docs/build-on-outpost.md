@@ -178,7 +178,7 @@ The example owns a oneshot `webapp.service` with `StandardInput=null` and `ExecS
 | `RootOperation(name, summary, timeout, body)` | An on-demand `Script` for a task that requires root. |
 | `DeveloperDir(dev, relative)` | Local ID `dev-dir:<relative>`. |
 | `DeveloperFile(dev, relative, content)` | Local ID `dev-file:<relative>`. |
-| `PinnedTool(tool)` | Local ID `tool:<tool.Name>`. Uses pinned downloads. If the asset for the selected architecture has no launchers, inspection fails with an error naming the tool and architecture. |
+| `PinnedTool(tool)` | Local ID `tool:<tool.Name>`. Uses pinned downloads. If the asset for the selected architecture has no launchers, inspection fails with an error naming the tool and architecture. Before a new installation, an invalid pin or an unsafe `/usr/local/bin` or `/opt/outpost` also fails inspection. |
 | `testsupport.InstalledFiles(host)` | After a successful fake apply, compare the ordered paths, owners, modes and content hashes with a reviewed fixture. Use synthetic inputs and reset `host.Calls` first. |
 | `testsupport.FreshCloud()` | Start with a simulated root-only Ubuntu host, a synthetic SSH key and no Outpost configuration. The [coding box test](../examples/personal/machines_test.go) exercises creation of `dev` on both builds and verifies the next plan and status. The account lookup and the simulated `/etc/passwd` both reflect the new account. |
 | `testsupport.New()`, `testsupport.Ubuntu()`, `testsupport.Workbench()`, `testsupport.Run(...)`, `testsupport.RunForMachine(...)` | Construct a fake host and run the CLI with or without a machine claim. |

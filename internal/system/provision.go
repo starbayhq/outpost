@@ -1,9 +1,12 @@
 package system
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"io/fs"
+	"net/url"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -72,6 +75,31 @@ func ToolAsset(t Tool, arch string) (Asset, bool) {
 		return t.ARM64, true
 	}
 	return Asset{}, false
+}
+
+// CheckTool validates a pin and the directories InstallTool publishes to, so a plan
+// reports either problem before apply changes anything.
+func CheckTool(s Facts, t Tool, a Asset) error {
+	u, err := url.Parse(a.URL)
+	digest, hexErr := hex.DecodeString(a.SHA256)
+	if !validTool(t, a) || err != nil || !secureURL(u) || hexErr != nil || len(digest) != sha256.Size {
+		return fmt.Errorf("invalid pin for tool %s. Check its names, format, HTTPS URL and SHA-256", t.Name)
+	}
+	err = TrustedSearchPath(s, launcherRoot, false)
+	if err == nil {
+		err = TrustedSearchPath(s, filepath.Dir(toolRoot), false) // Only toolRoot itself is created.
+	}
+	if err == nil {
+		err = TrustedSearchPath(s, toolRoot, true)
+	}
+	if err != nil {
+		return fmt.Errorf("cannot install %s under %s and %s: %w", t.Name, toolRoot, launcherRoot, err)
+	}
+	return nil
+}
+
+func secureURL(u *url.URL) bool {
+	return u.Scheme == "https" && u.Hostname() != "" && u.User == nil
 }
 
 func validTool(t Tool, a Asset) bool {

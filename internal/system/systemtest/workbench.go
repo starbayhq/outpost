@@ -16,7 +16,6 @@ func Workbench() *Fake {
 	} {
 		f.Package(n, "1")
 	}
-	f.Dir("/usr/local/bin", 0, 0755)
 	f.File(paths.FDFind, "", 0, 0755)
 	f.Link(paths.FDLink, paths.FDFind)
 	return f

@@ -5,11 +5,13 @@ package system
 import (
 	"context"
 	"crypto/sha256"
+	"crypto/tls"
 	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
 	"io/fs"
+	"net"
 	"net/http"
 	"net/url"
 	"os"
@@ -29,19 +31,18 @@ func (s realSystem) InstallTool(ctx context.Context, t Tool) error {
 	if s.Euid() != 0 {
 		return fs.ErrPermission
 	}
-	if err := TrustedSearchPath(s, launcherRoot, false); err != nil {
-		return err
-	}
-	if err := TrustedSearchPath(s, toolRoot, true); err != nil {
+	if err := CheckTool(s, t, asset); err != nil {
 		return err
 	}
 	return installTool(ctx, t, asset, toolRoot, launcherRoot, toolClient())
 }
 
+var errRedirect = errors.New("download redirect refused")
+
 func toolClient() *http.Client {
 	return &http.Client{CheckRedirect: func(req *http.Request, via []*http.Request) error {
 		if !secureURL(req.URL) || len(via) >= 10 {
-			return errors.New("download redirect refused")
+			return errRedirect
 		}
 		return nil
 	}}
@@ -206,6 +207,19 @@ func download(ctx context.Context, client *http.Client, a Asset, file string) er
 	}
 	resp, err := client.Do(req)
 	if err != nil {
+		if ctx.Err() != nil {
+			return fmt.Errorf("download failed: %w", ctx.Err())
+		}
+		// url.Error prints the failing URL, and its cause can quote a malformed redirect.
+		// Either can carry a signed query, so name only causes that hold no URL.
+		if failed, ok := errors.AsType[*url.Error](err); ok {
+			err = failed.Err
+		}
+		_, network := errors.AsType[net.Error](err)
+		_, certificate := errors.AsType[*tls.CertificateVerificationError](err)
+		if !network && !certificate && err != errRedirect {
+			err = errors.New("the server's reply could not be used")
+		}
 		return fmt.Errorf("download failed: %w", err)
 	}
 	defer resp.Body.Close()
@@ -225,10 +239,6 @@ func download(ctx context.Context, client *http.Client, a Asset, file string) er
 		return errors.New("download exceeds size limit or SHA-256 does not match")
 	}
 	return nil
-}
-
-func secureURL(u *url.URL) bool {
-	return u.Scheme == "https" && u.Hostname() != "" && u.User == nil
 }
 
 func executableFile(path string) bool {

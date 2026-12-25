@@ -1,6 +1,7 @@
 package main
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/starbayhq/outpost"
@@ -22,7 +23,11 @@ func TestRootFilePreservesOperatorContent(t *testing.T) {
 
 func TestDeveloperFileAndPinnedTool(t *testing.T) {
 	f := testsupport.Ubuntu()
-	asset := outpost.Asset{Launchers: map[string]string{"demo-tool": "demo-tool"}}
+	asset := outpost.Asset{
+		URL:       "https://example.com/demo-tool",
+		SHA256:    strings.Repeat("0", 64), // The fake host downloads nothing.
+		Launchers: map[string]string{"demo-tool": "demo-tool"},
+	}
 	want := []string{"dev-file:projects/webapp/README", "tool:demo-tool"}
 	for i, r := range []outpost.Resource{
 		outpost.DeveloperFile("dev", "projects/webapp/README", "Read me.\n"),
