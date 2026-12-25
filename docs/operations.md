@@ -103,7 +103,7 @@ Use separate SSH logins for administration and daily work. Log in as root to ins
 
 For jobs that should resume after reboot, configure systemd or another verified process manager. Commit source to version control and push it to a remote you control, or include uncommitted work in backups. Use SSH local forwarding for private web services.
 
-Monitor disk space and security updates, including whether the host needs a reboot. Schedule reboots and OS maintenance explicitly. See the [security rules](security.md) before changing access or network policy.
+Monitor disk space and security updates, including whether the host needs a reboot. Schedule reboots and OS maintenance explicitly. A custom build can add an [operation that updates packages](recipes.md#optional-resources). See the [security rules](security.md) before changing access or network policy.
 
 ## Check status
 

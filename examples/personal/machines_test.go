@@ -11,6 +11,7 @@ import (
 
 	"example.com/personal/components/workspace"
 	"github.com/starbayhq/outpost"
+	"github.com/starbayhq/outpost/recipes/aptupdate"
 	"github.com/starbayhq/outpost/recipes/githubapp"
 	"github.com/starbayhq/outpost/recipes/gitupdate"
 	"github.com/starbayhq/outpost/recipes/misepin"
@@ -243,7 +244,7 @@ func TestOptionalRecipes(t *testing.T) {
 	if op := gitupdate.Operation([]gitupdate.Checkout{app, work}); !strings.Contains(op.Body, "\napp "+app.Origin+"\nwork/app "+app.Origin+"\n") {
 		t.Fatal("unexpected checkout folders")
 	}
-	check(true, op, misepin.Go("1.2.3"), misepin.Lazygit("1.2.3"), misepin.UpdateLazygit(),
+	check(true, op, aptupdate.Operation(), misepin.Go("1.2.3"), misepin.Lazygit("1.2.3"), misepin.UpdateLazygit(),
 		systemd.Service("app", 8080), systemd.Backup("archive", 24*time.Hour))
 	check(false, misepin.Go("latest"))
 	check(false, systemd.Service("../app", 0))

@@ -1,0 +1,18 @@
+#!/bin/bash
+# Run apt in a transient unit. A lost SSH session or an expired deadline cannot stop dpkg halfway,
+# and the fixed name refuses a second update while one is still running.
+set -euo pipefail
+unit=outpost-update-packages
+echo "Updating packages. Follow the progress with journalctl -fu $unit."
+if ! systemd-run --quiet --wait --collect --unit="$unit" \
+    --setenv=LC_ALL=C.UTF-8 --setenv=DEBIAN_FRONTEND=noninteractive --setenv=NEEDRESTART_MODE=l \
+    /bin/bash -ec '
+apt-get --error-on=any update
+apt-get upgrade --with-new-pkgs --no-remove --assume-yes -o DPkg::Lock::Timeout=300 \
+    -o Dpkg::Options::=--force-confold
+' </dev/null; then
+    echo "The update failed or is still running. Before you retry, check systemctl status $unit and journalctl -u $unit." >&2
+    exit 1
+fi
+echo 'Packages updated. dpkg kept the configuration files you had changed.'
+if [[ -e /run/reboot-required ]]; then echo 'The host requests a reboot. Schedule it separately.'; fi
