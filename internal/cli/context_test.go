@@ -7,6 +7,7 @@ import (
 	"io"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -132,18 +133,27 @@ func TestCancelledRevalidationKeepsItsReason(t *testing.T) {
 	}
 }
 
-// A terminal that accepts no output must not keep the lock after the command ended.
+// blockedWriter stands in for one pipe behind both streams. Setting release blocks it until that channel closes.
 type blockedWriter struct {
 	t       *testing.T
 	release chan struct{}
+	busy    sync.Mutex
 	text    strings.Builder
 }
 
 func (w *blockedWriter) Write(p []byte) (int, error) {
-	select {
-	case <-w.release:
-	case <-time.After(5 * time.Second):
-		w.t.Error("lock still held while the wait notice is blocked")
+	if !w.busy.TryLock() {
+		w.t.Error("two writes at once")
+		w.busy.Lock()
+	}
+	defer w.busy.Unlock()
+	if w.release != nil {
+		select {
+		case <-w.release:
+			time.Sleep(10 * time.Millisecond) // Leave room for a write that does not wait its turn.
+		case <-time.After(5 * time.Second):
+			w.t.Error("lock still held while output is blocked")
+		}
 	}
 	return w.text.Write(p)
 }
@@ -151,14 +161,16 @@ func (w *blockedWriter) Write(p []byte) (int, error) {
 func TestWaitNoticeDoesNotHoldLock(t *testing.T) {
 	h := &lockHost{Fake: systemtest.Workbench(), closed: make(chan struct{})}
 	h.Package("jq", "")
+	pipe := &blockedWriter{t: t}
 	h.execute = func(ctx context.Context) (system.Result, error) {
+		pipe.release = h.closed
 		system.NotifyWait(ctx, "apt-get")
 		return system.Result{Code: 124}, errors.New("fixture stopped")
 	}
-	diag := &blockedWriter{t: t, release: h.closed}
-	code := cli.RunContext(t.Context(), nil, []string{"apply", "--yes"}, h, nil, io.Discard, diag)
-	if text := diag.text.String(); code != 1 || !strings.Contains(text, "Waiting for apt-get to finish.") ||
-		strings.Index(text, "Waiting for") > strings.Index(text, "fixture stopped") {
-		t.Fatal(code, text)
+	code := cli.RunContext(t.Context(), nil, []string{"apply", "--yes", "--compact"}, h, nil, pipe, pipe)
+	_, after, found := strings.Cut(pipe.text.String(),
+		".\nWaiting for apt-get to finish. Stopping it partway could break the host.\n\n")
+	if code != 1 || !found || !strings.Contains(after, "fixture stopped") {
+		t.Fatal(code, pipe.text.String())
 	}
 }

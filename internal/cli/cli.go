@@ -59,13 +59,6 @@ func dispatch(
 ) int {
 	invocation.Lock()
 	defer invocation.Unlock()
-	// A blocked terminal must not hold the lock, so the notice is joined after the command.
-	var notice sync.WaitGroup
-	ctx = system.WithWaitNotice(ctx, func(program string) {
-		notice.Go(func() {
-			fmt.Fprintf(streams.Err, "\nWaiting for %s to finish. Stopping it partway could break the host.\n", program)
-		})
-	})
 	s = system.WithQueryContext(s, ctx)
 
 	if !paths.ValidName(paths.Command) {
@@ -149,7 +142,6 @@ func dispatch(
 		code, err = runConfiguredCommand(ctx, s, streams, w, o, extra, declared, report)
 	}
 
-	notice.Wait()
 	if report != nil {
 		if writeErr := report.write(streams.Out, declared.extraNames, code, err); writeErr != nil {
 			err = writeErr

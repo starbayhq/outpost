@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"path/filepath"
+	"sync"
 
 	"github.com/starbayhq/outpost/internal/apperr"
 	"github.com/starbayhq/outpost/internal/output"
@@ -20,6 +21,17 @@ func Apply(
 	ctx context.Context, s system.System, components []resources.Component,
 	w output.Writer, confirm func([]PendingRow) error,
 ) (err error) {
+	// Blocked output must not keep the lock. Deferred calls release it first, then finish the
+	// notice, then end the progress line, so the two never write at once.
+	var notice sync.WaitGroup
+	defer func() {
+		notice.Wait()
+		err = errors.Join(err, w.EndProgress())
+	}()
+	ctx = system.WithWaitNotice(ctx, func(program string) {
+		notice.Go(func() { w.WaitNotice(program) })
+	})
+
 	lock, err := acquireLock(s)
 	if err != nil {
 		return err
@@ -39,14 +51,13 @@ func Apply(
 	}
 	defer func() { err = errors.Join(err, log.Close()) }()
 	ctx = system.WithCommandLog(ctx, output.CommandLog(log))
-	return applyPending(ctx, system.WithQueryContext(s, ctx), pending, w, path)
+	return applyPending(ctx, system.WithQueryContext(s, ctx), pending, &w, path)
 }
 
 func applyPending(
-	ctx context.Context, s system.System, pending []PendingRow, w output.Writer, logPath string,
-) (err error) {
+	ctx context.Context, s system.System, pending []PendingRow, w *output.Writer, logPath string,
+) error {
 	ro := system.NewReadOnly(s)
-	defer func() { err = errors.Join(err, w.EndProgress()) }()
 	for _, r := range pending {
 		if err := ctx.Err(); err != nil {
 			return err

@@ -107,6 +107,11 @@ func (w *Writer) EndProgress() error {
 	return w.Text("")
 }
 
+// WaitNotice names a program that must finish after cancellation. A compact line can still be open.
+func (w *Writer) WaitNotice(program string) {
+	fmt.Fprintf(w.stderr, "\nWaiting for %s to finish. Stopping it partway could break the host.\n", Redact(program))
+}
+
 // Error writes a redacted diagnostic with one trailing newline.
 func (w Writer) Error(s string) error {
 	_, err := fmt.Fprintln(w.stderr, styled(w.errorColor, "fail", s))
