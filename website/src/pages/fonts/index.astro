@@ -1,0 +1,27 @@
+---
+import Page from '../../layouts/Page.astro';
+const fonts = [
+  { id: 'fraunces', name: 'Fraunces', use: 'Headings', family: 'var(--display)' },
+  { id: 'literata', name: 'Literata', use: 'Text', family: 'var(--reading)' },
+  { id: 'instrument-sans', name: 'Instrument Sans', use: 'Menus, buttons and labels', family: 'var(--interface)' },
+  { id: 'jetbrains-mono', name: 'JetBrains Mono', use: 'Code', family: 'var(--code)' }
+];
+---
+<Page title="Typefaces · Starbay Outpost" description="The four open-source typefaces this website uses, with their licenses.">
+  <main id="main" class="wrap">
+    <h1>Typefaces</h1>
+    <p>All four are open source under the SIL Open Font License 1.1.</p>
+    <ul>
+      {fonts.map(font => <li><strong style={`font-family: ${font.family}`}>{font.name}</strong><span>{font.use}</span><a href={`/fonts/${font.id}.txt`}>License<span class="visually-hidden"> of {font.name}</span></a></li>)}
+    </ul>
+  </main>
+</Page>
+<style>
+  main { padding-block-start: 1.5rem; }
+  h1 { margin-block-end: 1rem; }
+  ul { max-width: var(--measure); margin: 2rem 0 0; padding: 0; list-style: none; }
+  li { display: grid; grid-template-columns: 1fr 1fr auto; align-items: baseline; gap: 1rem; padding-block: 0.75rem; border-block-start: var(--line); }
+  strong { color: var(--starbay-heading); font-size: 1.35rem; font-weight: 500; }
+  li span:not(.visually-hidden) { color: var(--starbay-secondary); font: 400 var(--text-label)/1.5 var(--interface); }
+  li a { font: 400 var(--text-label)/1.5 var(--interface); }
+</style>

@@ -1,0 +1,446 @@
+{
+  "apply": {
+    "args": [
+      "apply",
+      "--no-color"
+    ],
+    "user": "root",
+    "exit": 0
+  },
+  "apply-again": {
+    "args": [
+      "apply",
+      "--compact"
+    ],
+    "user": "root",
+    "exit": 0
+  },
+  "apply-declined": {
+    "args": [
+      "apply",
+      "--no-color"
+    ],
+    "user": "root",
+    "exit": 1,
+    "stderr": "starbay-outpost: changes were declined\n"
+  },
+  "apply-locked": {
+    "args": [
+      "apply",
+      "--yes"
+    ],
+    "user": "root",
+    "exit": 4,
+    "stderr": "starbay-outpost: Another apply, upgrade or run holds the lock. Wait for it to finish.\n"
+  },
+  "apply-stale-plan": {
+    "args": [
+      "apply",
+      "--yes",
+      "--expect-plan",
+      "0000000000000000000000000000000000000000000000000000000000000000"
+    ],
+    "user": "root",
+    "exit": 1,
+    "stderr": "starbay-outpost: plan changed. Review plan --json again before applying\n"
+  },
+  "apply-without-terminal": {
+    "args": [
+      "apply"
+    ],
+    "user": "root",
+    "exit": 1,
+    "stderr": "starbay-outpost: confirmation requires a terminal. Review starbay-outpost plan, then run apply --yes\n"
+  },
+  "clean-plan": {
+    "args": [
+      "plan"
+    ],
+    "user": "root",
+    "exit": 0
+  },
+  "clean-plan-exit-code": {
+    "args": [
+      "plan",
+      "--exit-code"
+    ],
+    "user": "root",
+    "exit": 0
+  },
+  "clean-plan-json": {
+    "args": [
+      "plan",
+      "--json"
+    ],
+    "user": "root",
+    "exit": 0
+  },
+  "developer-apply": {
+    "args": [
+      "apply"
+    ],
+    "user": "dev",
+    "exit": 1,
+    "stderr": "starbay-outpost: apply requires the root administration session\n"
+  },
+  "developer-doctor": {
+    "args": [
+      "doctor"
+    ],
+    "user": "dev",
+    "exit": 0
+  },
+  "developer-plan": {
+    "args": [
+      "plan"
+    ],
+    "user": "dev",
+    "exit": 0
+  },
+  "doctor": {
+    "args": [
+      "doctor"
+    ],
+    "user": "root",
+    "exit": 0
+  },
+  "doctor-after": {
+    "args": [
+      "doctor"
+    ],
+    "user": "root",
+    "exit": 0
+  },
+  "doctor-attention": {
+    "args": [
+      "doctor",
+      "--compact"
+    ],
+    "user": "root",
+    "exit": 0
+  },
+  "doctor-compact": {
+    "args": [
+      "doctor",
+      "--compact"
+    ],
+    "user": "root",
+    "exit": 0
+  },
+  "doctor-json": {
+    "args": [
+      "doctor",
+      "--json"
+    ],
+    "user": "root",
+    "exit": 0
+  },
+  "existing-account": {
+    "args": [
+      "plan",
+      "--compact"
+    ],
+    "user": "root",
+    "exit": 0
+  },
+  "experimental": {
+    "args": [
+      "doctor",
+      "--allow-experimental-platform"
+    ],
+    "user": "root",
+    "exit": 0
+  },
+  "firewall-enabled": {
+    "args": [
+      "plan"
+    ],
+    "user": "root",
+    "exit": 0
+  },
+  "init": {
+    "args": [
+      "init",
+      "--developer",
+      "dev"
+    ],
+    "user": "root",
+    "exit": 0
+  },
+  "init-again": {
+    "args": [
+      "init",
+      "--developer",
+      "dev"
+    ],
+    "user": "root",
+    "exit": 0
+  },
+  "invalid-config": {
+    "args": [
+      "plan",
+      "--config",
+      "/root/typo.toml"
+    ],
+    "user": "root",
+    "exit": 2,
+    "stderr": "starbay-outpost: baseline.shh: unknown key. Did you mean baseline.ssh?\n"
+  },
+  "missing-config": {
+    "args": [
+      "doctor",
+      "--config",
+      "/root/missing.toml"
+    ],
+    "user": "root",
+    "exit": 2,
+    "stderr": "starbay-outpost: The file selected with --config does not exist.\n"
+  },
+  "operations": {
+    "args": [
+      "operations"
+    ],
+    "user": "root",
+    "exit": 0
+  },
+  "operations-json": {
+    "args": [
+      "operations",
+      "--json"
+    ],
+    "user": "root",
+    "exit": 0
+  },
+  "plan": {
+    "args": [
+      "plan"
+    ],
+    "user": "root",
+    "exit": 0
+  },
+  "plan-compact": {
+    "args": [
+      "plan",
+      "--compact"
+    ],
+    "user": "root",
+    "exit": 0
+  },
+  "plan-exit-code": {
+    "args": [
+      "plan",
+      "--exit-code"
+    ],
+    "user": "root",
+    "exit": 10
+  },
+  "plan-json": {
+    "args": [
+      "plan",
+      "--json"
+    ],
+    "user": "root",
+    "exit": 0
+  },
+  "plan-without-config": {
+    "args": [
+      "plan"
+    ],
+    "user": "root",
+    "exit": 2,
+    "stderr": "starbay-outpost: Cannot read the configuration. Run starbay-outpost init or choose a readable --config path.\n"
+  },
+  "root-without-key": {
+    "args": [
+      "plan",
+      "--compact"
+    ],
+    "user": "root",
+    "exit": 0
+  },
+  "run-unknown": {
+    "args": [
+      "run",
+      "demo/job"
+    ],
+    "user": "root",
+    "exit": 2,
+    "stderr": "starbay-outpost: Unknown operation: demo/job\n"
+  },
+  "secret": {
+    "args": [
+      "secret",
+      "app-token"
+    ],
+    "user": "root",
+    "exit": 0
+  },
+  "secret-empty": {
+    "args": [
+      "secret",
+      "app-token"
+    ],
+    "user": "root",
+    "exit": 2,
+    "stderr": "starbay-outpost: No secret on standard input.\n"
+  },
+  "secret-name": {
+    "args": [
+      "secret",
+      "App_Token"
+    ],
+    "user": "root",
+    "exit": 2,
+    "stderr": "starbay-outpost: Invalid secret name. Use 1–63 lowercase letters, digits or hyphens, starting with a letter or digit.\n"
+  },
+  "status-clean": {
+    "args": [
+      "status"
+    ],
+    "user": "root",
+    "exit": 0
+  },
+  "status-clean-compact": {
+    "args": [
+      "status",
+      "--compact"
+    ],
+    "user": "root",
+    "exit": 0
+  },
+  "status-clean-json": {
+    "args": [
+      "status",
+      "--exit-code",
+      "--json"
+    ],
+    "user": "root",
+    "exit": 0
+  },
+  "status-component": {
+    "args": [
+      "status",
+      "docker"
+    ],
+    "user": "root",
+    "exit": 0
+  },
+  "status-interactive": {
+    "args": [
+      "status",
+      "-i",
+      "--no-color"
+    ],
+    "user": "root",
+    "exit": 0
+  },
+  "status-pending-json": {
+    "args": [
+      "status",
+      "workbench",
+      "--exit-code",
+      "--json"
+    ],
+    "user": "root",
+    "exit": 10
+  },
+  "status-unknown": {
+    "args": [
+      "status",
+      "cor"
+    ],
+    "user": "root",
+    "exit": 2,
+    "stderr": "starbay-outpost: Unknown component. Use an exact component name from status.\n"
+  },
+  "unknown-command": {
+    "args": [
+      "backup"
+    ],
+    "user": "root",
+    "exit": 2,
+    "stderr": "starbay-outpost: Unknown command. See starbay-outpost --help.\n"
+  },
+  "unknown-option": {
+    "args": [
+      "plan",
+      "--force"
+    ],
+    "user": "root",
+    "exit": 2,
+    "stderr": "starbay-outpost: Unknown option. See starbay-outpost --help.\n"
+  },
+  "unsupported": {
+    "args": [
+      "doctor"
+    ],
+    "user": "root",
+    "exit": 3
+  },
+  "unsupported-plan": {
+    "args": [
+      "plan"
+    ],
+    "user": "root",
+    "exit": 3,
+    "stderr": "starbay-outpost: Unsupported platform. Use Ubuntu Server 26.04 on amd64. Arm64 requires --allow-experimental-platform.\n"
+  },
+  "upgrade": {
+    "args": [
+      "upgrade",
+      "codex"
+    ],
+    "user": "root",
+    "exit": 0
+  },
+  "upgrade-again": {
+    "args": [
+      "upgrade",
+      "codex"
+    ],
+    "user": "root",
+    "exit": 0
+  },
+  "upgrade-status": {
+    "args": [
+      "status",
+      "workbench",
+      "--compact"
+    ],
+    "user": "root",
+    "exit": 0
+  },
+  "upgrade-unknown": {
+    "args": [
+      "upgrade",
+      "neovim"
+    ],
+    "user": "root",
+    "exit": 2,
+    "stderr": "starbay-outpost: Unknown or disabled Workbench tool: neovim\n"
+  },
+  "upgrade-yes": {
+    "args": [
+      "upgrade",
+      "codex",
+      "--yes"
+    ],
+    "user": "root",
+    "exit": 0
+  },
+  "version": {
+    "args": [
+      "version"
+    ],
+    "user": "root",
+    "exit": 0
+  },
+  "version-json": {
+    "args": [
+      "version",
+      "--json"
+    ],
+    "user": "root",
+    "exit": 0
+  }
+}

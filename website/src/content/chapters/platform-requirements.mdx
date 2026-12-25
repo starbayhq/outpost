@@ -1,0 +1,59 @@
+---
+sources:
+  - internal/platform/platform.go
+  - internal/distro/ubuntu.go
+  - internal/doctor/doctor.go
+  - internal/resources/account.go
+  - docs/operations.md
+  - docs/workbench.md
+  - packaging/install.sh
+---
+
+import facts from '../../data/outpost/facts.json';
+
+<Lede>
+
+Before you order a server, check the image and the processor separately. An amd64 machine can pass Outpost’s platform check and still lack an instruction that Rex needs.
+
+</Lede>
+
+## Server
+
+| Item | Requirement |
+| --- | --- |
+| Starting point | A [fresh machine](/handbook/choose-a-server/) with {facts.platform.name} Server {facts.platform.release} LTS ({facts.platform.codename}) |
+| Kernel and release | Linux, <code>ID={facts.platform.id}</code> and <code>{'VERSION_ID="' + facts.platform.release + '"'}</code> in `/etc/os-release` |
+| Supported architecture | <code>{facts.platform.stableArch}</code> as reported by dpkg |
+| Experimental architecture | <code>{facts.platform.experimentalArch}</code> with `--allow-experimental-platform` |
+| Installation and system changes | <code>{facts.platform.init}</code> as process 1, from `/proc/1/comm` |
+| Rex on amd64 | SSE4.2 exposed to the server’s operating system |
+
+The release check uses the ID and version. A matching codename alone won’t do. A second declaration of either field makes Outpost refuse the release, even if both copies agree. <Source file="internal/platform/platform.go" />
+
+On arm64, give the installer and each command that checks the platform the experimental flag. The choice lasts for one invocation. Without it, `doctor` stops at the platform check with [exit code 3](/handbook/exit-codes/). With it, the platform finding is a warning and the other checks can run. <Source file="packaging/install.sh" /> <Source file="internal/doctor/doctor.go" />
+
+A successful `plan` can tell you that the release and architecture passed. It doesn’t establish that systemd is process 1. Outpost checks that separately before `init` writes the configuration and before `apply`, `upgrade TOOL --yes`, `run` or `secret` can change the machine. <Source file="internal/cli/init.go" /> <Source file="internal/cli/configured.go" />
+
+The [Rex processor requirement](https://www.superlogical.com/rex/docs/linux/installation) is yours to check. Outpost selects a download by architecture without checking for SSE4.2. On a virtual server, [check the CPU flags inside the guest](/handbook/choose-a-server/) before approving a plan that downloads Rex. <Source file="internal/components/pinned_tool.go" /> <Source file="docs/workbench.md" />
+
+## Memory, disk and processors
+
+These are starting estimates for the workload. Outpost doesn’t enforce these sizes at installation. Large builds and local models can need considerably more. <Source file="docs/operations.md" />
+
+| Hardware | Terminal and coding tools | Containers, several agents and databases |
+| --- | --- | --- |
+| Virtual CPUs | 2 | 4 |
+| Memory | 4 GB | 8 to 16 GB |
+| Disk | 40 to 80 GB | 80 to 160 GB |
+
+Free space on the root filesystem matters separately. With `baseline.tuning` on, Outpost needs at least 8 GiB free on `/` to propose a new 4 GiB swap file. It leaves active swap alone. <Source file="internal/components/baseline.go" />
+
+## Accounts
+
+**Administration.** Keep a root session and a working way in through the provider’s console. Use root to install Outpost, create the system configuration and apply changes. The installed executable and configuration must pass the [ownership and permission checks](/handbook/security/) before apply. <Source file="docs/operations.md" /> <Source file="internal/trust/trust.go" />
+
+**Daily work.** Choose a separate <Term id="developer-account">developer account</Term>, called `dev` here. An existing account needs a UID of at least 1000. For Outpost to create it, `machine.create_developer` must be on and `/home/dev` must be free under a trusted, accessible `/home`. <Source file="internal/resources/account.go" />
+
+## Build computer
+
+Building from source needs Go {facts.go} or later. The Ubuntu checks above apply to the target server. To try the program on your computer first, use the [local build and simulated server](/handbook/try-it-locally/). <Source file="go.mod" />

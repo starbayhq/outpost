@@ -1,0 +1,115 @@
+---
+sources:
+  - examples/personal/README.md
+  - examples/personal/AGENTS.md
+  - examples/personal/machines/server/main.go
+  - examples/personal/machines_test.go
+  - internal/cli/machine.go
+  - internal/cli/cli.go
+terms:
+  - id: machine-repository
+    term: Machine repository
+    definition: Your private copy of the configuration, Go programs and tests for your machines. Each program builds a separate Outpost command.
+---
+
+<Lede>
+
+You want a scratch directory on two servers, but only one needs services that run after logout. Keep the shared work in one place and give each machine its own short Go program.
+
+</Lede>
+
+<Before>
+
+On your computer, start in the root of a [reviewed Outpost checkout](/handbook/try-it-locally/) with Go 1.27 or later and Git. You can do all the work here before you have a server or a key.
+
+</Before>
+
+## One private copy
+
+Keep one <Term id="machine-repository">machine repository</Term> for all your servers. If you already have one, add a machine there. Otherwise, copy the personal starter into a new directory beside Outpost. Keep the two directories together so Go can find the source you reviewed.
+
+<Steps>
+
+1. Make the copy. Stop if `../personal` exists or any command fails.
+
+   ```bash where="computer"
+   source_dir=${PWD##*/}
+   mkdir -m 0700 ../personal &&
+     cp -R examples/personal/. ../personal/ &&
+     cd ../personal &&
+     GOWORK=off go mod edit -replace="github.com/starbayhq/outpost=../$source_dir"
+   ```
+
+   You’re now in `personal`. The `replace` in `go.mod` points to the checkout next door. Its edits go straight into your next build, even though the requirement still says `v0.0.0`. <Source file="examples/personal/go.mod" />
+
+2. Start a local Git repository and turn off any surrounding Go workspace for this terminal.
+
+   ```bash where="computer"
+   git init
+   export GOWORK=off
+   ```
+
+   Keep the repository private. Leave keys, credentials and machine IDs out of it. The starter ignores `build/` so you can keep the binaries there.
+
+3. Read `config.toml`. It expects an existing account called `dev`. For a fresh machine where you want Outpost to create that account, put `create_developer = true` under `[machine]`. Apply can copy eligible public keys from root only when it creates the account. Review [the account settings](/handbook/configuration/) before choosing. <Source file="internal/resources/account.go" />
+
+</Steps>
+
+<FileTree id="personal" title="Where to make a change in personal" root={[
+  { name: 'machines/', open: true, children: [
+    { name: 'dev/main.go', layer: 'laptop', note: 'Development box', body: 'Builds with `workspace`. Put a change that belongs only to this box here.' },
+    { name: 'server/main.go', layer: 'laptop', note: 'Always on', body: 'Adds `user-manager` after `workspace`. Requires the machine name `server`.' }
+  ] },
+  { name: 'components/workspace/', open: true, children: [
+    { name: 'workspace.go', layer: 'outpost', note: 'Both builds', body: 'Creates `~/projects/scratch` and offers a disk space report called `workspace/space`. Edit this file to change both machines.' }
+  ] },
+  { name: 'config.toml', layer: 'store', note: 'Your settings', body: 'The starter validates this file against both programs. If the machines need different settings, keep a file per machine and test each with its own program.' },
+  { name: 'coding-box.toml', layer: 'store', note: 'Test example', body: 'Chooses a new `dev` account, Codex and the Bash PATH block. Editing `config.toml` leaves this rehearsal unchanged.' },
+  { name: 'machines_test.go', layer: 'outpost', note: 'Simulated machines', body: 'Keep the list of components in each test in the same order as in the program it exercises.' },
+  { name: 'AGENTS.md', layer: 'agent', note: 'Inventory', body: 'Match each target to a verified connection, an installed path, the expected components and any required machine name.' }
+]} />
+
+## Choose a name for the server
+
+Each machine gets one binary with all five built-ins. The development box calls `outpost.Main(workspace.Component)`. The other program starts the developer’s systemd user manager and enables [lingering](/handbook/rex-sessions/#lingering-keeps-the-server-alive) so services can run after logout. It binds the build to the name `server`. <Source file="recipes/usermanager/scripts/enable" />
+
+```go title="examples/personal/machines/server/main.go" source
+func main() {
+	outpost.MainForMachine("server", workspace.Component, usermanager.Component)
+}
+```
+
+Keep `server` for this example. The name is independent of the login and the SSH address. To choose another, use 1 to 63 lowercase ASCII letters, digits or hyphens, starting with a letter or digit. Change the name in the program, inventory and matching tests together. <Source file="internal/paths/paths.go" />
+
+Before a host command, even `init --print`, the bound program looks for that name and the local system ID together in `/etc/outpost-machine`. A missing, unsafe or mismatched file stops it. You create the <Term id="machine-claim">machine claim</Term> separately [at installation](/handbook/install-a-custom-build/#claim-the-server). A cloned disk could have both files, so still verify the SSH destination independently. <Source file="internal/cli/machine.go" />
+
+## Give an agent the same boundaries
+
+Leave the connection in `AGENTS.md` unset until you authorize a connection and verify the host. For help from a <Term id="coding-agent">coding agent</Term>, replace the brackets with what you need. Point your agent at the copy you already made.
+
+<Prompt id="custom-build" />
+
+<Check>
+
+From `personal`, check both targets and read the bound program’s list of components.
+
+```bash where="computer"
+export GOWORK=off
+go vet -mod=readonly ./...
+go test -mod=readonly -count=1 ./...
+go run -mod=readonly ./machines/server version --json
+```
+
+Expect passing tests and `workspace` followed by `user-manager` in `extra_components`. Help, `version` and `operations` work offline. None verifies a host. If Go can’t find Outpost, check where the replacement in `go.mod` points. <Source file="internal/cli/cli.go" />
+
+</Check>
+
+<Recap>
+
+- Share components in one private repository and build a separate binary for each machine.
+- The bound program contains the name. The server holds the claim and its own ID.
+- A successful build leaves installation and approval of the live plan to you.
+
+</Recap>
+
+To put something on just the development box, [write a component](/handbook/write-a-component/).

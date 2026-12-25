@@ -1,0 +1,152 @@
+---
+sources:
+  - internal/cli/init.go
+  - internal/config/config.go
+  - internal/engine/plan.go
+  - internal/cli/testdata/fresh-cloud-plan.txt
+  - internal/resources/keys.go
+  - internal/components/baseline.go
+  - internal/components/docker.go
+terms:
+  - id: starter-configuration
+    term: Starter configuration
+    definition: The settings Outpost proposes when you run init. You can print them first and choose which changes to keep before applying.
+  - id: plan
+    term: Plan
+    definition: A report of what Outpost would change on this machine with the current configuration. Reading it makes no changes.
+  - id: pending
+    term: Pending
+    definition: A row where Outpost found work to do. The change still needs your approval.
+---
+
+<Lede>
+
+The command is installed. You still log in as root, and there’s no account for your daily work yet. You can see how Outpost would create one before you let it do so.
+
+</Lede>
+
+<Before>
+
+Stay in the [root session](/handbook/prepare-ssh/) on the server where you [installed Outpost](/handbook/install-from-source/). These steps use the standard build and a new account named `dev`. If an agent already installed your private configuration, skip to [the doctor check](#check-the-server).
+
+</Before>
+
+<Access>
+
+If SSH stops working, use the console to get a root shell on the installed system. Keep [the SSH recovery instructions](/handbook/ssh-and-firewall/#undo-the-ssh-change) handy. You’ll write a configuration file here. The proposed changes to the server still need your approval.
+
+</Access>
+
+## Choose the settings
+
+<Steps>
+
+1. **Preview the file on the server.** The <Term id="starter-configuration">starter configuration</Term> is a set of choices you can edit.
+
+   ```bash where="root"
+   starbay-outpost init --print --developer dev
+   ```
+
+   For a new account, expect `developer = "dev"` and `create_developer = true` under `[machine]`. If the second line says `false`, stop and find out who owns the existing account. Outpost leaves its login keys alone. <Source file="internal/cli/init.go" /> <Source file="internal/resources/account.go" />
+
+2. **Write the file if the account is right.** Leave out `--print` this time.
+
+   ```bash where="root" changes
+   starbay-outpost init --developer dev
+   ```
+
+   This creates `/etc/outpost/config.toml`. If there’s already a file there, Outpost leaves it alone. Check who put it there before going further.
+
+3. **Read the file on disk.** This is the configuration the next commands will use.
+
+   ```bash where="root"
+   cat /etc/outpost/config.toml
+   ```
+
+   The starter asks for a Bash startup edit and Codex. Under `[baseline]` it selects SSH changes, the firewall, swap and kernel settings. Tailscale stays off. Under `[docker]` it selects preparation for rootless Docker. <Source file="internal/config/config.go" />
+
+   To leave something out, open `/etc/outpost/config.toml` in a text editor on the server as root. For example, to skip Codex set `codex = false` under `[agents]` and save the file. A missing switch counts as off. Check [the configuration reference](/handbook/configuration/) for the effect of each one.
+
+</Steps>
+
+## Check the server
+
+Run the [doctor](/handbook/doctor/) from the same root session. It inspects the machine without changing it.
+
+```bash where="root"
+starbay-outpost doctor
+```
+
+Resolve any `fail` before continuing. Look into warnings and unknowns too. Here’s part of the report from Outpost’s <Term id="simulated-server">simulated server</Term>.
+
+<Transcript name="doctor" lines="4-8,14-17" />
+
+Here Ubuntu’s firewall, <Term id="ufw">UFW</Term>, is configured as disabled. That tells you nothing about your provider’s firewall. The doctor can’t confirm which security updates Ubuntu will take. It skips the check for administrator privileges because the developer account doesn’t exist yet. <Source file="internal/doctor/firewall.go" />
+
+## Read a row
+
+Run this as root so Outpost can see the keys available for the new account. A <Term id="plan">plan</Term> reads the server and compares it with your file. It makes no changes.
+
+```bash where="root"
+starbay-outpost plan
+```
+
+Start with the first row. A change marked <Term id="pending">pending</Term> is a proposal. Read past the name to see what approving it would mean for your next login.
+
+<Figure caption="The first row of the simulated plan, wrapped to show the account and the keys together." wide>
+
+<Anatomy id="account-row" title="Who can log in as dev?" lang="text" source={{ file: 'internal/cli/testdata/fresh-cloud-plan.txt' }} parts={[
+  { text: 'pending', id: 'state', label: 'The state', body: 'The account is missing. Reading this row doesn’t create it.' },
+  { text: '\n' },
+  { text: 'account/user-account:dev', id: 'id', label: 'The ID', body: 'Look for the same ID during apply. The first part names the group, `account`. The last part names the user, `dev`.' },
+  { text: '\n' },
+  { text: "Create dev with a private\n  primary group, a locked\n  password and /bin/bash.", id: 'account', label: 'The new login', body: 'A locked password rules out signing in with a password. Check the next part for a way in.' },
+  { text: '\n' },
+  { text: "Copy plain root SSH keys into\n  the new developer's default\n  authorized_keys\n  (1 ssh-ed25519).", id: 'keys', label: 'The public keys', body: 'One plain Ed25519 key qualifies here. You see the count and type. Check that every qualifying key should grant access to `dev`.' },
+  { text: '\n' },
+  { text: "Test a second SSH login.", id: 'test', label: 'The check you do', body: 'The server can inspect a file. Only a fresh connection from your computer can show that your key actually works.' }
+]} />
+
+</Figure>
+
+The plan shows a count for each type of key. It doesn’t identify the owners. Even if the count looks right, check root’s authorized keys privately. Make sure your key qualifies and every key that would be copied should also grant access to `dev`.
+
+If the account row lists no usable key, stop here. Outpost can still create the account with a locked password and no keys. It only copies keys at creation. A restricted key line, for example one starting with `command=`, won’t be copied. Keep the restrictions in place and arrange [how the developer will log in](/handbook/your-account-and-tools/#how-the-first-key-gets-there) before approving. <Source file="internal/resources/keys.go" />
+
+## Read the whole plan
+
+Here is the complete plan from a simulated fresh server using the starter file. It has 26 pending changes. Your image may already have some of the packages, or you may have turned off a switch. Compare the descriptions, even if the counts match.
+
+<Transcript name="plan" short />
+
+Follow the account row through the four remaining groups in order.
+
+- **Core.** Check the missing Ubuntu packages and the link that gives `fdfind` the shorter name `fd`.
+- **Workbench.** Check each download address and checksum, the files under the developer’s home and the exact lines for `.bashrc`. Read [Superlogical’s terms](https://www.superlogical.com/terms) before approving Rex. Downloading it counts as acceptance.
+- **Baseline.** Check that root can log in by key before allowing password logins to be turned off. Review existing SSH settings alongside the proposed file. Match the proposed firewall ports against the SSH port you used. Check the space needed for swap. [SSH and the firewall](/handbook/ssh-and-firewall/) explains when Outpost leaves either setting alone.
+- **Docker.** Check the links that prevent the system Docker and containerd services from starting. You’ll finish [rootless Docker](/handbook/rootless-docker/) as `dev`. The last Docker row creates the file for [lingering](/handbook/rex-sessions/#lingering-keeps-the-server-alive) so your services can continue after logout.
+
+If you [started with an agent](/handbook/start-with-an-agent/), your plan can look different. The coding box leaves out Baseline and Docker. Check the extra rows for the scratch directory, the free space command and, on the `server` build, the developer’s service manager. <Source file="examples/personal/README.md" />
+
+<Check>
+
+Read the summary, then look back for `waiting` rows and warnings. Resolve a waiting firewall row before you continue, even if the command succeeded. A `present` row can mean Outpost kept an existing file or skipped a change. Read its reason. A report that stops at an error is incomplete. <Source file="internal/engine/plan.go" /> <Source file="docs/operations.md" />
+
+If you edit the file, repeat both checks as root.
+
+```bash where="root"
+starbay-outpost doctor
+starbay-outpost plan
+```
+
+Look for the intended account, expected key counts and only the changes you want. If those match, [apply and verify](/handbook/apply-and-verify/). If an agent will apply for you, first [tie approval to the live plan](/handbook/approval/#the-plan-id).
+
+</Check>
+
+<Recap>
+
+- Writing the configuration doesn’t carry out its choices.
+- Check who will have access and which ports will stay open.
+- Read the whole plan again after each edit.
+
+</Recap>

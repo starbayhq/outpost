@@ -1,0 +1,103 @@
+---
+sources:
+  - docs/operations.md
+  - docs/baseline.md
+  - internal/components/baseline.go
+  - internal/distro/ubuntu.go
+terms:
+  - id: ssh-forwarding
+    term: SSH forwarding
+    definition: Carrying connections through SSH. A local forward listens on your computer and asks the server to connect to the destination.
+  - id: loopback
+    term: Loopback
+    definition: A network interface a computer uses to talk to itself. Its IPv4 address 127.0.0.1 always refers to the computer using it.
+---
+
+<Lede>
+
+Your app is running on Ubuntu and your browser is on your laptop. Both have an address called `127.0.0.1`. Your browser sees the one on your laptop. SSH can take the request the rest of the way.
+
+</Lede>
+
+<Before>
+
+Use the [SSH login you verified](/handbook/apply-and-verify/#test-both-logins) for `dev`. The example assumes a trusted Vite project at `~/projects/pantry` on the server, with [Node available](/handbook/node-and-mise/) and its dependencies installed. Have two server shells and two local terminals handy. The checks use `ss` from `iproute2` on Ubuntu and `curl` on your computer.
+
+</Before>
+
+## Keep the app on the server
+
+A program that listens on `127.0.0.1` accepts connections from the same machine. That address is called <Term id="loopback">loopback</Term>. Other users and programs on the machine can still reach it. Keep the app’s own sign-in checks in place if it holds private data.
+
+<Steps>
+
+1. In the first server shell, start the project’s own copy of Vite. These [Vite options](https://vite.dev/guide/cli.html) select the address and make it stop if port `5173` is taken.
+
+   ```bash where="dev" changes
+   cd ~/projects/pantry && ./node_modules/.bin/vite --host 127.0.0.1 --port 5173 --strictPort
+   ```
+
+   Leave this shell open. For a different framework, use its equivalent options to bind to `127.0.0.1` on a known port.
+
+2. In the second server shell, [check the listening address](https://manpages.ubuntu.com/manpages/resolute/man8/ss.8.html).
+
+   ```bash where="dev"
+   ss -ltnp 'sport = :5173'
+   ```
+
+   Find `127.0.0.1:5173` in the **local** address column. A wildcard in the peer column is normal. A local address of `0.0.0.0`, `[::]` or `*` can expose the app on other interfaces. Stop the app and fix its bind address before continuing. Forwarding won’t make an existing public listener private.
+
+</Steps>
+
+## Bring the page to your browser
+
+Open a terminal on **your computer**. Replace the address and key path with the ones you verified. If you need `-p` for your SSH port, add it with the port number before the address. This starts <Term id="ssh-forwarding">SSH forwarding</Term> in the foreground. You can leave the [firewall rules](/handbook/ssh-and-firewall/) alone. <Source file="docs/operations.md" />
+
+```bash where="computer"
+ssh -N -S none -i ~/.ssh/id_ed25519 \
+  -o IdentitiesOnly=yes \
+  -o ExitOnForwardFailure=yes \
+  -L 127.0.0.1:8080:127.0.0.1:5173 \
+  dev@203.0.113.10
+```
+
+With [a local forward](https://man.openbsd.org/ssh.1#L), the browser connects to port `8080` on your computer. SSH carries the connection to Ubuntu, where the SSH server connects to the app on port `5173`.
+
+<Figure caption="Read the two ends of the forward from left to right. Only the first port goes in your browser.">
+
+<Anatomy id="two-ends" title="Which computer is 127.0.0.1?" lang="text" parts={[
+  { text: '-L ', id: 'local', label: 'Listen here', body: 'OpenSSH sets up a listener on the computer where you ran the command.' },
+  { text: '127.0.0.1:8080', id: 'browser', label: 'Your computer', body: 'The browser connects here. The explicit address keeps the listener off your local network. If the port is busy, change `8080` here and in the browser.' },
+  { text: ':' },
+  { text: '127.0.0.1:5173', id: 'app', label: 'The Ubuntu machine', body: 'The SSH server makes this connection from the other end. Use the address and port where you saw the app listening.' }
+]} />
+
+</Figure>
+
+`-N` runs no remote command. `-S none` gives the forward its own connection. [ExitOnForwardFailure](https://man.openbsd.org/ssh_config.5#ExitOnForwardFailure) makes SSH quit if it can’t set up the listener. The tunnel can start even if the app is down.
+
+Leave SSH running. If it exits because port `8080` is busy, another program is listening there. Choose a free local port and change `8080` in the command and both checks below.
+
+<Check>
+
+On your computer, open `http://127.0.0.1:8080/` in the browser. You should see your project. To check the HTTP response from a second local terminal, use the same address.
+
+```bash where="computer"
+curl --noproxy '*' -sS -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8080/
+```
+
+For a Vite page at the root, expect `200`. If the connection fails, check whether SSH exited. If it’s still running, check the app in the server shell and look for a forwarding refusal in the SSH terminal.
+
+</Check>
+
+## Stop the preview
+
+Press <Kbd>Ctrl+C</Kbd> in the local SSH terminal to stop forwarding. Stop Vite separately with <Kbd>Ctrl+C</Kbd> in its server shell when you’re done. If you want to leave Vite running between visits, start it in [a Rex session](/handbook/rex-sessions/) and reopen the forward each time.
+
+<Recap>
+
+- Bind both listeners to loopback. No public preview port is needed.
+- Use the first port in your browser and the second for the app.
+- Stopping SSH closes the tunnel. The app has its own lifetime.
+
+</Recap>

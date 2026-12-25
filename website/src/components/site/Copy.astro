@@ -1,0 +1,31 @@
+---
+/** A button that copies the text of another element. `from` is the ID of that element. */
+interface Props { from: string; label?: string; main?: boolean }
+const { from, label = 'Copy', main } = Astro.props;
+---
+<button type="button" class:list={['button copy no-print', { main }]} data-copy={from} hidden>{label}</button><span class="visually-hidden" role="status"></span>
+<script>
+  const ready = navigator.clipboard && window.isSecureContext;
+  for (const button of document.querySelectorAll<HTMLButtonElement>('[data-copy]')) {
+    // The button keeps its name. The status beside it tells a screen reader what happened.
+    const status = button.nextElementSibling!, usual = button.textContent!;
+    const say = (words: string) => { button.textContent = words || usual; status.textContent = words; };
+    let timer = 0;
+    button.hidden = false;
+    button.addEventListener('click', async () => {
+      const source = document.getElementById(button.dataset.copy!)!;
+      const text = (source.dataset.copyText ?? source.textContent!).trim();
+      try {
+        if (!ready) throw new Error('No clipboard');
+        await navigator.clipboard.writeText(text);
+        say('Copied');
+      } catch {
+        // Without the clipboard, select the text, so that one key press copies it.
+        getSelection()!.selectAllChildren(source);
+        say('Selected. Press Ctrl+C or ⌘C');
+      }
+      clearTimeout(timer);
+      timer = window.setTimeout(() => say(''), 2400);
+    });
+  }
+</script>

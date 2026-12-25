@@ -1,0 +1,175 @@
+---
+sources:
+  - internal/paths/paths.go
+  - internal/system/write_linux.go
+  - internal/engine/apply.go
+  - internal/components/workbench.go
+  - internal/components/baseline.go
+  - internal/components/docker.go
+  - internal/system/download_linux.go
+---
+
+<Lede>
+
+You’re looking for the log of a failed change, or deciding what to keep before rebuilding a server. Start with the path. Two files next to each other can have very different rules for replacement.
+
+</Lede>
+
+All paths here are on the server. `~` means the home of the <Term id="developer-account">developer account</Term>, even when you’re reading as root. Modes such as `0644` are octal and describe new entries. Existing files can have other permissions. For symbolic links, follow the target to check access.
+
+## Configuration and secrets
+
+| Path | Owner and mode | Writer and what to keep |
+| --- | --- | --- |
+| `/etc/outpost/` | root, `0755` | Init or secret can create it. Keep the directory and its contents. |
+| `/etc/outpost/config.toml` | root, `0644` | Init writes it once. Save your edits. A new starter won’t recover them. |
+| `/etc/outpost/secrets/` | root, `0755` | Secret creates it. Other users can see names, so keep sensitive information out of names. |
+| `/etc/outpost/secrets/NAME` | root, `0600` | Secret creates or replaces the value. Removing it can disable a dependent resource. Keep a protected recovery copy. |
+
+Another `--config` path changes which [configuration](/handbook/configuration/) Outpost reads. It doesn’t move [secrets](/handbook/secrets/), logs or scripts. To rotate a secret, use `secret` again. It replaces only a regular file owned by `root:root` with one link. <Source file="internal/cli/secret.go" /> <Source file="internal/system/write_linux.go" />
+
+## State
+
+`apply`, `upgrade --yes` and `run` share `/var/lib/outpost/lock`. They can create the state directory and lock before any resource changes. A declined apply can leave both behind. The custom installer also locks an existing lock file. **Never edit, replace or delete the lock file to free it.** The lock belongs to the open file. Removing its name could let a second writer lock a different file. <Source file="internal/engine/apply.go" /> <Source file="internal/system/write_linux.go" /> <Source file="packaging/install-custom.sh" />
+
+<FileTree id="state-files" title="What stays in /var/lib/outpost" root={[
+  { name: '/var/lib/outpost/', layer: 'store', note: 'root · 0755', open: true,
+    body: 'The engine creates this directory. Keep it. Removing it loses logs and records and can break installed scripts.',
+    children: [
+      { name: 'lock', layer: 'root', note: 'root · 0600',
+        body: 'The engine opens this file for apply, confirmed upgrades and run. Its presence alone tells you nothing about whether a command is running.' },
+      { name: 'logs/', layer: 'store', note: 'root · 0755', open: true,
+        body: 'The engine creates this directory when it opens a command log. Keep the directory and any logs you still need.',
+        children: [
+          { name: 'apply-TIME-ID.log', layer: 'root', note: 'root · 0640',
+            body: 'Apply and confirmed upgrades write these, even with nothing pending. Archive or remove closed logs once you no longer need them for recovery.' },
+          { name: 'run-TIME-ID.log', layer: 'root', note: 'root · 0640',
+            body: 'Run writes a separate log for each authorized attempt. A closed log can be archived or removed without clearing the attempt record.' }
+        ] },
+      { name: 'scripts/COMPONENT/', layer: 'store', note: 'root · 0755', open: true,
+        body: 'Apply creates the scripts directory and component subdirectories for compiled scripts. Keep both while the build uses them.',
+        children: [
+          { name: 'NAME', layer: 'root', note: 'root · 0755',
+            body: 'Apply publishes a setup or operation body. Removing it breaks dispatch until a reviewed apply restores it.' },
+          { name: 'NAME.check', layer: 'root', note: 'root · 0755',
+            body: 'Apply publishes a standalone check or a companion check. Removing it can make a probe unavailable and block a run.' }
+        ] },
+      { name: 'last-COMPONENT.NAME', layer: 'store', note: 'root · 0644',
+        body: 'Run replaces this record at start and completion. Leave it unedited. Removing it erases the latest outcome from status.' }
+    ] }
+]} />
+
+In `/var/lib/outpost/logs/`, `TIME` is the UTC time when Outpost opens the log and `ID` distinguishes runs. For an <Term id="operation">operation</Term>, `run` records a start time and a dash before dispatch, then replaces the dash with a result. A dash can mean the command is still running or that it stopped before recording the outcome. <Source file="internal/engine/run.go" />
+
+Only builds with [compiled scripts](/handbook/scripts-and-operations/) need `/var/lib/outpost/scripts/`. The body can run as `dev` while the file still belongs to root. Edit scripts in the build’s source. Changing an installed body or companion check can block `run`, and a later apply can replace the edit. An unsafe or malformed attempt record blocks both the next run and inspection of that operation’s history. <Source file="internal/resources/script.go" />
+
+## Outpost itself
+
+The [stock installer](/handbook/install-from-source/) and a [custom installer](/handbook/install-a-custom-build/) use different layouts. Keep the layout for the program you installed. The two builds can share the same state paths.
+
+| Path | Owner and mode | Writer and what to keep |
+| --- | --- | --- |
+| `/opt/outpost/` | root, `0755` | Stock installer or tool installation. Keep it even if you replace the Outpost program. |
+| `/opt/outpost/VERSION/` | root, `0755` | Stock installer. Keep the selected release and any you may need again. |
+| `/opt/outpost/current` | root, link to `VERSION` | Stock installer. Removing the link breaks the command. |
+| `/usr/local/bin/starbay-outpost` | root, link to `/opt/outpost/current/bin/starbay-outpost` | Stock installer. Keep the link with the release. |
+| `/usr/local/bin/NAME` | root, `0755` | Custom installer. Keep the executable. It can use the stock command name on a free path. |
+| `/usr/local/bin/NAME.previous` | root, `0600` | Custom installer saves the old binary on replacement. Keep it for verification and recovery. |
+| `/usr/local/bin/.NAME.outpost.sha256` | root, `0600` | Custom installer records digests. Removing the receipt can prevent updates. |
+
+Inside the stock release, the installer writes `bin/`, `bin/starbay-outpost` and `install.sh` as root with `0755`. It writes `LICENSE`, `THIRD-PARTY-NOTICES.md` and `VERSION` with `0644`. Keep the release intact. Reinstallation checks its contents. <Source file="packaging/install.sh" /> <Source file="packaging/install-custom.sh" />
+
+Both installers lock `/opt`. The custom installer also locks `/usr/local/bin`. Keep these real, root-owned directories free of group and other write access. The installers check their parents too. <Source file="packaging/install.sh" /> <Source file="packaging/install-custom.sh" />
+
+A machine-bound build reads the system’s `/etc/machine-id` (`0444` or `0644`) and the operator’s <Term id="machine-claim">machine claim</Term> at `/etc/outpost-machine` (`0644`). Both must be regular files owned by `root:root` with one link. The check also requires `/` and `/etc` to be `root:root` with mode `0755`. Outpost creates neither identity file. **Never edit either file to get past a mismatch.** Stop and [verify the server and build](/handbook/install-a-custom-build/#claim-the-server). <Source file="internal/cli/machine.go" /> <Source file="internal/system/system.go" />
+
+## Tools
+
+A <Term id="launcher">launcher</Term> is the link you use to run a tool. The workbench installs tools under `/opt/outpost/TOOL-VERSION/`. Root owns the tree. Directories and executable files use `0755`, other regular files `0644`. Apply creates missing installations. A confirmed [upgrade](/handbook/upgrades/) adds a version and switches the link. <Source file="internal/system/download_linux.go" />
+
+| Launcher in `/usr/local/bin/` | Target inside that release |
+| --- | --- |
+| `mise` | `mise` |
+| `tree-sitter` | `tree-sitter` |
+| `gh` | `gh_VERSION_linux_ARCH/bin/gh` |
+| `rex` | `rex` |
+| `codex`, when enabled | `bin/codex` |
+
+Keep these root-owned links and their targets together. Deleting a link alone can leave a release directory that blocks installation. Retire an old directory only after confirming that no launcher, script or running job needs it. The [tool list](/handbook/tool-versions/) gives each pinned version. <Source file="internal/components/pins.go" />
+
+Core creates the root-owned link `/usr/local/bin/fd` to `/usr/bin/fdfind`. The `fd-find` package supplies the executable and controls its mode. Leave the target to the package manager. Losing the link breaks `fd` until a later apply can recreate it. <Source file="internal/components/core.go" />
+
+## The developer’s home
+
+For a new `dev`, apply requires `/home` to be a real root-owned directory, searchable by others and writable only by root. It calls `useradd` to create `/home/dev` with the system’s home permissions. The account can inherit files such as `/etc/skel/.bashrc` from the system. Keep the entire home. <Source file="internal/resources/account.go" /> <Source file="internal/system/provision.go" />
+
+For an existing account Outpost looks up its actual home. It writes the following entries as the developer. New directories normally get `0755` and files `0644` under Outpost’s `0022` creation mask, except where shown. <Source file="internal/components/home.go" /> <Source file="internal/system/real_linux.go" /> <Source file="internal/system/developer.go" />
+
+| Path owned by `dev` | Writer and what to keep |
+| --- | --- |
+| `~/.ssh/` (`0700`), `~/.ssh/authorized_keys` (`0600`) | Account creation seeds eligible keys once. Keep both. Apply won’t restore access to an existing account. |
+| `~/projects/` | Workbench creates the directory. A new empty directory won’t recover a single project. |
+| `~/.local/`, `~/.local/bin/`, `~/.config/` | Workbench creates missing directories. Keep your tools and application settings. |
+| `~/.config/mise/` and `config.toml` inside | Workbench supplies the initial Node selection. It can recreate a missing starter, never your edits. |
+| `~/.config/nvim/` | Workbench seeds the [LazyVim starter](/handbook/neovim/) only when the directory is absent. Back up edits. A partial tree stays partial. |
+| `~/.codex/` and `AGENTS.md` inside | With Codex enabled, workbench supplies missing instructions. Keep your own instructions and the rest of the directory. |
+| `~/.bashrc` | With the Bash PATH option, workbench can create it or prepend a block to a suitable file. An edited file gets `0600`. Keep your startup commands. |
+| `~/.outpost-ID/.bashrc` | During that edit, workbench uses a private `0700` directory and sets the staged file to `0600` before publishing. Inspect any leftover copy before discarding it. |
+
+The workbench leaves existing editor files alone. The editor starter includes `init.lua`, `stylua.toml`, `.neoconf.json`, `.gitignore`, `LICENSE` and `README.md`. Under `lua/config/` it adds `autocmds.lua`, `keymaps.lua`, `lazy.lua` and `options.lua`. It also adds `lua/plugins/example.lua`. <Source file="internal/components/home.go" /> <Source file="internal/components/bashrc.go" />
+
+## Access and host settings
+
+Keep the files in this section while their settings are in use. Removing a file can affect the next boot or login without changing the running system. Turning off a [configuration switch](/handbook/configuration/) leaves existing files in place.
+
+| Path | Owner and mode | Writer and consequences of removal |
+| --- | --- | --- |
+| `/etc/ssh/sshd_config.d/10-outpost.conf` | root, `0644` | SSH baseline. Changes future login policy. Follow [the SSH recovery steps](/handbook/ssh-and-firewall/#undo-the-ssh-change) before touching it. |
+| `/swapfile` | root, mode set by `mkswap` | Tuning asks for 4 GiB. Never remove active swap. |
+| `/etc/systemd/system/swapfile.swap` | root, `0644` | Tuning writes and enables the unit. Keep it paired with the swap file. |
+| `/etc/sysctl.d/60-outpost.conf` | root, `0644` | Tuning writes and loads swapping and redirect settings. Deletion loses their persistent configuration. |
+| `/etc/apt/sources.list.d/outpost-tailscale.sources` | root, `0644` | Tailscale setup supplies the repository and key. Deletion can cut off package updates. |
+| `/etc/apt/apt.conf.d/52outpost-tailscale` | root, `0644` | Tailscale setup adds an origin for unattended upgrades. Removing it removes that allowance. |
+
+Outpost asks `sshd` which key files root uses. It supports `/root/.ssh/authorized_keys`, `/root/.ssh/authorized_keys2` or both. Keep these login files. To use their plain keys, Outpost requires regular files and real parent directories, all owned by root without group or other write access. <Source file="internal/resources/keys.go" />
+
+For the firewall, Outpost reads `/etc/default/ufw` and `/etc/ufw/ufw.conf`. It checks saved rules in `/etc/ufw/user.rules` and `user6.rules` before activation. It compares `before.rules`, `before6.rules`, `before.init`, `after.rules`, `after6.rules` and `after.init` there with the templates in `/usr/share/ufw/`. These are root files, with modes set by the package or administrator. Outpost checks for root ownership and no group or other write access when reading them. Keep them. UFW writes its own rules and enabled setting. <Source file="internal/ufw/config.go" />
+
+## Rootless Docker
+
+The [Docker component](/handbook/rootless-docker/) writes these paths as root. Leave them together. Removing a mask can let a system service start, and removing the lingering file can stop user services from surviving logout. <Source file="internal/components/docker.go" />
+
+| Path | Mode and purpose |
+| --- | --- |
+| `/etc/systemd/system/docker.service`, `docker.socket` and `containerd.service` in that directory | Links to `/dev/null` mask the system units. |
+| `/etc/modules-load.d/outpost-docker.conf` | `0644`, loads `nf_tables` at boot. |
+| `/etc/apt/sources.list.d/outpost-docker.sources` | `0644`, supplies the package repository and signing key. |
+| `/var/lib/systemd/linger/dev` | `0644`, empty file enabling lingering for the configured developer. |
+
+## Other paths inspected
+
+Leave the following inputs to the system, package manager or administrator that supplies them. Their permissions come from the host. Outpost neither sets their modes nor removes them.
+
+| Paths | What Outpost reads |
+| --- | --- |
+| `/etc/os-release`, `/proc/1/comm` | Ubuntu release and name of process 1. |
+| `/proc/self/exe` | Running program image for trust and plan checks. |
+| `/`, `/var`, `/proc/meminfo`, `/proc/pressure/memory`, `/proc/swaps` | Space, memory, stalls and active swap. |
+| `/run/reboot-required` | Presence of a reboot request. |
+| `/sys/module/nf_tables`, `/usr/sbin/nft` | Whether the doctor can inspect live input policies and which query to use. |
+| `/usr/bin/docker`, `/usr/bin/containerd`, `/etc/apt/sources.list.d/docker.list` and `docker.sources` | Signs of another Docker installation before all masks exist. |
+| `/etc/apt/sources.list.d/tailscale.list` | A sign of another Tailscale source. |
+
+The Linux kernel supplies the virtual files under `/proc` and `/sys`. The doctor also queries system services and the package database through host commands. To check login shells, the doctor and init can inspect executable paths from the host’s account database. <Source file="internal/doctor/health.go" /> <Source file="internal/doctor/firewall.go" /> <Source file="internal/system/account.go" />
+
+Keep the host’s executables. Their packages control ownership and permissions. Outpost looks up ordinary commands under `/usr/bin/`. It uses `/bin/bash` for a new account. Under `/usr/sbin/`, it uses `useradd`, `runuser`, `sshd`, `ufw`, `mkswap`, `sysctl` and `modprobe`. The doctor can fall back to `iptables-nft-save` and `ip6tables-nft-save` there. <Source file="internal/system/command_linux.go" />
+
+For developer scripts, Outpost sets `XDG_RUNTIME_DIR` to `/run/user/UID` and includes `~/.local/share/mise/shims` in `PATH`. It doesn’t create either directory for the script. Paths declared by [custom components](/handbook/write-a-component/) depend on the machine. Check a build’s own plan before deleting anything it manages. <Source file="internal/system/developer.go" />
+
+## Temporary files
+
+Leave temporary entries alone while a command is running. Root stages ordinary writes beside their destination in `.outpost-*` files, initially `0600`, then applies the destination mode. Tool downloads use a root `0700` directory named `/opt/outpost/.outpost-*/`. It holds the download as `payload.gz` (initially `0600`) and the release in `tree/`. Unpacking a single compressed executable also creates `payload`. Upgrades stage a replacement link at `/usr/local/bin/.outpost-*`. <Source file="internal/system/write_linux.go" /> <Source file="internal/system/download_linux.go" />
+
+The stock installer stages `release/` and the `current` link in `/opt/outpost/.install.*/`. The custom installer uses `/usr/local/bin/.outpost.*/` for `NAME`, `version.json` and, when needed, `backup.bin` and `receipt.sha256`. Both staging directories belong to root with mode `0700`. The installers normally clean up on exit. <Source file="packaging/install.sh" /> <Source file="packaging/install-custom.sh" />
+
+After an interruption, [check what finished](/handbook/recovery/) before discarding leftovers. To decide which permanent files need another copy, start with [backups](/handbook/backups/).

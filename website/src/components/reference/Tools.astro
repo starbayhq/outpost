@@ -1,0 +1,17 @@
+---
+/** The tools that Outpost downloads itself, with the address and the digest it checks. */
+import facts from '../../data/outpost/facts.json';
+
+const what: Record<string, string> = {
+  mise: 'Installs and switches versions of Node and other tools', 'tree-sitter': 'Builds the parsers that Neovim uses for syntax colors',
+  gh: 'GitHub in the terminal', rex: 'Keeps your shells running', codex: 'OpenAI’s coding agent, when agents.codex is on'
+};
+---
+<div class="scroll" tabindex="0" role="region" aria-label="Pinned tools"><table>
+  <thead><tr><th>Tool</th><th>Version</th><th>What it is for</th><th>Commands</th></tr></thead>
+  <tbody>{facts.tools.map(tool => <tr><td><code>{tool.name}</code></td><td>{tool.version}</td><td>{what[tool.name]}</td><td>{Object.keys(tool.amd64.launchers).map((name, index) => <>{index > 0 && ', '}<code>{name}</code></>)}</td></tr>)}</tbody>
+</table></div>
+{(['amd64', 'arm64'] as const).map(arch => <div class="scroll" tabindex="0" role="region" aria-label={`Downloads for ${arch}`}><table>
+  <thead><tr><th>Download for {arch}</th><th>SHA-256</th></tr></thead>
+  <tbody>{facts.tools.map(tool => <tr><td><a href={tool[arch].url}>{tool.name} {tool.version}</a></td><td><code>{tool[arch].sha256}</code></td></tr>)}</tbody>
+</table></div>)}

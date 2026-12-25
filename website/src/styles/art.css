@@ -1,0 +1,88 @@
+/*
+ * The paintbox. Every drawing on the site shows the same plain on Mars and uses these colors and
+ * no others. They are muted relatives of the Starbay palette. Pilot's bay has green hills and an
+ * orange sun. Here the land is brown and the light around the sun is green, as it is on Mars.
+ *
+ * Each color has two values: evening and night. The light theme shows the evening, just before
+ * the sun sets, and the dark theme shows the night. To make a picture night in both themes, set
+ * `color-scheme: dark` on it.
+ *
+ * The lights of the base have the same color in the evening and at night. They stay on.
+ */
+
+/* The land closest to us is the page itself. Registered, so that it keeps the color of the page
+   when a picture turns to night. */
+@property --art-page { syntax: '<color>'; inherits: true; initial-value: #fff8e9; }
+
+:root {
+  --art-page: var(--starbay-background);
+
+  /* Sky, dust and the sun with its rings. At night the sun is gone. */
+  --art-sky: light-dark(#30504c, #11191b);
+  --art-dust: light-dark(#5f5649, #141d20);
+  --art-dust-low: light-dark(#75614e, #172124);
+  --art-halo-1: light-dark(#3e605a, transparent);
+  --art-halo-2: light-dark(#547c72, transparent);
+  --art-halo-3: light-dark(#84aa9b, transparent);
+  --art-sun: light-dark(#f7ead0, transparent);
+  --art-streak: light-dark(#4c5f57, #1b2629);
+  --art-streak-halo: light-dark(#a3bfae, #1b2629);
+  --art-star: light-dark(#a7ad9b, #e2dac1);
+  --art-earth: light-dark(#a9d6c9, #80c1b2);
+  --art-moon: light-dark(#ddd5be, #c3cbb9);
+  --art-moon-shade: light-dark(#8ea399, #536961);
+
+  /* Land, from far to near. Every kind of land has a side in the shade and an edge in the light. */
+  --art-volcano: light-dark(#69533f, #182225);
+  --art-hills: light-dark(#745443, #1b2527);
+  --art-far: light-dark(#96674d, #1f2829);
+  --art-far-shade: light-dark(#7c503b, #182022);
+  --art-far-layer: light-dark(#a6765a, #263031);
+  --art-far-talus: light-dark(#8b5d46, #1d2627);
+  --art-far-fan: light-dark(#7a4f3a, #192123);
+  --art-far-lit: light-dark(#dcab7b, #2f3b3a);
+  --art-mesa: light-dark(#67402e, #252827);
+  --art-mesa-shade: light-dark(#472e24, #181d1f);
+  --art-mesa-layer: light-dark(#7f5139, #2f3130);
+  --art-mesa-talus: light-dark(#5d3b2b, #222626);
+  --art-mesa-fan: light-dark(#4a3026, #191e20);
+  --art-mesa-lit: light-dark(#d2905f, #3d4946);
+  --art-stratum: light-dark(var(--art-rock-lit), var(--art-moon-shade));
+  --art-ground-far: light-dark(#8d5a3d, #2a2825);
+  --art-ground: light-dark(#774732, #332a25);
+  --art-ground-lit: light-dark(#b27850, #4a392f);
+  --art-ground-shadow: light-dark(#573628, #241f1e);
+  --art-cast: light-dark(#573628, #2c2522); /* the shadow of the base */
+  --art-ground-near: light-dark(#3e2c25, #171b1d);
+  --art-near-shadow: light-dark(#2a211e, #101416);
+  --art-near-rock: light-dark(#33271f, #1f2425);
+  --art-near-rock-lit: light-dark(#a9714e, #363a37);
+  --art-rock: light-dark(#523427, #211d1c);
+  --art-rock-lit: light-dark(#cf9468, #453a32);
+
+  /* The base */
+  --art-hull: light-dark(#ebe1cb, #8ea399);
+  --art-hull-dim: light-dark(#cdc6b2, #6b7f77);
+  --art-hull-shade: light-dark(#93ab9f, #3f5a55);
+  --art-hull-deep: light-dark(#35564f, #22393a);
+  --art-seam: #2b383b;
+  --art-ink: #11181a;
+  --art-leaf: light-dark(#35564a, #334c40);
+  --art-panel: light-dark(#2b5a52, #1c3b3a);
+  --art-panel-light: light-dark(#6c988c, #2f5650);
+
+  /* Its lights, which stay on */
+  --art-window: #ffab73;
+  --art-window-core: #ffda98;
+  --art-glass: #e6bf7c;
+  --art-glass-light: #ffda98;
+  --art-beacon: light-dark(#e1662d, #ffab73); /* the lamp on the mast, in front of the sun's light */
+  --art-spill: light-dark(transparent, #6b4a35); /* on the sand, at night */
+
+  /* The satellite, far away. It must never compete with the logo. */
+  --art-craft: light-dark(#ebe1cb, #8ea399);
+  --art-craft-side: light-dark(#b9bfae, #5d716a);
+  --art-craft-line: light-dark(#50645e, #33433f);
+  --art-craft-panel: light-dark(#6c988c, #2b4a48);
+  --art-craft-glint: light-dark(#a9c5b7, #436a64);
+}

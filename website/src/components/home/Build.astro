@@ -1,0 +1,106 @@
+---
+import Build from './Build.svelte';
+import stage from '../../assets/art/stage.svg?raw';
+import plan from '../../data/outpost/plan.json';
+import facts from '../../data/outpost/facts.json';
+import { ahead } from '../../lib/islands';
+import { rich } from '../../lib/rich';
+import { pick, pieces, transcript, type TranscriptName } from '../../lib/transcripts';
+
+// plan.json covers every setting. Match the starter plan, including rows already present.
+const { resources }: { resources: { id: string }[] } = JSON.parse(transcript('plan-json').lines.join('\n'));
+const starter = new Set(resources.map(row => row.id));
+const groups = [
+  ['baseline', 'dish'], ['workbench', 'capsule'], ['account', 'hub'], ['docker', 'greenhouse'], ['core', 'solar panels']
+].map(([name, subject]) => {
+  const rows = plan.rows.filter(row => row.component === name && starter.has(row.id));
+  return { name, subject, rows, count: rows.filter(row => row.state === 'pending').length };
+});
+const total = groups.reduce((sum, group) => sum + group.count, 0);
+const prompt = transcript('apply-declined').lines.at(-1)!;
+if (starter.size !== groups.flatMap(group => group.rows).length) throw new Error('Starter plan does not match the walkthrough.');
+
+// Preserve every space and newline. Where the terminal uses padded columns, let the
+// message wrap below its name without inserting a line break in the copied transcript.
+function format(line: string) {
+  const parts = pieces(line);
+  const indent = /^ {11}/.exec(line)?.[0];
+  if (indent) return { indent, text: line.slice(indent.length) };
+  if (parts.length === 1) return parts[0];
+  const [, gap, name, message] = /^( +)(\S.*? {2,})(\S.*)$/.exec(parts[2].text) ?? [];
+  if (!name) return { text: line };
+  return { text: parts[0].text + parts[1].text + gap, tone: parts[1].tone, name, message };
+}
+
+const preview = [
+  'account/user-account:dev', 'workbench/tool:rex', 'workbench/tool:codex',
+  'baseline/ssh', 'baseline/firewall', 'docker/linger:dev'
+];
+
+function firstSentences(lines: string[]) {
+  const rows = preview.map(id => {
+    const line = lines.find(line => line.includes(`  ${id}  `));
+    if (!line) throw new Error(`Missing starter plan row: ${id}`);
+    // A period inside a version, file name or path is not the end of a sentence.
+    const sentence = line.split(/(?<=\.) /, 1)[0];
+    return sentence + (line === lines.at(-2) && sentence === line ? '' : ' …');
+  });
+  return ['…', ...rows, lines.at(-1)!];
+}
+
+function step(title: string, note: string, name: TranscriptName, lines: string | typeof firstSentences, before = false) {
+  const run = transcript(name);
+  const output = before ? run.lines.slice(0, run.lines.indexOf(prompt) + 1) : run.lines;
+  const shown = typeof lines === 'string' ? pick(before ? output.slice(0, -1) : output, lines, name) : lines(output);
+  const errors = run.errors.map(text => ({ text, tone: 'bad' }));
+  return {
+    title, note, command: run.command, changes: name.startsWith('apply'),
+    excerpt: [...shown.map(format), ...errors],
+    output: [...output.map(format), ...errors]
+  };
+}
+
+/** The same five components in plain words, in the order in which Outpost applies them. */
+const inside = [
+  ['Account', 'An account for daily work, called `dev` here. It starts with copies of root’s usable SSH public keys and gets no `sudo` rights.'],
+  ['Core', 'Git, Neovim, ripgrep, fd, fzf, jq, GCC and Make, all from Ubuntu’s own packages.'],
+  ['Workbench', `Rex for shells that keep running, mise set up for Node ${facts.node.split('.')[0]}, GitHub CLI, the LazyVim starter, and Codex.`],
+  ['Baseline', 'SSH by key only, a firewall that lets SSH in, and swap if the server has none. Tailscale if you want it.'],
+  ['Docker', 'Docker without root, with Compose and Buildx. You finish its setup yourself with one command.']
+];
+
+const steps = [
+  step('Inspect', 'Outpost checks the server. It can create the missing developer account.', 'doctor', '2,4-5,8,17'),
+  step('Plan', `Outpost compares the server with your configuration. It finds ${total} changes to make.`, 'plan', firstSentences),
+  step('Approve', 'Outpost checks again and shows you the plan. This one changes SSH and turns on the firewall. You can still say no.', 'apply', '42-43,45', true),
+  step('Apply', 'Outpost checks each item again before making the change. A successful apply doesn’t prove a new SSH login will work.', 'apply', '59-60,65-66,74-75,84,92-93'),
+  step('Verify', 'Test a new login. Outpost found the account, but it can’t confirm the firewall rules or which security updates you’ll receive.', 'doctor-after', '5,17'),
+  step('Run it again', 'Outpost compares the same configuration with the server again. This time, everything in the plan is already there.', 'clean-plan', '1-2,10,32-33'),
+  step('If you say no', 'Outpost makes none of the planned changes. It can leave its state directory and lock file behind.', 'apply-declined', '56-57')
+];
+---
+<section id="plan" class="wrap" aria-labelledby="plan-title">
+  <h2 id="plan-title">Watch a server become yours</h2>
+  <p class="intro">You’ve installed Outpost on a fresh server. Read the plan for the starter configuration and decide whether to go ahead.</p>
+  <p class="label">The output comes from Outpost’s own tests on a simulated server.</p>
+  <Build client:visible={ahead} {groups} {steps} {prompt}>
+    <Fragment set:html={stage} />
+  </Build>
+  <div class="inside">
+    <div>
+      <h3>What you have when it’s done</h3>
+      <p>Codex, key-only SSH, the firewall, swap, Tailscale and Docker are optional. Turn each on or off <a href="#configure">in the configuration</a>.</p>
+    </div>
+    {inside.map(([name, text]) => <div><h4>{name}</h4><p set:html={rich(text)} /></div>)}
+  </div>
+</section>
+<style>
+  .intro { max-width: var(--measure); margin-block: 1.25rem 1.75rem; }
+  .label { margin: 0; }
+  .inside { display: grid; gap: 1.5rem clamp(1.5rem, 4vw, 3rem); margin-block-start: 3rem; padding-block-start: 1.75rem; border-block-start: var(--line); }
+  .inside h3 { margin-block-end: 0.5rem; }
+  .inside h4 { margin-block-end: 0.15rem; color: var(--starbay-heading); }
+  .inside p { margin: 0; font-size: 1.0625rem; line-height: 1.55; }
+  @media (width >= 40rem) { .inside { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  @media (width >= 60rem) { .inside { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+</style>

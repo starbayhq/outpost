@@ -1,0 +1,201 @@
+---
+sources:
+  - examples/webapp/main.go
+  - examples/webapp/lifecycle_test.go
+  - outpost.go
+  - recipes/systemd/systemd.go
+  - recipes/systemd/health.sh
+  - internal/cli/secret.go
+---
+
+<Lede>
+
+You want to put a new version of Pantry on disk today and restart it when you’re done working. Give the restart its own name. Then a plan can show the new files without interrupting the running application.
+
+</Lede>
+
+<Before>
+
+Use Go 1.27 or later in your [machine repository](/handbook/machine-repository/) on your computer. This is a separate build for a private preview. The example in Outpost’s `examples/webapp` demonstrates an echo operation and a timer. Here you’ll write a small HTTP service of your own. <Source file="examples/webapp/main.go" />
+
+</Before>
+
+## A service with a private endpoint
+
+Keep this build in a new directory. All paths in the file titles start at the root of `personal`.
+
+<Steps>
+
+1. Create the directory.
+
+   ```bash where="computer"
+   mkdir machines/preview
+   ```
+
+2. Add a small Python program. The front page and health check need no credentials. The shopping list needs a token in the `Authorization: Bearer` header. For the eventual install, keep a random, single-line ASCII token without spaces outside the project. You don’t need one for the local test.
+
+   ```python title="machines/preview/pantry.py"
+   import os
+   import secrets
+   from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+   from pathlib import Path
+
+   token = (Path(os.environ["CREDENTIALS_DIRECTORY"]) / "token").read_bytes().strip()
+   if not token:
+       raise ValueError("Missing Pantry token")
+
+   class Pantry(BaseHTTPRequestHandler):
+       def do_GET(self):
+           code, body = 200, b"Pantry\n"
+           if self.path == "/healthz":
+               body = b"ok\n"
+           elif self.path == "/items":
+               auth = self.headers.get("Authorization", "").encode("latin-1")
+               if secrets.compare_digest(auth, b"Bearer " + token):
+                   body = b"Rice, lentils, tea\n"
+               else:
+                   code, body = 403, b"Forbidden\n"
+           elif self.path != "/":
+               code, body = 404, b"Not found\n"
+           self.send_response(code)
+           self.send_header("Content-Type", "text/plain")
+           self.end_headers()
+           self.wfile.write(body)
+
+   ThreadingHTTPServer(("127.0.0.1", 8080), Pantry).serve_forever()
+   ```
+
+   Keep this development server on [loopback](/handbook/private-previews/). Other programs on the same machine can reach it too. Keep the token out of the URL and request logs.
+
+3. Give systemd the path to the secret. [LoadCredential](https://www.freedesktop.org/software/systemd/man/latest/systemd.exec.html) makes a copy available to the service at startup. The program can read that copy without running as root.
+
+   ```ini title="machines/preview/pantry.service"
+   [Unit]
+   Description=Pantry development preview
+
+   [Service]
+   DynamicUser=yes
+   LoadCredential=token:/etc/outpost/secrets/pantry-token
+   ExecStart=/usr/bin/python3 -I -B /usr/local/lib/pantry/pantry.py
+   ```
+
+   This preview starts on demand. The unit doesn’t request a start at boot. If you rotate the token, restart the service to pick up the new copy.
+
+4. Compile the program text and the unit into the Outpost binary. Reserve these two destinations for this component. It can replace regular files with one link and owner and group `root:root`. <Source file="outpost.go" />
+
+   ```go title="machines/preview/main.go"
+   package main
+
+   import (
+       _ "embed"
+       "time"
+
+       "github.com/starbayhq/outpost"
+       "github.com/starbayhq/outpost/recipes/systemd"
+   )
+
+   //go:embed pantry.py
+   var app string
+
+   //go:embed pantry.service
+   var unit string
+
+   func main() { outpost.Main(preview) }
+
+   func preview(outpost.Config) outpost.Component {
+       deploy := outpost.RootOperation("deploy", "Reload units and restart Pantry",
+           time.Minute, "#!/bin/sh\nset -e\n/usr/bin/systemctl daemon-reload\n"+
+               "exec /usr/bin/systemctl restart pantry.service\n")
+       deploy.Effect, deploy.Stdin = "changes", "none"
+       deploy.Output = "Service manager diagnostics on failure."
+       deploy.Prerequisites = "Install the files and store pantry-token first."
+       deploy.Verify = "Check the service with status preview/pantry."
+       return outpost.Component{Name: "preview", Resources: []outpost.Resource{
+           outpost.AptPackages("python3"),
+           outpost.OwnedFile("/usr/local/lib/pantry/pantry.py", app, 0644),
+           outpost.OwnedFile("/etc/systemd/system/pantry.service", unit, 0644),
+           deploy,
+           systemd.Service("pantry", 8080),
+       }}
+   }
+   ```
+
+</Steps>
+
+## A clean plan before the service starts
+
+Apply writes the files and publishes `preview/deploy`. The <Term id="operation">operation</Term> reloads systemd’s unit definitions and restarts Pantry only when requested. During status the separate `preview/pantry` probe runs as root. It asks whether the unit is active and whether `/healthz` returns HTTP 200. It can report a problem with nothing pending in the plan. <Source file="recipes/systemd/systemd.go" /> <Source file="recipes/systemd/health.sh" />
+
+Test that distinction on a simulated machine with Python already installed. Start with the probe failing and then supply a healthy result. The test runs neither Python nor systemd.
+
+```go title="machines/preview/main_test.go"
+package main
+
+import (
+    "bytes"
+    "os"
+    "testing"
+
+    "github.com/starbayhq/outpost"
+    "github.com/starbayhq/outpost/testsupport"
+)
+
+func TestPreview(t *testing.T) {
+    data, err := os.ReadFile("../../config.toml")
+    if err != nil { t.Fatal(err) }
+    if _, err := outpost.ValidateConfig(data, preview); err != nil { t.Fatal(err) }
+    f := testsupport.Workbench()
+    f.Package("python3", "1")
+    const probe = "/var/lib/outpost/scripts/preview/pantry.check"
+    f.Script(outpost.Result{Code: 1}, probe)
+    run := func(want int, args ...string) {
+        t.Helper()
+        f.Calls = nil
+        var out bytes.Buffer
+        code := testsupport.Run(args, f, nil, &out, &out, preview)
+        if code != want { t.Fatalf("%v: exit %d\n%s", args, code, &out) }
+        if args[0] != "apply" && len(f.Mutations()) > 0 { t.Fatal(f.Mutations()) }
+    }
+    run(10, "plan", "--exit-code")
+    run(0, "apply", "--yes")
+    run(0, "plan", "--exit-code")
+    run(10, "status", "preview/pantry", "--exit-code")
+    f.Script(outpost.Result{}, probe)
+    run(0, "status", "preview/pantry", "--exit-code")
+}
+```
+
+<Check>
+
+From `personal`, format the Go files, run the test and inspect the operation offline.
+
+```bash where="computer"
+export GOWORK=off
+go fmt ./machines/preview
+go test -mod=readonly -count=1 -v ./machines/preview
+go run -mod=readonly ./machines/preview operations preview/deploy --json
+```
+
+Expect `TestPreview` to pass. The report should identify a root operation that makes changes. If a test fails before the first plan, check that both embedded files are alongside `main.go`. Inspect the installed probe path in the test if the last status fails.
+
+</Check>
+
+## How you would reach the preview
+
+Stop here for a local build. For a later [approved installation](/handbook/install-a-custom-build/), choose `machine=preview`, add the single extra component `preview` to the inventory and skip the claim. Review the live plan and approve apply separately.
+
+Check that both the program and the unit match your build. Stop if either path was [left unchanged](/handbook/file-ownership/#an-owned-file-can-be-replaced) because another entry occupied it. A named run checks its own script files. It doesn’t verify the files the script will use. <Source file="internal/resources/script.go" />
+
+As root on the server, [store a secret](/handbook/secrets/) named `pantry-token` through protected input. Only then authorize `starbay-outpost run preview/deploy` as root. That operation changes the server immediately. A failed restart can leave the preview down. Wait for `starbay-outpost status preview/pantry --exit-code` to show a healthy check and exit 0 before trying to connect.
+
+In the [private preview instructions](/handbook/private-previews/#bring-the-page-to-your-browser), use `127.0.0.1:8080:127.0.0.1:8080` for the local forward on your computer. Open `http://127.0.0.1:8080/` locally. Expect the word `Pantry` and a 403 from `/items` without the token. You need no public HTTP port.
+
+<Recap>
+
+- The program and unit go in the build. Only the secret’s path goes in the unit.
+- Installing the files, restarting the service and checking it are separate jobs.
+- The fake checks the decisions around the service. Verify the service itself after installation.
+
+</Recap>
+
+For the declarations behind the example, see the [Go API](/handbook/go-api/).

@@ -1,0 +1,18 @@
+---
+/** The exit codes. The numbers come from Outpost. */
+import facts from '../../data/outpost/facts.json';
+
+const meaning: Record<keyof typeof facts.exitCodes, [name: string, what: string]> = {
+  ok: ['Done', 'The command did what you asked. For an inspection it means that the report is complete, not that everything in it is fine.'],
+  failure: ['Failed or refused', 'Something went wrong, or Outpost declined to go on. The message says which. In a report, look for the finding or diagnostic that failed.'],
+  invalid: ['Not understood', 'A wrong command, option or name, or a configuration that the parser refuses. Only doctor reports such a file as a failed finding, with code 1.'],
+  unsupported: ['Wrong machine', 'This isn’t the system that Outpost is made for.'],
+  locked: ['Busy', 'Another apply, upgrade, run or installation is at work. Wait until it has finished.'],
+  pending: ['Something to look at', 'Only with --exit-code: plan has pending changes, or status has pending changes or items that need attention.']
+};
+const codes = Object.entries(facts.exitCodes).sort(([, a], [, b]) => a - b) as [keyof typeof meaning, number][];
+---
+<div class="scroll" tabindex="0" role="region" aria-label="Exit codes"><table>
+  <thead><tr><th>Code</th><th>Name</th><th>What it means</th></tr></thead>
+  <tbody>{codes.map(([name, code]) => <tr><td><code>{code}</code></td><td>{meaning[name][0]}</td><td>{meaning[name][1]}</td></tr>)}</tbody>
+</table></div>

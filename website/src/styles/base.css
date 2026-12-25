@@ -1,0 +1,148 @@
+/*
+ * The Starbay reading voice for every page: Literata for text, Fraunces for headings,
+ * Instrument Sans for controls and JetBrains Mono for code.
+ */
+*, ::before, ::after { box-sizing: border-box; }
+[hidden] { display: none !important; }
+
+html {
+  background: var(--starbay-background);
+  color: var(--starbay-text);
+  scroll-padding-block-start: 1.5rem;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+body {
+  margin: 0;
+  font: 1.0625rem/1.68 var(--reading);
+  overflow-wrap: break-word;
+}
+@media (width >= 40rem) { body { font-size: 1.125rem; line-height: 1.73; } }
+
+::selection { background: var(--starbay-selection); color: var(--starbay-selection-text); }
+:focus-visible { outline: 2px solid var(--starbay-accent); outline-offset: 4px; border-radius: var(--corner-small); }
+
+h1, h2, h3, h4 {
+  margin: 0;
+  color: var(--starbay-heading);
+  font-family: var(--display);
+  font-weight: 560;
+  letter-spacing: -0.015em;
+  text-wrap: balance;
+}
+h1 { font-size: 2.25em; line-height: 1.11; }
+h2 { font-size: 1.5em; line-height: 1.33; }
+h3 { font-size: 1.25em; line-height: 1.4; font-style: italic; font-weight: 500; }
+h4 { font: 650 1em/1.5 var(--interface); letter-spacing: 0; }
+p { margin: 0 0 1em; text-wrap: pretty; }
+
+a {
+  color: var(--starbay-sea);
+  text-decoration: underline dashed 1px;
+  text-underline-offset: 4px;
+}
+a:hover { color: var(--starbay-accent); }
+
+code, pre, kbd {
+  font-family: var(--code);
+  font-variant-ligatures: none;
+}
+:not(pre) > code {
+  padding: 0.1em 0.3em;
+  border-radius: var(--corner-small);
+  background: var(--starbay-raised);
+  font-size: 0.84em;
+  overflow-wrap: anywhere;
+}
+a > code { color: inherit; }
+img, svg { max-width: 100%; }
+button, input, select { font: inherit; color: inherit; }
+button, select { cursor: pointer; }
+button { border: 0; background: none; }
+@media (prefers-reduced-motion: no-preference) {
+  a, button { transition: color 120ms, background-color 120ms, border-color 120ms; }
+}
+
+.wrap { width: min(100% - 2 * var(--gutter), var(--page)); margin-inline: auto; }
+/* The smallest type is always in the interface font. */
+.label { color: var(--starbay-secondary); font: 500 var(--text-label)/1.5 var(--interface); }
+.visually-hidden, .skip-link:not(:focus) {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.skip-link:focus {
+  position: fixed;
+  z-index: 3;
+  inset: 0.5rem auto auto 0.5rem;
+  padding: 0.5rem 1rem;
+  border: var(--line);
+  border-radius: var(--corner-small);
+  background: var(--starbay-raised);
+  font: 600 var(--text-label)/1.5 var(--interface);
+}
+
+/* The artwork and the switch each have a light and a dark version. */
+.for-dark { display: none; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) .for-dark { display: inline; }
+  :root:not([data-theme]) .for-light { display: none; }
+}
+:root[data-theme='dark'] .for-dark { display: inline; }
+:root[data-theme='dark'] .for-light { display: none; }
+
+.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  min-height: var(--control);
+  padding: 0.25rem 0.75rem;
+  border: var(--line);
+  border-radius: var(--corner-small);
+  background: var(--starbay-raised);
+  color: var(--starbay-text);
+  font: 550 var(--text-label)/1.4 var(--interface);
+  text-decoration: none;
+}
+.button:hover { background: color-mix(in srgb, var(--starbay-accent) 10%, var(--starbay-raised)); color: var(--starbay-text); }
+/* The one thing to do next. Use it once per view. */
+.button.main {
+  border-color: var(--starbay-accent);
+  background: var(--starbay-accent);
+  color: var(--starbay-background);
+  font-weight: 600;
+}
+.button.main:hover { background: color-mix(in srgb, var(--starbay-accent) 88%, var(--starbay-heading)); color: var(--starbay-background); }
+
+dialog {
+  padding: 1.5rem;
+  border: 1px solid transparent;
+  border-radius: var(--corner);
+  /* The dawn border, for the one box that has the reader's attention. */
+  background:
+    linear-gradient(var(--starbay-background) 0 0) padding-box,
+    linear-gradient(var(--starbay-rose), var(--starbay-accent)) border-box;
+  color: var(--starbay-text);
+  box-shadow: var(--float);
+}
+dialog::backdrop { background: rgb(17 24 26 / 0.5); }
+
+@media (forced-colors: active) {
+  :is([aria-pressed='true'], [aria-selected='true'], [aria-current='step'], [aria-current='page']) {
+    text-decoration: underline 2px;
+    text-underline-offset: 0.2em;
+  }
+}
+
+@media (scripting: none) {
+  [data-open-search], [data-open-contents], label:has([data-depth]), [data-theme-switch] { display: none !important; }
+}
+
+@media print {
+  :root { color-scheme: light !important; }
+  .no-print { display: none !important; }
+}

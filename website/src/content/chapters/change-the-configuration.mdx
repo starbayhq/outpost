@@ -1,0 +1,118 @@
+---
+sources:
+  - internal/cli/configured.go
+  - internal/config/schema.go
+  - internal/trust/trust.go
+  - internal/components/workbench.go
+  - internal/components/baseline.go
+  - internal/cli/init.go
+---
+
+<Lede>
+
+You left <Term id="codex">Codex</Term> out of the first setup. Now you want it on the server. Change one line and compare the plan before and after the edit.
+
+</Lede>
+
+<Before>
+
+Use the root session on a server where you’ve already [read a plan](/handbook/your-first-plan/). You need the installed program, the file at `/etc/outpost/config.toml` and a text editor. The example assumes `dev` already has an account.
+
+</Before>
+
+<Access>
+
+If either plan includes changes to login or network access, stop and read [SSH and the firewall](/handbook/ssh-and-firewall/) before applying.
+
+</Access>
+
+## Start with the file on the server
+
+Running `init` again leaves the existing file alone. Open the file you used last time. If you normally use `--config`, substitute that path in the file commands too. Give it to every Outpost command below with `--config`. <Source file="internal/cli/init.go" />
+
+<Steps>
+
+1. See what’s already <Term id="pending">pending</Term>. Keep this plan in view so you can tell what the edit adds.
+
+   ```bash where="root"
+   starbay-outpost plan
+   ```
+
+2. Use [namei](https://man7.org/linux/man-pages/man1/namei.1.html) to check the owner and permissions of the file and the directories leading to it.
+
+   ```bash where="root"
+   namei -l /etc/outpost/config.toml
+   ```
+
+   For `apply`, the file must be a regular file owned by root. Root must also own every directory on the resolved path. Neither the group nor other users may have write permission on any of them. <Source file="internal/trust/trust.go" />
+
+   A readable file owned by `dev` can pass `plan` and still fail `apply`. Review it and put a trusted copy in a root-controlled directory before proceeding. The default file created by `init` has mode `0644`. <Source file="internal/cli/init.go" />
+
+3. Keep a private copy of the previous text. Edit the trusted file as root, using your usual editor in place of `vi` if necessary.
+
+   ```bash where="root" changes
+   vi /etc/outpost/config.toml
+   ```
+
+   Set the existing Codex switch to `true`. If you have an `[agents]` section with no switch, add `codex = true` there. If the table is missing entirely, add these lines at the end. Keep the rest of the file.
+
+   ```toml title="The agents section"
+   [agents]
+   codex = true
+   ```
+
+4. Save the file and review the new plan.
+
+   ```bash where="root"
+   starbay-outpost plan
+   ```
+
+</Steps>
+
+If you mistype a setting, Outpost rejects the file. Fix the spelling or the value using the [configuration reference](/handbook/configuration/#rules-for-the-file). An omitted switch counts as off, even when `init` would have written it as on. <Source file="internal/config/schema.go" />
+
+## Read the difference
+
+Look for `workbench/tool:codex` and `workbench/home:.codex/AGENTS.md`. With both items missing and the paths available, Outpost proposes installing the tool and writing starter instructions for `dev`. An existing installation or instructions file can stay in place. Read the reason on each row. <Source file="internal/components/workbench.go" />
+
+Editing the file changes what Outpost looks for. Only <Term id="apply">apply</Term> installs the tool. If you change your mind now, put back the previous text and run the plan again.
+
+**Apply covers every pending row**, including work that was pending before your edit. If you want all of it, run the command and review the plan it shows. When prompted, press Enter to decline or answer `y` to proceed. <Source file="internal/cli/confirmation.go" />
+
+```bash where="root" changes
+starbay-outpost apply
+```
+
+## What turning a switch off leaves behind
+
+Set `codex = false` later and those two rows disappear. The command and the instructions file remain on disk. You can still use Codex, but Outpost’s [tool upgrade](/handbook/upgrades/) no longer selects it. <Source file="internal/components/pinned_tool.go" />
+
+The same distinction matters for the server itself. Turning off `baseline.ssh` leaves the SSH file in place. Turning off `baseline.firewall` leaves the firewall running if it was on. Restoring yesterday’s configuration cannot undo yesterday’s apply. <Source file="internal/components/baseline.go" />
+
+<Check>
+
+If the plan changed SSH or the firewall, [test fresh logins](/handbook/apply-and-verify/#test-both-logins) before closing root.
+
+With Codex enabled, check the two rows again. Look for the installed path and make sure neither row still needs work.
+
+```bash where="root"
+starbay-outpost status workbench
+```
+
+In a fresh developer shell, check which copy you would run.
+
+```bash where="dev"
+command -v codex
+```
+
+For the Outpost installation, expect `/usr/local/bin/codex`. If you get another path, check [your shell’s search path](/handbook/your-account-and-tools/) before [signing in](/handbook/coding-agents/).
+
+</Check>
+
+<Recap>
+
+- Compare the plans to separate your edit from work that was already pending.
+- Apply requires a root-owned configuration under trusted directories.
+- Turning off a switch leaves earlier changes in place.
+
+</Recap>

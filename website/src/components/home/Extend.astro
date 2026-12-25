@@ -1,0 +1,52 @@
+---
+import { Code } from 'astro-expressive-code/components';
+import { pagePath } from '../../data/handbook';
+import { sourceUrl, verifyExcerpt } from '../../lib/verify';
+
+const file = 'examples/personal/machines/dev/main.go';
+const code = `package main
+
+import (
+	"example.com/personal/components/workspace"
+	"github.com/starbayhq/outpost"
+)
+
+func main() {
+	outpost.Main(workspace.Component)
+}`;
+// Captured from the personal starter’s TestCodingBox on the simulated server.
+const row = 'pending  workspace/dev-dir:projects/scratch  Create ~/projects/scratch after the developer account exists.';
+verifyExcerpt({ file, text: code }, Astro.url.pathname);
+---
+<section id="extend" class="wrap" aria-labelledby="extend-title">
+  <div>
+    <h2 id="extend-title">Make it do more</h2>
+    <p>Want a scratch folder on every new server? The <a href={pagePath('machine-repository')}>personal starter</a> adds <code>~/projects/scratch</code> to your plan and gives you a way to check free disk space.</p>
+    <p>Both come from one <a href={pagePath('write-a-component')}>Go component</a>. You compile it into Outpost, next to its own components.</p>
+    <p>See the examples for <a href={pagePath('discourse')}>Discourse development</a> or <a href={pagePath('web-application')}>a web application</a>.</p>
+  </div>
+  <figure>
+    <figcaption>
+      <a href={`${sourceUrl({ file })}#L1-L${code.split('\n').length}`}>{file}</a>
+    </figcaption>
+    <Code code={code} lang="go" />
+    <div class="label">From the first plan on the simulated server</div>
+    <pre><code>{row}</code></pre>
+  </figure>
+</section>
+<style>
+  section { display: grid; align-items: center; gap: 1.5rem clamp(2rem, 5vw, 4rem); }
+  p { max-width: var(--measure); margin-block: 1.25rem 0; }
+  figure { min-width: 0; margin: 0; }
+  figcaption { margin-block-end: 0.625rem; font: 500 var(--text-label)/1.5 var(--code); overflow-wrap: anywhere; }
+  figure :global(pre) { tab-size: 2; }
+  figure :global(.expressive-code) { --ec-codeFontSize: 0.875rem; }
+  @media (pointer: coarse) {
+    figure :global(.expressive-code .copy button) { width: var(--control); height: var(--control); }
+  }
+  .label { margin-block: 1rem 0.5rem; }
+  pre { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 0.875rem; line-height: 1.6; }
+  @media (width >= 52rem) {
+    section { grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); }
+  }
+</style>

@@ -1,0 +1,8 @@
+---
+/** The Ubuntu packages that Outpost asks for, in one line. */
+import facts from '../../data/outpost/facts.json';
+
+interface Props { list: 'core' | 'docker' }
+const packages = Astro.props.list === 'core' ? facts.corePackages : facts.dockerPackages;
+---
+<p class="packages">{packages.map((name, index) => <>{index > 0 && ' '}<code>{name}</code></>)}</p>

@@ -1,0 +1,144 @@
+---
+sources:
+  - testsupport/fake.go
+  - internal/system/systemtest/fake.go
+  - internal/system/systemtest/workbench.go
+  - examples/personal/machines_test.go
+  - examples/webapp/lifecycle_test.go
+---
+
+<Lede>
+
+You’ve seen the plan for Pantry. Now find out what the *next* plan would say. Keep one simulated machine alive for the whole test so the second inspection sees what the first apply wrote.
+
+</Lede>
+
+<Before>
+
+Work on your computer in `personal` with the files from [Write a component](/handbook/write-a-component/). The development program and its tests both use `extras`. This test needs neither an Ubuntu machine nor an SSH connection.
+
+</Before>
+
+## A record of every attempted write
+
+`testsupport.Run` takes command arguments, a <Term id="simulated-server">simulated server</Term> and the streams for input, output and errors. It returns an exit code to the test. Calling `outpost.Main` here would use the real system and exit the test process. <Source file="testsupport/fake.go" />
+
+<Steps>
+
+1. Create `machines/dev/lifecycle_test.go`. Start with a helper that checks each command separately.
+
+   ```go title="machines/dev/lifecycle_test.go"
+   package main
+
+   import (
+       "bytes"
+       "encoding/json"
+       "testing"
+
+       "github.com/starbayhq/outpost"
+       "github.com/starbayhq/outpost/testsupport"
+   )
+
+   func runOn(t *testing.T, f *testsupport.Fake, want int, args ...string) []byte {
+       t.Helper()
+       f.Calls = nil
+       var out, diag bytes.Buffer
+       code := testsupport.Run(args, f, nil, &out, &diag, extras...)
+       if code != want {
+           t.Fatalf("%v exited %d, want %d\n%s%s", args, code, want, &out, &diag)
+       }
+       if args[0] != "apply" && len(f.Mutations()) != 0 {
+           t.Fatalf("%v attempted writes: %v", args, f.Mutations())
+       }
+       return out.Bytes()
+   }
+   ```
+
+   Clearing `Calls` leaves the files and accounts in place. Without that line, a check after apply would count the writes from apply against the next command. `Mutations` includes refused attempts, so even an unsuccessful write fails the test. <Source file="internal/system/systemtest/fake.go" />
+
+2. Add the test below the helper in the same file. Make the simulated package installer remember what it installs. Tell the fake that the developer’s readability probe succeeds.
+
+   ```go title="Append to lifecycle_test.go"
+   func TestPantryLifecycle(t *testing.T) {
+       f := testsupport.Workbench()
+       f.VendorHost()
+       f.Package("sqlite3", "")
+       f.Package("libsqlite3-dev", "")
+       const probe = "/var/lib/outpost/scripts/pantry/config.check"
+       f.Script(outpost.Result{}, probe)
+
+       data := runOn(t, f, 10, "plan", "--exit-code", "--json")
+       var plan struct {
+           Complete bool
+           ID string `json:"plan_id"`
+       }
+       if json.Unmarshal(data, &plan) != nil || !plan.Complete || len(plan.ID) != 64 {
+           t.Fatalf("incomplete plan: %s", data)
+       }
+       runOn(t, f, 0, "apply", "--yes", "--expect-plan", plan.ID)
+       if n := f.Nodes["/etc/pantry.conf"]; n == nil || n.Data != "mode=dev\n" {
+           t.Fatal("missing Pantry defaults")
+       }
+       runOn(t, f, 0, "plan", "--exit-code")
+       runOn(t, f, 0, "status", "--exit-code")
+       f.Script(outpost.Result{Code: 1}, probe)
+       runOn(t, f, 10, "status", "pantry/config", "--exit-code")
+       runOn(t, f, 0, "plan", "--exit-code")
+   }
+   ```
+
+   `Workbench` starts with the stock setup in place. `VendorHost` adds directories and handles simulated package installation. No package manager runs. The fake stores the new package versions in memory. <Source file="internal/system/systemtest/workbench.go" />
+
+3. Format the test and run it by name.
+
+   ```bash where="computer"
+   export GOWORK=off
+   go fmt ./machines/dev
+   go test -mod=readonly -count=1 -v -run '^TestPantryLifecycle$' ./machines/dev
+   ```
+
+   If the test fails, look at the command and the row it reports. Check the package names if the second plan still has work. If status fails, check the full probe path. A standalone check has a `.check` suffix.
+
+</Steps>
+
+## Two different reasons for exit 10
+
+The first plan has <Term id="pending">pending</Term> work. The test takes the <Term id="plan-id">plan ID</Term> from that complete report and passes it straight back to the fake. On a live machine you would stop there to read the plan and [decide what to approve](/handbook/approval/#the-plan-id).
+
+After apply, both inspections succeed. Then the test changes just the answer from the probe. Status calls for attention, but the installed script still matches the program. There’s nothing for apply to replace.
+
+<Callout type="gotcha">
+
+The fake never reads `/etc/pantry.conf` through a real shell. You supplied the probe’s answer. The test checks how Outpost responds to it. Review the shell code separately, including any command a probe calls.
+
+</Callout>
+
+<DeepDive title="Test the first login settings and the machine claim">
+
+For a new account, use `testsupport.FreshCloud()`. It starts with root and a synthetic public key. Supply the configuration with `f.File`. The starter’s `TestCodingBox` uses `coding-box.toml` and checks the developer’s key file after apply.
+
+For a bound build, use `testsupport.RunForMachine` and supply the name compiled into the program. `ClaimMachine` sets both identity files on the fake. The starter also leaves out the claim and tries the wrong name. `TestServerClaim` expects exit 1 and no writes in both cases. <Source file="examples/personal/machines_test.go" />
+
+</DeepDive>
+
+<Check>
+
+Run all the tests from the repository root.
+
+```bash where="computer"
+GOWORK=off go test -mod=readonly -count=1 ./...
+```
+
+Look for passing results for both `example.com/personal` and `example.com/personal/machines/dev`. A package with no tests only had to compile. Keep the Pantry test in the machine directory so it exercises the same list of components as the binary.
+
+</Check>
+
+<Recap>
+
+- Reset the call log between commands and keep the simulated disk.
+- Check the result of apply in the files as well as in a second plan.
+- Test the unhealthy case too. A clean plan alone doesn’t prove that the service works.
+
+</Recap>
+
+When the local checks pass, [build for the server and review the installation](/handbook/install-a-custom-build/).

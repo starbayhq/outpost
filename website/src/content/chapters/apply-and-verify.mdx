@@ -1,0 +1,154 @@
+---
+sources:
+  - internal/engine/apply.go
+  - internal/cli/confirmation.go
+  - internal/cli/configured.go
+  - internal/resources/account.go
+  - docs/operations.md
+terms:
+  - id: apply
+    term: Apply
+    definition: The command that inspects the server again and carries out approved changes. If it stops partway through, completed changes remain.
+---
+
+<Lede>
+
+Leave your root terminal open. You’ll know the new account works when you can open a second terminal on your computer and log in as `dev`.
+
+</Lede>
+
+<Before>
+
+Use an interactive SSH session as root on the server where you [read the plan](/handbook/your-first-plan/). Resolve failed checks first. If an agent has already applied the plan, skip to [testing the logins](#test-both-logins).
+
+</Before>
+
+<Access>
+
+Keep the [SSH undo steps](/handbook/ssh-and-firewall/#undo-the-ssh-change) and [firewall recovery checks](/handbook/recovery/#if-you-lost-the-connection) open. If you lose SSH access, use your provider’s console to get a root shell on the installed system. If only a rescue system is available, follow the provider’s recovery instructions to reach the installed disk. Editing the rescue system’s own SSH settings won’t fix your login.
+
+</Access>
+
+## Approve the plan in front of you
+
+Check the developer’s key count and the SSH ports one last time. The server needs network access to the package sources and download sites in the plan. If the plan includes a <Term id="rex">Rex</Term> download, [check SSE4.2 on amd64](/handbook/choose-a-server/) and read [Superlogical’s terms](https://www.superlogical.com/terms). Downloading Rex means accepting them. Stop here if you don’t agree.
+
+The <Term id="apply">apply</Term> command takes a lock to keep another apply from running at the same time. It prepares a fresh <Term id="plan">plan</Term>. It may create a state directory and lock file before you answer. When there’s work pending, it waits for your decision before carrying out the changes. <Source file="internal/engine/apply.go" />
+
+```bash where="root" changes
+starbay-outpost apply
+```
+
+Read the plan it prints now. If a row surprises you, press <Kbd>Enter</Kbd> without typing anything. Outpost declines the changes. Here’s the end of a declined run on the simulated server. <Source file="internal/cli/confirmation.go" />
+
+<Transcript name="apply-declined" lines="56-57" />
+
+To accept the whole plan, type `y` and press <Kbd>Enter</Kbd> at the prompt. Keep the command log path and watch for errors. This excerpt shows how an approved run starts and ends on the same simulated machine.
+
+<Transcript name="apply" lines="58-60,84-85,92-93" />
+
+If a step fails, **keep root open**. Save the error from the terminal. The log lists commands without their output. Completed changes stay in place, so [check where apply stopped](/handbook/recovery/) before retrying. Even a failed run may already have changed access. Test new logins for any accounts already in place.
+
+## Test both logins
+
+Keep the original terminal for recovery throughout these checks. Use the same address, port and key as in [your first connection](/handbook/prepare-ssh/). Replace `203.0.113.10` and the key path in both commands. For a port other than 22, add `-p` and its number before the address. The [OpenSSH option `-S none`](https://man.openbsd.org/ssh.1) makes each test open its own connection.
+
+<Steps>
+
+1. **Test root from a second terminal on your computer.** This matters especially after an SSH or firewall change. An existing connection can keep working even when new connections fail.
+
+   ```bash where="computer"
+   ssh -S none -o PreferredAuthentications=publickey \
+     -o IdentitiesOnly=yes -i ~/.ssh/id_ed25519 root@203.0.113.10 id -un
+   ```
+
+   Look for `root`. The test connection closes when the command finishes, leaving you back on your computer. If either login fails, [check the cause](#if-a-login-fails) before continuing.
+
+2. **Log in as the developer from that second terminal.** Leave this connection open too.
+
+   ```bash where="computer"
+   ssh -S none -o PreferredAuthentications=publickey \
+     -o IdentitiesOnly=yes -i ~/.ssh/id_ed25519 dev@203.0.113.10
+   ```
+
+3. **Check the account and home directory.** These commands now run on the server in the second terminal.
+
+   ```bash where="dev"
+   id -un
+   pwd
+   ls -ld ~/projects
+   ```
+
+   For the new account, expect `dev` and `/home/dev`. The last command should list a directory named `projects` owned by `dev`.
+
+</Steps>
+
+## If a login fails
+
+Stay in the original root session or use the provider’s console. If the connection times out, check the listening port and both the provider’s and Ubuntu’s firewall rules. If the server rejects a key, check the login name and the public key that SSH actually reads for that account.
+
+Outpost copies keys only while creating the account. Repeating apply won’t fill an existing account’s empty key file. [Check where SSH reads the developer’s keys](/handbook/troubleshooting/#a-new-login-fails). If the new SSH policy caused the problem, [undo just that change](/handbook/ssh-and-firewall/#undo-the-ssh-change). <Source file="internal/resources/account.go" />
+
+If the developer needs a new key, add only the intended public key to the confirmed source. Preserve other entries and restrictions. For the usual `~/.ssh/authorized_keys`, the developer should own both the directory and the file. Use mode `0700` for `.ssh` and `0600` for the file. Stop if you find a symbolic link or unexpected owner. Test both logins again. <Source file="docs/operations.md" label="Verify developer SSH access" />
+
+## Check what remains
+
+Return to the original root terminal and run these checks in order.
+
+```bash where="root"
+starbay-outpost plan
+starbay-outpost status
+starbay-outpost doctor
+```
+
+Look for no pending changes. Read any waiting rows, warnings and checks that couldn’t run. A clean plan can still leave questions. For example, here the simulated machine has no pending work, yet the doctor can’t confirm the live firewall policy.
+
+<Transcript name="clean-plan" lines="20-22,33" />
+
+<Transcript name="doctor-after" lines="7-8" />
+
+[Check the server](/handbook/check-your-server/) if results differ from your expectations. From outside, test SSH and any public services over each address family you use, IPv4 or IPv6. Check that private services stay unreachable. Once both fresh logins work and you’ve resolved access problems, you can close the original root session or keep it for the [Docker checks](/handbook/rootless-docker/#check-what-root-prepared). <Source file="docs/operations.md" />
+
+## Finish as the developer
+
+In the `dev` terminal, start in your home directory. Check what the tool manager, <Term id="mise">mise</Term>, would install.
+
+```bash where="dev"
+cd ~ && cat ~/.config/mise/config.toml
+```
+
+The starter selects Node 26.15.0. If you see other tools, review them first. When you’re ready, [install the selected tools](/handbook/node-and-mise/).
+
+```bash where="dev" changes
+cd ~ && mise install
+```
+
+Set your Git identity for commits on the server. In the editor that opens, fill in `name` and `email` under `[user]`. Remove any leading `#` from those settings, save the file and close the editor.
+
+```bash where="dev" changes
+git config --global --edit
+```
+
+[Open Neovim](/handbook/neovim/) when you have time for its first plugin downloads. If you selected them, [sign in to Codex](/handbook/coding-agents/) yourself and [finish the Docker setup](/handbook/rootless-docker/). Keep login codes out of chat. <Source file="docs/operations.md" />
+
+<Check>
+
+In the new developer login, check the Rex command and whether your services can keep running after logout.
+
+```bash where="dev"
+command -v rex
+rex version
+loginctl show-user "$USER" -p Linger
+```
+
+With the starter, look for `/usr/local/bin/rex`, version `1.0.1` and `Linger=yes`. If <Term id="lingering">lingering</Term> is off, [take care of it](/handbook/rex-sessions/#lingering-keeps-the-server-alive) before leaving a shell unattended. Otherwise, [look around your account](/handbook/your-account-and-tools/) or [start a Rex session](/handbook/rex-sessions/).
+
+</Check>
+
+<Recap>
+
+- Approve the plan that apply prints in your terminal.
+- Test fresh key logins as root and as the developer before closing the original connection.
+- Do your daily work as `dev`.
+
+</Recap>

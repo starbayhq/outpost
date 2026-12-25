@@ -1,0 +1,15 @@
+---
+/** The fields of a JSON report. Names and types come from Outpost, the words from src/data/report-fields.ts. */
+import api from '../../data/outpost/api.json';
+import { fields } from '../../data/report-fields';
+
+interface Props { of: keyof typeof api.json }
+const { of } = Astro.props;
+const words = fields[of];
+---
+<div class="scroll" tabindex="0" role="region" aria-label={`Fields of ${of}`}><table>
+  <thead><tr><th>Field</th><th>Type</th><th>What it says</th></tr></thead>
+  <tbody>{api.json[of].map(field => <tr>
+    <td><code>{field.name}</code></td><td>{field.type}{'optional' in field && ', if there is one'}</td><td>{words[field.name]}</td>
+  </tr>)}</tbody>
+</table></div>

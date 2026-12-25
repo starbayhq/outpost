@@ -1,0 +1,67 @@
+---
+import Handbook from './Handbook.astro';
+import Contents from '../components/handbook/Contents.astro';
+import Icon from '../components/site/Icon.astro';
+import PartArt from '../components/handbook/PartArt.astro';
+import { chapters, chapterNumber, effects, pagePath, partById, partPath, type Chapter } from '../data/handbook';
+import { chapterSource } from '../lib/reading';
+import { verifyCitation } from '../lib/verify';
+
+interface Props {
+  title: string;
+  summary: string;
+  chapter: Chapter;
+  minutes?: number;
+  headings?: { depth: number; slug: string; text: string }[];
+  sources?: string[];
+}
+const { title, summary, chapter, minutes, headings = [], sources = [] } = Astro.props;
+const part = partById(chapter.part);
+if (!part) throw new Error(`Unknown part "${chapter.part}" in ${chapter.slug}`);
+const number = chapterNumber(chapter.slug);
+const position = chapters.indexOf(chapter);
+const [previous, next] = [chapters[position - 1], chapters[position + 1]];
+const effect = effects[chapter.effect];
+for (const file of sources) verifyCitation({ file }, `${chapter.slug}: sources`);
+const sections = headings.filter(heading => heading.depth === 2);
+---
+<Handbook title={title} description={summary} chapter>
+  <div class="handbook-grid">
+    <div class="sidebar no-print"><Contents current={chapter.slug} sections={sections} /></div>
+    <main id="main">
+      <div class="small-bar no-print">
+        <noscript><a href="/handbook/#contents">Contents</a></noscript>
+        <button type="button" class="button" data-open-contents><Icon name="menu" /> Contents</button>
+        <button type="button" class="button" data-open-search><Icon name="search" /> Search</button>
+      </div>
+      <article data-pagefind-body data-chapter-slug={chapter.slug} style={`--chapter: "${number ? `${number}.` : ''}"`}>
+        <header class="opening">
+          <PartArt name={part.id} />
+          <div>
+            <p class="label"><a href={partPath(part)}>{part.numeral ? `Part ${part.numeral}: ${part.title}` : part.title}</a></p>
+            <h1 data-pagefind-meta="title">{number && <span class="number" data-pagefind-ignore>{number}</span>}{title}</h1>
+            <p class="summary">{summary}</p>
+            <div class="reading-bar label">
+              <span class="effect" data-effect={chapter.effect} title={effect.what}>{effect.label}</span>
+              {minutes && <span>{minutes} {minutes === 1 ? 'minute' : 'minutes'}</span>}
+              <label class="no-print"><input type="checkbox" data-depth /> Open the deep dives</label>
+            </div>
+          </div>
+        </header>
+        <div class="prose"><slot /></div>
+        <div data-reading-end aria-hidden="true"></div>
+      </article>
+      <section class="sources">
+        <h2>In the source</h2>
+        <ul>{sources.map(file => <li><a href={chapterSource(file)}><code>{file}</code></a></li>)}</ul>
+      </section>
+      <nav aria-label="Previous and next chapter" class="neighbors no-print">
+        {previous && <a data-chapter-nav="prev" href={pagePath(previous.slug)}><span class="label">Previous</span> {previous.title}</a>}
+        {next && <a data-chapter-nav="next" href={pagePath(next.slug)}><span class="label">Next</span> {next.title}</a>}
+      </nav>
+    </main>
+  </div>
+  <dialog class="drawer" data-contents-drawer aria-label="Contents">
+    <form method="dialog"><button class="close" aria-label="Close contents"><Icon name="close" /></button></form>
+  </dialog>
+</Handbook>

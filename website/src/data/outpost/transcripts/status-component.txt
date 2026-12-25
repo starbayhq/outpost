@@ -1,0 +1,9 @@
+docker
+  present  docker/mask:docker.service  /etc/systemd/system/docker.service already points to /dev/null.
+  present  docker/mask:docker.socket  /etc/systemd/system/docker.socket already points to /dev/null.
+  present  docker/mask:containerd.service  /etc/systemd/system/containerd.service already points to /dev/null.
+  present  docker/modules  /etc/modules-load.d/outpost-docker.conf is present.
+  present  docker/apt-source  /etc/apt/sources.list.d/outpost-docker.sources is present.
+  present  docker/apt-packages  All requested packages are installed.
+  present  docker/linger:dev  /var/lib/systemd/linger/dev is present.
+Nothing to change.

@@ -1,0 +1,121 @@
+---
+sources:
+  - docs/operations.md
+  - docs/security.md
+  - internal/resources/keys.go
+  - internal/resources/account.go
+terms:
+  - id: ssh-key
+    term: SSH key
+    definition: A pair of keys for signing in. You keep the private key on your computer and give the server the public key.
+  - id: host-key
+    term: Host key
+    definition: The server’s SSH identity. Compare its fingerprint with one you got independently before trusting a new connection.
+  - id: provider-console
+    term: Provider console
+    definition: A way to reach the server through the provider’s control panel even when the server’s SSH service or firewall blocks a network login.
+---
+
+<Lede>
+
+You have the address of a new server. Before you trust it with your work, check both ends of the connection. The server needs to recognize you, and you need to recognize the server.
+
+</Lede>
+
+<Before>
+
+Use a terminal on Linux or macOS with the OpenSSH tools `ssh`, `ssh-keygen` and `scp`. On Windows, use your Linux shell in Windows Subsystem for Linux (WSL) for all the steps on your computer. Keep your key and source code in that same Linux home directory.
+
+You can prepare a key before [ordering a server](/handbook/choose-a-server/). For the login, you’ll need the server’s address and access to the provider’s control panel.
+
+</Before>
+
+## Your login key
+
+An <Term id="ssh-key">SSH key</Term> comes in two parts. Give the provider the public part when you order the server. The private part stays on your computer. Already supplied a public key when you ordered the server? Skip to [the server’s identity](#the-servers-identity).
+
+<Steps>
+
+1. **Look for an existing public key.** These examples use the usual Ed25519 key in your home directory.
+
+   ```bash where="computer"
+   ls -l ~/.ssh/id_ed25519.pub
+   ```
+
+   If the file is there and you have the matching private key, go to step 3. If there’s no such file, continue to step 2.
+
+2. **If you need a new pair, create it locally.** [OpenSSH’s key generator](https://man.openbsd.org/ssh-keygen.1) asks where to save the files. Accept the default only if it’s free. If it asks to overwrite a key, answer no and stop.
+
+   ```bash where="computer"
+   ssh-keygen -t ed25519 -C dev
+   ```
+
+   Set a passphrase at the terminal. You’ll use it to unlock your private key. Keep both the passphrase and the file without `.pub` out of chat. If you chose another filename, use it throughout, adding `.pub` only when you need the public key.
+
+3. **Copy the public part.** Use the whole line as the provider’s SSH public key for root when you create the server.
+
+   ```bash where="computer"
+   cat ~/.ssh/id_ed25519.pub
+   ```
+
+</Steps>
+
+## The server’s identity
+
+Open your <Term id="provider-console">provider’s console</Term> for the new machine. Make sure you can get an administrator shell there without going through SSH. If the provider uses a separate rescue system, find out how to start it and reach the installed disk. A rescue system can have a different identity from the installed server.
+
+The server has its own key, called a <Term id="host-key">host key</Term>. Its fingerprint is a short way to identify it. Obtain the Ed25519 fingerprint from the provider’s trusted record or run this in the console **on the installed server** as root.
+
+```bash where="root"
+ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub
+```
+
+Keep the fingerprint in view. If that file is missing, ask the provider how to verify the server’s host key independently. A fingerprint obtained through the connection you’re trying to verify can’t settle the question.
+
+## Open the first terminal
+
+On your computer, replace `203.0.113.10` with the address from your provider and `~/.ssh/id_ed25519` with your private key’s path. Do this throughout the handbook. These examples assume the usual SSH port, 22. If your provider gave you another port, add `-p` and the number before the address in each `ssh` command. For `scp` use a capital `-P` before the filenames.
+
+```bash where="computer"
+ssh -S none -o PreferredAuthentications=publickey \
+  -o IdentitiesOnly=yes -i ~/.ssh/id_ed25519 root@203.0.113.10
+```
+
+At the first prompt, compare the key type and the **entire fingerprint** with the independent record. Accept only an exact match. If the type differs, get the matching type from the console first. If the fingerprint differs or SSH warns that the host key changed, stop and resolve it with the provider.
+
+The command asks for a key login. [`IdentitiesOnly`](https://man.openbsd.org/ssh_config.5#IdentitiesOnly) keeps SSH from trying extra keys offered by your SSH agent. A prompt for your local key’s passphrase is normal. If access is denied, check the path after `-i` and confirm that the provider gave root your matching public key.
+
+Once you’re in, run this on the server.
+
+```bash where="root"
+id -un
+```
+
+It should print `root`. Leave this terminal connected. If you haven’t done the [processor and system checks](/handbook/choose-a-server/#check-the-machine-you-received), run them now.
+
+## Test a second login
+
+<Check>
+
+Open a **second terminal on your computer** and make a new connection. [The option `-S none`](https://man.openbsd.org/ssh.1) prevents SSH from reusing the first one.
+
+```bash where="computer"
+ssh -S none -o PreferredAuthentications=publickey \
+  -o IdentitiesOnly=yes -i ~/.ssh/id_ed25519 root@203.0.113.10 id -un
+```
+
+Look for `root` again. This connection ends when the command finishes. If it fails, keep the first login open and [check the cause](/handbook/troubleshooting/#a-new-login-fails) before you go further.
+
+</Check>
+
+Later, when Outpost creates `dev`, it can copy eligible public keys from root. A key that your provider restricts or stores elsewhere may let you in as root without qualifying for the copy. Check the key count in [the live plan](/handbook/your-first-plan/#read-a-row) even if both root logins worked. <Source file="internal/resources/keys.go" />
+
+Keep the first terminal open. In the second, you can now [ask your agent for a proposal](/handbook/start-with-an-agent/) or [build Outpost yourself](/handbook/try-it-locally/).
+
+<Recap>
+
+- Give the provider only your public key.
+- Verify the server’s host key through an independent channel.
+- Keep the first root session open until you’ve tested the new logins after setup.
+
+</Recap>

@@ -1,0 +1,305 @@
+{
+  "commit": "3cdadf4c54c51521adf6e60e90db25cdec0c571b",
+  "command": "starbay-outpost",
+  "components": [
+    "account",
+    "core",
+    "workbench",
+    "baseline",
+    "docker"
+  ],
+  "configSchema": 1,
+  "corePackages": [
+    "git",
+    "curl",
+    "ca-certificates",
+    "jq",
+    "unzip",
+    "ripgrep",
+    "fd-find",
+    "fzf",
+    "neovim",
+    "gcc",
+    "g++",
+    "make"
+  ],
+  "dockerPackages": [
+    "docker-ce",
+    "docker-ce-cli",
+    "containerd.io",
+    "docker-buildx-plugin",
+    "docker-compose-plugin",
+    "docker-ce-rootless-extras",
+    "uidmap",
+    "slirp4netns"
+  ],
+  "exitCodes": {
+    "failure": 1,
+    "invalid": 2,
+    "locked": 4,
+    "ok": 0,
+    "pending": 10,
+    "unsupported": 3
+  },
+  "findings": [
+    "Platform",
+    "Systemd",
+    "Configuration",
+    "Developer account",
+    "Developer sudo",
+    "Root SSH",
+    "Firewall",
+    "Disk",
+    "Memory",
+    "Memory pressure",
+    "Failed units",
+    "Apt and dpkg",
+    "Security updates",
+    "Reboot",
+    "Pending updates"
+  ],
+  "help": {
+    "": "Usage: starbay-outpost <command> [options]\n\nCommands for inspection\n  status      Check the machine, a component or a script. Use -i to explore\n  doctor      Check the host, access and available resources\n  plan        Review proposed changes\n  operations  List or describe compiled operations without running them\n  version     Show the release and configuration schema\n\nSetup and changes\n  init        Create the starter configuration\n  apply       Confirm and apply planned changes\n  upgrade     Preview or apply one Workbench tool upgrade\n  secret      Store a named secret from standard input\n  run         Run a compiled operation and record the attempt\n\nTry\n  starbay-outpost status -i\n  starbay-outpost status workbench --exit-code --json\n\nUse --json with version, doctor, plan, status or operations for a structured report.\n\nShared options\n  --allow-experimental-platform  Accept Ubuntu 26.04 on arm64\n  --no-color                     Disable terminal colors\n  -h, --help                     Show help\n",
+    "apply": "Usage: starbay-outpost apply [--config PATH] [--files-only] [--yes [--expect-plan ID]] [--compact]\n\nReview and apply the plan as root. Use --yes for a noninteractive run.\nUse --expect-plan with the ID from a reviewed root plan --json to refuse changed work.\nUse --files-only to publish managed scripts and plain owned files. Setup actions are blocked.\nWith --files-only, --yes requires --expect-plan ID. Other pending work blocks the whole plan.\nUse --compact to hide present resources and group progress by component.\n\nShared options\n  --allow-experimental-platform  Accept Ubuntu 26.04 on arm64\n  --no-color                     Disable terminal colors\n  -h, --help                     Show help\n",
+    "doctor": "Usage: starbay-outpost doctor [--config PATH] [--updates] [--compact | --json]\n\nInspect the host. Use --compact to hide passing findings.\nUse --updates to count pending packages from local APT lists without refreshing them.\n\nShared options\n  --allow-experimental-platform  Accept Ubuntu 26.04 on arm64\n  --no-color                     Disable terminal colors\n  -h, --help                     Show help\n",
+    "init": "Usage: starbay-outpost init [--developer NAME] [--print]\n\nCreate /etc/outpost/config.toml. Use --print for a read-only preview.\n\nShared options\n  --allow-experimental-platform  Accept Ubuntu 26.04 on arm64\n  --no-color                     Disable terminal colors\n  -h, --help                     Show help\n",
+    "operations": "Usage: starbay-outpost operations [COMPONENT/NAME] [--json]\n\nList compiled operations or describe one without inspecting the host or recording an attempt.\n\nShared options\n  --allow-experimental-platform  Accept Ubuntu 26.04 on arm64\n  --no-color                     Disable terminal colors\n  -h, --help                     Show help\n",
+    "plan": "Usage: starbay-outpost plan [--config PATH] [--exit-code] [--compact | --json]\n\nInspect configured resources. With --exit-code, pending changes return 10.\nUse --compact to hide present resources except SSH key warnings.\n\nShared options\n  --allow-experimental-platform  Accept Ubuntu 26.04 on arm64\n  --no-color                     Disable terminal colors\n  -h, --help                     Show help\n",
+    "run": "Usage: starbay-outpost run COMPONENT/NAME [--config PATH]\n\nRun one installed operation as declared. Child input and output use the calling streams.\n\nShared options\n  --allow-experimental-platform  Accept Ubuntu 26.04 on arm64\n  --no-color                     Disable terminal colors\n  -h, --help                     Show help\n",
+    "secret": "Usage: starbay-outpost secret NAME [--config PATH]\n\nStore or rotate a secret as root. Redirect a protected file or pipe 1 byte to 1 MiB to standard input.\n\nShared options\n  --allow-experimental-platform  Accept Ubuntu 26.04 on arm64\n  --no-color                     Disable terminal colors\n  -h, --help                     Show help\n",
+    "status": "Usage: starbay-outpost status [COMPONENT | COMPONENT/NAME] [--config PATH] [--exit-code] [--compact | --json | -i]\n\nReport resource state. On script rows, check= shows current health and last= shows the most recent attempt.\nHistory only means a completed failure is the sole reason for attention on that row.\nGive an exact component name or the exact ID of one setup, check or operation.\nWith --exit-code, pending changes or items needing attention return 10.\nUse --compact to show pending work, waiting resources, SSH key warnings and items needing attention.\nUse -i or --interactive in a terminal to browse, search and refresh a read-only snapshot.\n\nShared options\n  --allow-experimental-platform  Accept Ubuntu 26.04 on arm64\n  --no-color                     Disable terminal colors\n  -h, --help                     Show help\n",
+    "upgrade": "Usage: starbay-outpost upgrade TOOL [--latest] [--config PATH] [--yes]\n\nPreview the compiled pin or use --latest to look up the publisher's stable release.\nUse --yes as root to verify the download and switch the launcher.\nTools: codex, gh, mise, rex, tree-sitter.\n\nShared options\n  --allow-experimental-platform  Accept Ubuntu 26.04 on arm64\n  --no-color                     Disable terminal colors\n  -h, --help                     Show help\n",
+    "version": "Usage: starbay-outpost version [--json]\n\nShow the release and configuration schema version.\nUse --json to include the target platform and supported status selectors.\n\nShared options\n  --allow-experimental-platform  Accept Ubuntu 26.04 on arm64\n  --no-color                     Disable terminal colors\n  -h, --help                     Show help\n"
+  },
+  "paths": {
+    "config": "/etc/outpost/config.toml",
+    "fdFind": "/usr/bin/fdfind",
+    "fdLink": "/usr/local/bin/fd",
+    "lock": "/var/lib/outpost/lock",
+    "logs": "/var/lib/outpost/logs",
+    "scripts": "/var/lib/outpost/scripts",
+    "secrets": "/etc/outpost/secrets",
+    "state": "/var/lib/outpost"
+  },
+  "platform": {
+    "codename": "resolute",
+    "experimentalArch": "arm64",
+    "id": "ubuntu",
+    "init": "systemd",
+    "name": "Ubuntu",
+    "release": "26.04",
+    "stableArch": "amd64"
+  },
+  "problems": [
+    {
+      "toml": "",
+      "problem": "schema_version: required key is missing.\nmachine.developer: required key is missing."
+    },
+    {
+      "toml": "schema_version = 1\n",
+      "problem": "machine.developer: required key is missing."
+    },
+    {
+      "toml": "schema_version = 2\n[machine]\ndeveloper = \"dev\"\n",
+      "problem": "schema_version: expected integer 1."
+    },
+    {
+      "toml": "schema_version = \"1\"\n[machine]\ndeveloper = \"dev\"\n",
+      "problem": "schema_version: expected integer 1."
+    },
+    {
+      "toml": "schema_version = 1\n[machine]\ndeveloper = \"root\"\n",
+      "problem": "machine.developer: choose a non-root account matching ^[a-z_][a-z0-9_-]{0,31}$."
+    },
+    {
+      "toml": "schema_version = 1\n[machine]\ndeveloper = \"Dev\"\n",
+      "problem": "machine.developer: choose a non-root account matching ^[a-z_][a-z0-9_-]{0,31}$."
+    },
+    {
+      "toml": "schema_version = 1\n[machine]\ndeveloper = 7\n",
+      "problem": "machine.developer: expected a string."
+    },
+    {
+      "toml": "schema_version = 1\n[machine]\ndeveloper = \"dev\"\n[baseline]\nshh = true\n",
+      "problem": "baseline.shh: unknown key. Did you mean baseline.ssh?"
+    },
+    {
+      "toml": "schema_version = 1\n[machine]\ndeveloper = \"dev\"\n[baseline]\nssh = \"yes\"\n",
+      "problem": "baseline.ssh: expected a boolean."
+    },
+    {
+      "toml": "schema_version = 1\n[machine]\ndeveloper = \"dev\"\n[backup]\nenabled = true\n",
+      "problem": "backup.enabled: unknown key."
+    },
+    {
+      "toml": "schema_version = 1\ndocker = true\n[machine]\ndeveloper = \"dev\"\n",
+      "problem": "docker: expected a TOML table."
+    },
+    {
+      "toml": "schema_version = 1\n[machine\ndeveloper = \"dev\"\n",
+      "problem": "config: invalid TOML at line 3."
+    }
+  ],
+  "settings": [
+    {
+      "path": "schema_version",
+      "type": "integer",
+      "starter": 1
+    },
+    {
+      "path": "machine.developer",
+      "type": "string",
+      "field": "Developer",
+      "starter": "dev"
+    },
+    {
+      "path": "machine.create_developer",
+      "type": "boolean",
+      "field": "CreateDeveloper",
+      "starter": true
+    },
+    {
+      "path": "shell.path_block",
+      "type": "boolean",
+      "field": "PathBlock",
+      "starter": true
+    },
+    {
+      "path": "agents.codex",
+      "type": "boolean",
+      "field": "Codex",
+      "starter": true
+    },
+    {
+      "path": "baseline.ssh",
+      "type": "boolean",
+      "field": "SSH",
+      "starter": true
+    },
+    {
+      "path": "baseline.firewall",
+      "type": "boolean",
+      "field": "Firewall",
+      "starter": true
+    },
+    {
+      "path": "baseline.tuning",
+      "type": "boolean",
+      "field": "Tuning",
+      "starter": true
+    },
+    {
+      "path": "baseline.tailscale",
+      "type": "boolean",
+      "field": "Tailscale",
+      "starter": false
+    },
+    {
+      "path": "docker.rootless",
+      "type": "boolean",
+      "field": "DockerRootless",
+      "starter": true
+    }
+  ],
+  "starter": "# Starbay Outpost configuration\nschema_version = 1\n\n[machine]\n# The non-root account for daily development.\ndeveloper = \"dev\"\n# Allow apply to create this account if it is missing.\ncreate_developer = true\n\n[shell]\n# Allow apply to add the workbench PATH block to the developer's ~/.bashrc.\npath_block = true\n\n[agents]\n# Install Codex CLI for the developer.\ncodex = true\n\n[baseline]\n# Require key-only SSH logins and turn off X11 forwarding.\nssh = true\n# Allow the SSH ports and enable UFW.\nfirewall = true\n# Configure swap and kernel settings.\ntuning = true\n# Install Tailscale from its signed apt source. Connecting the machine stays manual.\ntailscale = false\n\n[docker]\n# Install Docker for rootless use by the developer. No root daemon runs.\nrootless = true\n",
+  "tools": [
+    {
+      "name": "mise",
+      "version": "2026.12.6",
+      "format": "raw",
+      "amd64": {
+        "url": "https://github.com/jdx/mise/releases/download/v2026.12.6/mise-v2026.12.6-linux-x64",
+        "sha256": "78c52668fc94bc7e4b82a902f9a192f80296edd7a04990c4ff4da47d174ccdef",
+        "launchers": {
+          "mise": "mise"
+        }
+      },
+      "arm64": {
+        "url": "https://github.com/jdx/mise/releases/download/v2026.12.6/mise-v2026.12.6-linux-arm64",
+        "sha256": "1ce80ad2b79f13e322c33ae25ecb221b1951fc25c85d5c52a19d05d5d6772395",
+        "launchers": {
+          "mise": "mise"
+        }
+      }
+    },
+    {
+      "name": "tree-sitter",
+      "version": "0.27.2",
+      "format": "gz",
+      "amd64": {
+        "url": "https://github.com/tree-sitter/tree-sitter/releases/download/v0.27.2/tree-sitter-linux-x64.gz",
+        "sha256": "7ed56d152c52437397b9fcaa43cf341f49933cecc1ca291843f0d347c6e2cb3a",
+        "launchers": {
+          "tree-sitter": "tree-sitter"
+        }
+      },
+      "arm64": {
+        "url": "https://github.com/tree-sitter/tree-sitter/releases/download/v0.27.2/tree-sitter-linux-arm64.gz",
+        "sha256": "34fcc5c4fa7bdd2058a2a45a03b6eb9a49b03a93b6d52ec750f99b1516d98d33",
+        "launchers": {
+          "tree-sitter": "tree-sitter"
+        }
+      }
+    },
+    {
+      "name": "gh",
+      "version": "2.106.1",
+      "format": "tar.gz",
+      "amd64": {
+        "url": "https://github.com/cli/cli/releases/download/v2.106.1/gh_2.106.1_linux_amd64.tar.gz",
+        "sha256": "1bbab1a7006c882dcfb729ea48dd592958b0a681b38da26692018f941955266d",
+        "launchers": {
+          "gh": "gh_2.106.1_linux_amd64/bin/gh"
+        }
+      },
+      "arm64": {
+        "url": "https://github.com/cli/cli/releases/download/v2.106.1/gh_2.106.1_linux_arm64.tar.gz",
+        "sha256": "b661012cb007e5bb27ddc95946c1a4280d266f93af0c99cae7623b7480b72024",
+        "launchers": {
+          "gh": "gh_2.106.1_linux_arm64/bin/gh"
+        }
+      }
+    },
+    {
+      "name": "rex",
+      "version": "1.0.1",
+      "format": "tar.gz",
+      "amd64": {
+        "url": "https://blob.superlogical.com/download/rex/stable/fd6318a2a8b1aeb29f554dc25d55aaaa8febbdb0/rex-linux-amd64.tar.gz",
+        "sha256": "5edbd023e837b88cc376b547ac0c8408091930ba61cb941e5b429da1e22a19ac",
+        "launchers": {
+          "rex": "rex"
+        }
+      },
+      "arm64": {
+        "url": "https://blob.superlogical.com/download/rex/stable/fd6318a2a8b1aeb29f554dc25d55aaaa8febbdb0/rex-linux-arm64.tar.gz",
+        "sha256": "8668f9a895c444e18c6df83094e290cdb920c5ae7cbc92eb4d3e12fc10d05cea",
+        "launchers": {
+          "rex": "rex"
+        }
+      }
+    },
+    {
+      "name": "codex",
+      "version": "0.175.0",
+      "format": "tar.gz",
+      "amd64": {
+        "url": "https://github.com/openai/codex/releases/download/rust-v0.175.0/codex-package-x86_64-unknown-linux-musl.tar.gz",
+        "sha256": "b9ee41b79c26c8317001828fc6dd4ea30b38c8b191ec53ae8d56bf3148672281",
+        "launchers": {
+          "codex": "bin/codex"
+        }
+      },
+      "arm64": {
+        "url": "https://github.com/openai/codex/releases/download/rust-v0.175.0/codex-package-aarch64-unknown-linux-musl.tar.gz",
+        "sha256": "6eae104bf6fe9db0ab2549bd24153433e3cd85072a8f9a608de4071d49992c98",
+        "launchers": {
+          "codex": "bin/codex"
+        }
+      }
+    }
+  ],
+  "version": "0.1.0-dev",
+  "node": "26.15.0",
+  "go": "1.27.0"
+}

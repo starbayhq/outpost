@@ -1,0 +1,19 @@
+---
+import Icon from '../site/Icon.astro';
+import { chapterBySlug, pagePath } from '../../data/handbook';
+const examples = ['start-with-an-agent', 'rex-sessions', 'commands', 'troubleshooting'];
+---
+<dialog class="search-dialog" aria-label="Search the handbook" data-search-dialog>
+  <form method="dialog">
+    <label><Icon name="search" /><input type="search" autofocus aria-label="Search the handbook" placeholder="Search the handbook" autocomplete="off" /></label>
+    <button class="close" aria-label="Close search"><Icon name="close" /></button>
+  </form>
+  <p class="label" role="status">Look up a command, a setting or a task.</p>
+  <div class="results">
+    <section data-suggestions>
+      {examples.map(slug => <a href={pagePath(slug)}>{chapterBySlug(slug)!.title}</a>)}
+      <a href="/handbook/glossary/">Glossary</a>
+    </section>
+    <div data-matches></div>
+  </div>
+</dialog>

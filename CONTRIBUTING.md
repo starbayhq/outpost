@@ -25,6 +25,10 @@ git ls-files -co --exclude-standard '*.go' | grep -v '_test\.go$' \
 
 Report the raw count and each subtraction. Exclude embedded seeds, pin data and test helpers from the comparable product count. Count examples and fixtures separately. Attribute each added or removed product line once and compare the net change with the estimate for each piece and for the total. Explain variances greater than 20% and any growth against a zero estimate. Prefer removing unnecessary code. The fixed line cap was retired on 2026-12-10. [Decision](docs/decisions.md#compiled-scripts-and-line-accounting)
 
+### Website
+
+The homepage and handbook live in `website/`, with their own lockfile and [checks](website/README.md#run-locally). `tests/check.sh` doesn’t cover them. Read [how to write a chapter](website/AUTHORING.md) before you edit the handbook.
+
 ## Repository rules
 
 The project owner makes commits and tags.

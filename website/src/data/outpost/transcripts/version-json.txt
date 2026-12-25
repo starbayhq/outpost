@@ -1,0 +1,1 @@
+{"schema":1,"command":"version","exit_code":0,"complete":true,"extra_components":[],"version":"0.1.0-dev","config_schema_version":1,"status_selectors":["component","script"],"target":{"experimental_arch":"arm64","id":"ubuntu","required_init":"systemd","stable_arch":"amd64","version_id":"26.04"}}

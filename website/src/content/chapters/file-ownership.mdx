@@ -1,0 +1,121 @@
+---
+sources:
+  - internal/components/home.go
+  - internal/components/bashrc.go
+  - internal/resources/rootfile.go
+  - internal/resources/script.go
+  - internal/system/write_linux.go
+  - internal/components/pinned_tool.go
+  - outpost.go
+terms:
+  - id: owned-file
+    term: Owned file
+    definition: A path a component reserves for exact contents and permissions. Apply can replace an eligible file there after review.
+  - id: preserved
+    term: Preserved
+    definition: An existing entry that Outpost deliberately leaves in place even though it may differ from what the resource would create.
+---
+
+<Lede>
+
+You change the Node version in your home directory. Someone else edits a script under `/var/lib/outpost`. The next plan can leave your edit alone and propose to replace theirs.
+
+</Lede>
+
+<Learn>
+
+- Tell which files you can make your own after the first apply.
+- Recognize the one edit Outpost offers inside an existing Bash file.
+- Know when it will preserve an entry, propose replacement or stop.
+
+</Learn>
+
+## The rule belongs to the resource
+
+Linux can tell you which account owns a file. To know what an apply will do to it, look at the [resource](/handbook/components-and-resources/) that put it there. Two files can both belong to `root:root` and have different rules. <Source file="internal/resources/rootfile.go" />
+
+| If you edit this | What to expect on the next plan |
+| --- | --- |
+| Outpost’s `config.toml` | Outpost reads your settings. A second `init` leaves the file alone. |
+| The mise `config.toml` | Your Node selection stays. |
+| `~/.bashrc` | With the switch on, Outpost checks for its exact block at the top. |
+| `60-outpost.conf` | The stock tuning resource leaves different contents in place. |
+| An installed script | The component can propose replacing the whole file. |
+
+Here `~` is the home of the [developer account](/handbook/your-account-and-tools/). For a full inventory with Linux owners and permissions, see [files and directories](/handbook/files-and-directories/).
+
+## Starter files become yours
+
+The [configuration](/handbook/configuration/) is an input. `init` creates `/etc/outpost/config.toml` as `root:root` with mode `0644`. Once the default path exists, `init` leaves it alone. If you make a mistake in the file, a plan can report it, but another `init` won’t repair it. <Source file="internal/cli/init.go" />
+
+In the developer’s home, the workbench offers a [mise](/handbook/node-and-mise/) starter at `~/.config/mise/config.toml`, a [Neovim directory](/handbook/neovim/) and, with Codex enabled, `~/.codex/AGENTS.md`. Outpost checks and creates those paths as the developer. It leaves existing entries alone. If a parent such as `~/.config` is a symbolic link, Outpost skips the starters under it too. <Source file="internal/components/workbench.go" /> <Source file="internal/components/home.go" />
+
+That rule applies to the Neovim directory as a whole. Delete a file inside it and Outpost won’t fill the gap. Move the entire directory away and the next plan can offer the starter again. The same distinction matters after a copy fails partway through.
+
+Initial SSH keys follow a stricter rule. Outpost can copy eligible public keys **only while creating the account**. To copy them, it creates `~/.ssh` as `dev` with mode `0700` and sets `authorized_keys` inside it to `0600`. <Source file="internal/system/developer.go" />
+
+Removing the key file later won’t trigger another copy. An existing account can get a warning about missing keys instead. If that happens, [check your access](/handbook/prepare-ssh/) before closing a working login. <Source file="internal/resources/account.go" />
+
+## One block at the top of Bash
+
+With `shell.path_block` enabled and Bash as the login shell, Outpost offers to put this <Term id="path-block">PATH block</Term> first. The plan on a simulated server shows the exact text, including both markers. <Source file="internal/components/bashrc.go" />
+
+<Transcript name="plan" lines="29-40" />
+
+One exact block at the top with no other markers satisfies the check. Put your aliases and other shell settings below it. If the file has no markers, Outpost can prepend the block and keep the previous contents after it.
+
+Rewriting an existing file sets its mode to `0600`. The developer can read and write it, and the group and other users get no permissions. A missing `.bashrc` gets the block in a new file with the usual starter permissions, normally `0644`. <Source file="internal/components/bashrc.go" /> <Source file="internal/components/home.go" /> <Source file="internal/system/real_linux.go" />
+
+Move the block down, change a line inside it or duplicate a marker and Outpost leaves the file for you to review. It won’t try to guess where your edit ends. Remove the entire block, including the markers, while the setting is on and the plan can offer it again. Turning the setting off leaves an existing block in place. <Source file="internal/components/bashrc.go" /> <Source file="internal/components/workbench.go" />
+
+Outpost also leaves a symbolic link, a nonregular file or another account’s `.bashrc` alone. If adding the block would take a readable file over 8 MiB, the plan shows you the block to add by hand. A failed attempt to read a file can stop inspection. For a suitable existing file Outpost prepares a private copy, reads the original again and stops if the contents have changed before that check. <Source file="internal/components/bashrc.go" />
+
+## A root file can be create-only
+
+The stock SSH drop-in and the kernel settings file `/etc/sysctl.d/60-outpost.conf` are examples. Outpost can create them as `root:root` with mode `0644` at free paths. It leaves different contents alone, even if a previous apply wrote the originals. An existing entry left alone this way is <Term id="preserved">preserved</Term>. Read the explanation beside a `present` row before assuming it matches the suggested settings. <Source file="internal/components/baseline.go" /> <Source file="internal/resources/rootfile.go" />
+
+That distinction matters for access. A different SSH drop-in at Outpost’s path can prevent it from installing its own settings. Check the [effective SSH policy](/handbook/ssh-and-firewall/) separately. With Docker, a conflicting apt source can cause the entire group to be skipped. <Source file="internal/components/docker.go" />
+
+The firewall is a separate case. Enabling it lets UFW write its own rules and state. A stock apply can therefore change existing system files even though the drop-in resource only creates a file at a free path. <Source file="docs/security.md" />
+
+The same caution applies to commands. An existing `/usr/local/bin/fd` stays put. An unrelated executable at a tool’s launcher path can stay too. But an unsafe link into Outpost’s own tool tree can stop inspection. Use the [upgrade process](/handbook/upgrades/) to switch managed versions. <Source file="internal/resources/symlink.go" /> <Source file="internal/components/pinned_tool.go" />
+
+## An owned file can be replaced
+
+A custom component can reserve a whole path with `OwnedFile`. For an <Term id="owned-file">owned file</Term>, both the contents and the permissions matter. Change either and the next plan can propose replacement. Even a file you put there before the first apply can qualify. Keep the version you want in the [source of your build](/handbook/compiled-extensions/). <Source file="outpost.go" />
+
+Compiled script bodies and their check files in `/var/lib/outpost/scripts/` use this rule. They belong to `root:root` with mode `0755`, even when they run as `dev`. Editing a published script on the server won’t update the compiled copy. A named operation requires matching files before it runs. Apply can put the compiled version back after review. <Source file="internal/resources/script.go" />
+
+A [secret](/handbook/secrets/) has a separate writer too. The `secret` command can create or replace an eligible file under `/etc/outpost/secrets` as `root:root` with mode `0600`. A normal plan has no copy of the secret to restore. <Source file="internal/cli/secret.go" />
+
+<DeepDive title="Which replacements pass the file checks">
+
+For a root write, Outpost checks the parent directories from `/` down. Existing parents must be real directories owned by root, without group or world write permission. An unsafe parent stops the write. An owned file can request missing parents below a trusted directory. <Source file="internal/system/provision.go" />
+
+Keep the contents you supply to `RootFile` or `OwnedFile` at or below 8 MiB. Larger declarations stop inspection. An eligible owned file already on disk that exceeds that limit can still be replaced. <Source file="internal/resources/rootfile.go" /> <Source file="internal/system/system.go" />
+
+An eligible replacement is a regular `root:root` file with just one hard link. An ordinary owned file preserves an ineligible entry, such as a symbolic link. At the destination of a `ValidatedOwnedFile` or a setup script, the same link stops the plan. <Source file="internal/resources/rootfile.go" /> <Source file="internal/resources/script.go" />
+
+Outpost stages a complete root file beside its destination. A planned creation can’t overwrite an entry that appeared in the meantime. If the writer finds the file you approved for replacement missing, apply stops. Review a fresh plan before creating it. <Source file="internal/resources/rootfile.go" />
+
+Before replacement, the writer checks that the existing file is still eligible and has the same identity it saw when it began the write. This won’t catch an edit made in place or a change between that final check and the rename. Keep other writers away from the path during apply. <Source file="internal/system/write_linux.go" />
+
+If a command after publication fails, the new file stays. A later plan can recognize matching contents and mode without rerunning that command. Keep the diagnostic and check the remaining steps in [recovery](/handbook/recovery/). <Source file="internal/resources/rootfile.go" />
+
+</DeepDive>
+
+None of these rules saves the previous contents for you. Before approving a replacement that matters, make sure you have a [backup you can restore](/handbook/backups/).
+
+<Recap>
+
+- An occupied starter path keeps your edits. A missing path can bring the proposal back.
+- Keep the Bash block intact at the top and your own settings below it.
+- Treat an owned path as replaceable, even when you created the file yourself.
+
+</Recap>
+
+<Quiz questions={[
+  { q: 'You remove one Lua file inside the existing Neovim directory. What will the starter resource do?', options: ['Rebuild the whole directory', 'Restore just that file', 'Leave the directory alone'], answer: 2, why: 'The starter checks the directory as one destination. Its individual files become yours to maintain.' },
+  { q: 'You add an alias above the PATH block. How does Outpost handle the markers now?', options: ['Leave the file for manual review', 'Move the block above the alias', 'Prepend a second copy'], answer: 0, why: 'The exact block must start at the top. Markers elsewhere prevent the automatic edit.' },
+  { q: 'A component reserves a path with OwnedFile. Your existing regular root:root file there has one link and different permissions. What can the plan propose?', options: ['Only a warning because you created it', 'Replacement of the file', 'A merge of the two permission sets'], answer: 1, why: 'The declaration reserves the path. A difference in mode alone can justify replacement of an eligible file.' }
+]} />

@@ -15,8 +15,9 @@ if [[ $(uname -s) == Linux ]]; then
     fi
 fi
 
-# Include untracked sources and examples, but never scan Git's private storage.
-unformatted=$(find . -name .git -prune -o -type f -name '*.go' -exec gofmt -l {} +)
+# Include untracked sources and examples, but never scan Git's private storage
+# or what the website installs and copies.
+unformatted=$(find . \( -name .git -o -path ./website/node_modules -o -path ./website/.source \) -prune -o -type f -name '*.go' -exec gofmt -l {} +)
 if [[ -n $unformatted ]]; then printf '%s\n' "$unformatted" >&2; exit 1; fi
 if command -v shellcheck >/dev/null && git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
     bash tests/shellcheck.sh

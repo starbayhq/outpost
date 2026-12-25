@@ -1,0 +1,10 @@
+---
+import { ahead } from '../../lib/islands';
+import Island from './Anatomy.svelte';
+import type { AnatomyProps as Props } from './types';
+import { sourceUrl, verifyExcerpt } from '../../lib/verify';
+
+const { id, parts, source } = Astro.props;
+if (source) verifyExcerpt({ ...source, text: parts.map(part => part.text).join('') }, `Anatomy "${id}"`);
+---
+<Island client:visible={ahead} {...Astro.props} citation={source && sourceUrl(source)} />

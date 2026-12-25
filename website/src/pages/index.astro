@@ -1,0 +1,45 @@
+---
+import Page from '../layouts/Page.astro';
+import Hero from '../components/home/Hero.astro';
+import Session from '../components/home/Session.astro';
+import Build from '../components/home/Build.astro';
+import Ask from '../components/home/Ask.astro';
+import ConfigBuilder from '../components/builder/ConfigBuilder.astro';
+import Yours from '../components/home/Yours.astro';
+import Extend from '../components/home/Extend.astro';
+import Start from '../components/home/Start.astro';
+import Closing from '../components/home/Closing.astro';
+---
+<Page picture>
+  <main id="main">
+    <Hero />
+    <Session />
+    <Build />
+    <Ask />
+    <section id="configure" class="wrap" aria-labelledby="configure-title">
+      <h2 id="configure-title">Say what you want on it</h2>
+      <ConfigBuilder />
+    </section>
+    <Yours />
+    <Extend />
+    <Start />
+    <Closing />
+  </main>
+</Page>
+<style>
+  main > :global(.wrap) { margin-block-start: clamp(5rem, 11vw, 8.5rem); }
+  main > :global(#session) { margin-block-start: clamp(2.5rem, 6vw, 5rem); }
+  main > :global(.wrap > h2), main :global(#session-title), main :global(#extend-title) {
+    font-size: clamp(2.125rem, 5vw, 3.125rem);
+    line-height: 1.08;
+    letter-spacing: -0.025em;
+  }
+  #configure > h2 { margin-block-end: 1.75rem; }
+  @media print {
+    main :global(.hero .words), main :global(.closing) { color-scheme: light; }
+    main :global(.hero), main :global(.closing), main :global(.actions .button) { background: none; color: var(--starbay-text); }
+    main :global(h2, h3, h4, .bar) { break-after: avoid; }
+    main :global(blockquote, pre, #extend figure, #start nav, .ways > div, .closing) { break-inside: avoid; }
+    main :global(.expressive-code .copy) { display: none; }
+  }
+</style>

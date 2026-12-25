@@ -1,0 +1,81 @@
+---
+sources:
+  - internal/config/config.go
+  - internal/config/schema.go
+  - internal/cli/init.go
+  - internal/cli/configured.go
+  - internal/trust/trust.go
+  - internal/components/registry.go
+  - internal/components/workbench.go
+---
+
+<Lede>
+
+You’re editing `/etc/outpost/config.toml` on the server. Deleting a switch turns it off, even if the starter file had it on. Turning it off later leaves earlier changes in place.
+
+</Lede>
+
+## The starter file
+
+This <Term id="starter-configuration">starter configuration</Term> is for a fresh server with no `dev` account. Use the builder to try a different name or set of switches. Nothing here connects to your server.
+
+Before using the SSH undo command below, [check the drop-in](/handbook/ssh-and-firewall/#undo-the-ssh-change). Only remove it if this run created it and it’s still unchanged.
+
+<ConfigBuilder />
+
+To see what [init](/handbook/commands/#init) would write on the server itself, preview it there. This reads account details and prints a complete file without writing it.
+
+```bash where="root"
+starbay-outpost init --print --developer dev
+```
+
+On Linux, if `dev` already exists with a nonzero user ID, the preview sets `machine.create_developer` to `false`. An account with user ID zero is refused. A preview on a different computer can give a different answer. Without `--print`, init leaves an existing configuration alone. <Source file="internal/cli/init.go" />
+
+## Settings
+
+Read `baseline.ssh` as the key `ssh` in the `[baseline]` table. The last column describes a fresh machine. To see the effect on an existing one, [compare a candidate file with the server](/handbook/change-the-configuration/).
+
+<Settings />
+
+If you leave account creation off, the account must already exist. An existing account needs a user ID of at least 1000 for the plan to proceed. For a new account, Outpost needs a root-owned, searchable `/home` and an unused home path. <Source file="internal/resources/account.go" />
+
+Even with every switch off, Outpost checks the developer account and plans the [core packages and tools](/handbook/tool-versions/), including Rex. It also plans the developer’s project and configuration directories, the mise configuration and the LazyVim starter where missing. <Source file="internal/components/registry.go" /> <Source file="internal/components/workbench.go" />
+
+## Rules for the file
+
+Outpost reads one regular file of at most 8 MiB. A read failure happens before parsing. The TOML decoder rejects malformed input, including duplicate definitions. A syntax error identifies the line when available and leaves the contents out of the diagnostic. <Source file="internal/system/real_linux.go" /> <Source file="internal/config/config.go" />
+
+Once the TOML decodes, Outpost collects all the schema problems it finds. Any of these prevents it from using the configuration. <Source file="internal/config/schema.go" />
+
+- A missing `schema_version` or `machine.developer`. Put `schema_version` at the top level, before the first table. It must be the integer `1`. A string or a floating-point number fails.
+- A developer name that isn’t a string, is `root` or falls outside `^[a-z_][a-z0-9_-]{0,31}$`. Start with a lowercase ASCII letter or underscore. After that, digits and hyphens also work. The limit is 32 characters.
+- A value other than a TOML table for `machine`, `shell`, `agents`, `baseline` or `docker`. An array of tables also fails.
+- A switch with any value except the booleans `true` and `false`. Quoting either makes it a string.
+- An unknown key or table, including an empty unknown table. Names are case-sensitive. Outpost reports the full path to each unknown leaf and can suggest a similar name. Custom builds use the same schema.
+
+<Refusals />
+
+## Who can supply the file
+
+Use `--config PATH` to select a different file for `doctor`, `plan`, `status`, `apply`, `upgrade`, `secret` or `run`. This selects the file for one invocation. It leaves the default path and the locations of [secrets and state](/handbook/files-and-directories/) unchanged. <Source file="internal/cli/args.go" />
+
+A readable candidate is enough for a plan, status or upgrade preview. For `apply`, `upgrade --yes`, `secret` and `run`, both the executable and configuration must pass the trust check. Outpost resolves links first. Root must own the regular file and every directory on the resolved path. Group and others must have no write permission anywhere along it. <Source file="internal/trust/trust.go" />
+
+A valid file can still fail that check. Inspection can proceed without a <Term id="plan-id">plan ID</Term> and with script probes disabled. The doctor warns about an untrusted configuration and reports `unknown` if it can’t verify ownership. It checks the file even when you run it as a regular user. <Source file="internal/cli/configured.go" /> <Source file="internal/doctor/doctor.go" />
+
+When creating the starter, init checks the directory path for root ownership and rejects links and group or other write access. It writes the file as `root:root` with mode `0644`. Anyone who can reach it can read it. Keep credentials in [separate secret files](/handbook/secrets/). <Source file="internal/cli/init.go" /> <Source file="internal/system/provision.go" />
+
+## Check a candidate
+
+With `candidate.toml` in your current directory on the server, check it before replacing the active file. The doctor reports invalid contents as a failed finding. A plan refuses them with exit 2. The stock commands make no Outpost changes. For a custom build, [review its checks](/handbook/read-only-inspection/) first. <Source file="internal/doctor/doctor.go" />
+
+```bash where="root"
+starbay-outpost doctor --config candidate.toml
+starbay-outpost plan --config candidate.toml
+```
+
+For a second reading on your computer, give your agent the local path to a copy with no secrets.
+
+<Prompt id="review-configuration" />
+
+Before you put the file to work, review the [SSH and firewall settings](/handbook/ssh-and-firewall/) and [read the plan](/handbook/your-first-plan/) for that exact server.

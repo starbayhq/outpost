@@ -1,0 +1,23 @@
+---
+import { terms } from '../../lib/chapters';
+interface Props { id: string }
+const { id } = Astro.props;
+const term = terms.get(id);
+if (!term) throw new Error(`${Astro.url.pathname}: no chapter defines the term "${id}"`);
+---
+<a class="term" href={`/handbook/glossary/#${id}`}><slot /><span class="definition" role="tooltip" data-pagefind-ignore>{term.definition}</span></a>
+<script>
+  // Dismiss the definition without making the reader leave the link.
+  for (const term of document.querySelectorAll('.term')) {
+    const definition = term.querySelector<HTMLElement>('.definition')!;
+    const show = () => { definition.hidden = false; };
+    term.addEventListener('focus', show);
+    term.addEventListener('pointerenter', show);
+  }
+  document.addEventListener('keydown', event => {
+    if (event.key !== 'Escape') return;
+    for (const definition of document.querySelectorAll<HTMLElement>('.term:is(:hover, :focus-visible) > .definition')) {
+      definition.hidden = true;
+    }
+  });
+</script>

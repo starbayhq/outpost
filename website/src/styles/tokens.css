@@ -1,0 +1,72 @@
+/*
+ * What this site adds to the Starbay palette in colors.css: type, spacing, a few tints
+ * and one color for each place where something runs. Use these names in components
+ * and write no colors, fonts or corners by hand.
+ */
+@import './colors.css';
+@import './art.css';
+
+/* The reader's own choice wins over the system setting. */
+:root[data-theme='light'] { color-scheme: light; }
+:root[data-theme='dark'] { color-scheme: dark; }
+
+:root {
+  /* Type. Astro defines the four --font-… families from the files in src/assets/fonts. */
+  --display: var(--font-fraunces);
+  --reading: var(--font-literata);
+  --interface: var(--font-instrument-sans);
+  --code: var(--font-jetbrains-mono);
+
+  --text-label: 0.875rem;  /* navigation, buttons, captions */
+  --text-detail: 0.8125rem; /* the smallest text: dates, badges */
+
+  /* Page */
+  --page: 62rem;
+  --measure: 39.5rem; /* 63 characters of text, also under larger or smaller type */
+  --gutter: 1rem;
+  --header: 3.5rem;
+  --control: 2rem;
+
+  /* Corners: 6 px on boxes, 4 px on controls */
+  --corner: 6px;
+  --corner-small: 4px;
+  --line: 1px solid var(--starbay-border);
+
+  /* A tint takes on the surface behind it. */
+  --tint: color-mix(in srgb, var(--starbay-accent) 10%, transparent);
+  /* The gray green of secondary text is too dark on a tinted box in Starship Dawn. */
+  --secondary-on-tint: light-dark(#50645e, #a3b5a9);
+  /* Only for things that float above the page: dialogs and definitions. */
+  --float: 0 0.75rem 2rem light-dark(rgb(17 24 26 / 0.16), rgb(0 0 0 / 0.45));
+
+  /* Where things run or are kept. The same place has the same color in every figure. */
+  --layer-laptop: var(--starbay-blue);
+  --layer-agent: var(--starbay-magenta);
+  --layer-outpost: var(--starbay-orange);
+  --layer-root: var(--starbay-rose);
+  --layer-dev: var(--starbay-green);
+  --layer-rex: var(--starbay-sea);
+  --layer-store: var(--starbay-gold);
+  --layer-outside: var(--starbay-secondary);
+}
+
+@media (width >= 40rem) { :root { --gutter: 2rem; } }
+@media (pointer: coarse) { :root { --control: 2.75rem; } }
+
+/*
+ * A box that belongs to a place sets data-layer and reads --layer, --layer-fill and --layer-line.
+ * The color never stands alone: the box also has a label.
+ */
+[data-layer] {
+  --layer: var(--starbay-secondary);
+  --layer-fill: color-mix(in srgb, var(--layer) 10%, transparent);
+  --layer-line: color-mix(in srgb, var(--layer) 55%, transparent);
+}
+[data-layer='laptop'] { --layer: var(--layer-laptop); }
+[data-layer='agent'] { --layer: var(--layer-agent); }
+[data-layer='outpost'] { --layer: var(--layer-outpost); }
+[data-layer='root'] { --layer: var(--layer-root); }
+[data-layer='dev'] { --layer: var(--layer-dev); }
+[data-layer='rex'] { --layer: var(--layer-rex); }
+[data-layer='store'] { --layer: var(--layer-store); }
+[data-layer='outside'] { --layer: var(--layer-outside); }

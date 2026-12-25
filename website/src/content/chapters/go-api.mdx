@@ -1,0 +1,83 @@
+---
+sources:
+  - outpost.go
+  - testsupport/fake.go
+  - internal/cli/compose.go
+  - internal/resources/resource.go
+  - internal/system/
+  - examples/personal/
+---
+
+<Lede>
+
+Start in `main.go` with the program you want to build. The same list of functions that tells Outpost what to put on the machine also tells your tests what to simulate.
+
+</Lede>
+
+## How the pieces fit
+
+Import `github.com/starbayhq/outpost` in your program and `github.com/starbayhq/outpost/testsupport` in your tests. The personal starter’s server has two extra [components](/handbook/components-and-resources/).
+
+```go title="examples/personal/machines/server/main.go" source
+package main
+
+import (
+    "example.com/personal/components/workspace"
+    "github.com/starbayhq/outpost"
+    "github.com/starbayhq/outpost/recipes/usermanager"
+)
+
+func main() {
+    outpost.MainForMachine("server", workspace.Component, usermanager.Component)
+}
+```
+
+| To do this | Start with |
+| --- | --- |
+| Build a command | [`Main`](/handbook/go-api/#outpost.Main), or [`MainForMachine`](/handbook/go-api/#outpost.MainForMachine) for a [bound machine](/handbook/machine-repository/) |
+| Describe changes | A function taking [`Config`](/handbook/go-api/#config.Config) and returning [`Component`](/handbook/go-api/#resources.Component) with its ordered `Resources` |
+| Create files | [`RootFile`](/handbook/go-api/#outpost.RootFile) and [`DeveloperFile`](/handbook/go-api/#outpost.DeveloperFile) for defaults, [`OwnedFile`](/handbook/go-api/#outpost.OwnedFile) for [replacements](/handbook/file-ownership/) |
+| Add a job or a probe | [`Script`](/handbook/go-api/#resources.Script), `DeveloperOperation` or `RootOperation` in the [resource list](/handbook/scripts-and-operations/) |
+| Wait for someone to supply a prerequisite | [`WaitFor`](/handbook/go-api/#outpost.WaitFor) for visible waiting, [`Unless`](/handbook/go-api/#outpost.Unless) to skip work that doesn’t apply |
+| Check the proposed settings | [`ValidateConfig`](/handbook/go-api/#outpost.ValidateConfig) with the TOML bytes and the same factories |
+| Exercise a command in memory | [`testsupport.Run`](/handbook/go-api/#testsupport.Run) or [`testsupport.RunForMachine`](/handbook/go-api/#testsupport.RunForMachine) with a [simulated server](/handbook/test-with-a-fake-system/) |
+
+A factory must work with an empty `Config` before the program has read any machine settings. Keep the component name and script declarations stable. `Requires` checks the order of names, even for a built-in whose settings are off. Check the setting separately if your resource depends on it. <Source file="internal/cli/compose.go" />
+
+## The outpost package
+
+These declarations and comments come from `outpost.go`. When a declaration is a type alias, use the public name in your code. The [underlying types](/handbook/go-api/#fields-and-methods) below show which fields and methods you can use.
+
+<GoApi package="outpost" />
+
+## The testsupport package
+
+Use `Workbench` to start with the built-ins ready, or `FreshCloud` for the first apply on a machine without the developer account. Supply your own configuration on `FreshCloud`. The fake records calls in `Calls`. Use `Mutations()` to find attempted writes and `Script` to supply a probe result. [Test with a simulated server](/handbook/test-with-a-fake-system/) shows these methods together. <Source file="internal/system/systemtest/fake.go" />
+
+<GoApi package="testsupport" />
+
+## Fields and methods
+
+These are the definitions behind the `outpost` aliases. The package names in these excerpts belong to Outpost’s implementation. For example, write `outpost.Facts` where the internal interface says `system.Facts`. Go won’t let a separate machine repository import those internal packages.
+
+### Configuration and resources
+
+<GoApi package="config" names={['Config']} />
+
+<GoApi package="resources" names={['Component', 'Resource', 'Script', 'Validation']} />
+
+### Accounts, tools and command results
+
+<GoApi package="system" names={['User', 'Tool', 'Asset', 'Result']} />
+
+### Inspection and apply
+
+Use `Facts` for observations. A custom resource receives `System` and a context for its approved change. Pass the context along to commands so cancellation and logging still work. Review every command you allow through `Query` and `Execute`. Those permissions apply across the invocation. <Source file="internal/cli/compose.go" />
+
+<GoApi package="system" names={['Facts', 'System']} />
+
+`Stat` and `Lstat` return file metadata. There’s no `outpost.File` alias. Use `info, err := f.Lstat(path)` and let Go infer the type. Check the error before using `info`.
+
+<GoApi package="system" names={['File', 'File.RootOwnedFile']} />
+
+For a complete program using these types, [write a component](/handbook/write-a-component/) or start from one of the [recipes](/handbook/recipes/).

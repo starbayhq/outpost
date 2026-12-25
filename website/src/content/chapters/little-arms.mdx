@@ -1,0 +1,111 @@
+---
+sources:
+  - docs/operations.md
+  - docs/workbench.md
+  - internal/components/pins.go
+terms:
+  - id: little-arms
+    term: Little Arms
+    definition: An independent Linux desktop app that lets you work in terminals on a local or remote Rex server.
+  - id: wayland
+    term: Wayland
+    definition: A protocol that Linux desktop apps use to show windows and receive input from your keyboard and mouse.
+---
+
+<Lede>
+
+You’ve made a session called `work` on the server. On a Linux desktop you can open it in its own window, type a command and close the window while the command runs.
+
+</Lede>
+
+<Before>
+
+Use a Linux computer running Omarchy or another <Term id="wayland">Wayland</Term> desktop. In [Keep a shell running with Rex](/handbook/rex-sessions/), check <Term id="lingering">lingering</Term> and create `work` as `dev`. On a Mac, use [Rex for Mac](/handbook/rex-for-mac/).
+
+</Before>
+
+## Check the connection from your desktop
+
+In a terminal on your computer, use the address and key you [verified for `dev`](/handbook/apply-and-verify/#test-both-logins). Replace `203.0.113.10` here and below. For a different SSH port, add `-p` and its number before the address.
+
+If your key needs `-i`, set [IdentityFile](https://man.openbsd.org/ssh_config.5#IdentityFile) for that host or load the key in your desktop’s SSH agent so the app can find it too. Keep the private key on your computer.
+
+```bash where="computer"
+ssh -S none -o PreferredAuthentications=publickey \
+  dev@203.0.113.10 rex version
+```
+
+This checks whether SSH can find <Term id="rex">Rex</Term> on the other end. Expect version **1.0.1** on a fresh Starbay Outpost server. If the <Term id="host-key">host key</Term> changes, stop and verify the server’s identity independently. <Source file="internal/components/pins.go" />
+
+The option `-S none` makes SSH open a fresh connection. Make sure the key works without a password prompt before opening Little Arms. If you need to unlock it for repeated connections, use an SSH agent.
+
+## Install the client on your computer
+
+<Term id="little-arms">Little Arms</Term> is an independent project. Neither Superlogical nor [Starbay](https://www.starbayhq.com) makes it. The [project’s installation guide](https://github.com/ryanrhughes/little-arms#installing) covers Omarchy, Arch and Nix, with build instructions for other distributions.
+
+On Omarchy, read [Superlogical’s terms](https://www.superlogical.com/terms) **before installing**. The client itself doesn’t bundle Rex. Some versions of the Omarchy package can add Superlogical’s repository and install Rex on your desktop. Downloading Rex means accepting those terms.
+
+If you agree and use the Omarchy package repository, install the client on your computer.
+
+```bash where="computer"
+sudo pacman -S --needed little-arms
+```
+
+If the package offers to install Rex locally, you can decline. Little Arms can connect directly to the server over SSH. If the package announces automatic Rex setup, wait for it to finish before opening the app. You can read its log on your computer.
+
+```bash where="computer"
+journalctl -u little-arms-install-rex
+```
+
+## Open the remote window
+
+<Steps>
+
+1. Run this as one command in your desktop terminal. If you used `ssh -p 2222`, for example, append `:2222` to the host address. A connection can start your personal Rex server if it’s stopped.
+
+   ```bash where="computer" changes
+   REX_SERVER=ssh://dev@203.0.113.10 little-arms
+   ```
+
+   `REX_SERVER` selects the server for this launch. Keep the `ssh://` prefix. Opening Little Arms from its icon normally takes you to a local server instead. <Source file="docs/operations.md" />
+
+2. Press <Kbd>Ctrl+Shift+K</Kbd> for **Change Session**. Select the existing `work` row and press <Kbd>Enter</Kbd>. If you see **Create**, stop and check the spelling and server. Choosing it starts a new session with a fresh shell.
+
+   If `work` is missing, press <Kbd>Esc</Kbd> to leave the list, then <Kbd>Ctrl+Shift+R</Kbd> to refresh. Open the list again with <Kbd>Ctrl+Shift+K</Kbd>.
+
+3. At a free prompt in `work`, check the machine and account. Look for the Ubuntu machine’s name and `dev`. Note the shell’s process number and folder.
+
+   ```bash where="dev"
+   hostname
+   whoami
+   echo $$
+   pwd
+   ```
+
+4. Close the **application window** with your desktop’s window controls. Avoid <Kbd>Ctrl+Shift+W</Kbd>. In the [default shortcuts](https://github.com/ryanrhughes/little-arms#keyboard-shortcuts), that closes a pane and can end its shell.
+
+</Steps>
+
+<Check>
+
+Run the same `REX_SERVER` command on your computer and select the same pane in `work`. Repeat the checks inside it.
+
+```bash where="dev"
+echo $$
+pwd
+```
+
+The number and folder should match. If they don’t, check that you launched with the remote address and selected the original pane.
+
+</Check>
+
+Outpost’s owner tested reconnecting through Little Arms on a fresh Outpost server with an isolated Rex server and a verified SSH connection. They typed in a shell, closed the client and disconnected SSH. Background work finished while they were away. They reopened Little Arms and found the same shell process, folder and environment.
+
+Try [leaving a command running](/handbook/rex-sessions/#leave-something-running) to see what happens on your own machine.
+
+<Recap>
+
+- Install Little Arms on the desktop. Point it at the server with `REX_SERVER` each time.
+- Close the application window to leave. Pick the existing session to return.
+
+</Recap>

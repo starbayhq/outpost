@@ -1,0 +1,134 @@
+---
+sources:
+  - docs/operations.md
+  - internal/components/workbench.go
+  - internal/paths/paths.go
+  - internal/cli/secret.go
+  - internal/components/home.go
+---
+
+<Lede>
+
+Imagine the disk is gone. Outpost can set up a new machine. Where will you get the change you made this morning and the data you tested it against?
+
+</Lede>
+
+<Before>
+
+Outpost has **no backup or restore command**. Use a project owned by `dev` that you trust at `~/projects/pantry` and a [verified login](/handbook/prepare-ssh/) as `dev`. You’ll need an empty folder on encrypted storage on your computer and enough room on the server for an archive and a test copy.
+
+</Before>
+
+## What to keep
+
+Start with what you can’t replace by installing software again. These paths assume Outpost created `dev` and you used the default configuration path. A remote Git repository gives you the work you pushed. Your local commits, edits and files Git ignores can still exist only on this disk. <Source file="docs/operations.md" />
+
+<Figure caption="A new setup can create an empty projects folder. Restoring your project is a separate step.">
+
+<FileTree id="copies" title="What to save from this server" root={[
+  { name: '/home/dev/', layer: 'dev', open: true, children: [
+    { name: 'projects/', layer: 'dev', kind: 'dir', note: 'Working copies', body: 'Include hidden files and local Git history. Check for separate working trees, linked folders and data stored outside the project.' },
+    { name: '.bashrc', layer: 'dev', note: 'Shell changes', body: 'Keep the aliases, functions and other edits you made after setup.' },
+    { name: '.config/', layer: 'dev', open: true, children: [
+      { name: 'nvim/', layer: 'dev', kind: 'dir', note: 'Editor settings', body: 'Outpost can supply the starter again. Save your own plugin choices and settings.' },
+      { name: 'mise/config.toml', layer: 'dev', note: 'Runtime versions', body: 'Keep your chosen versions along with any project-specific configuration.' }
+    ] },
+    { name: '.codex/AGENTS.md', layer: 'dev', note: 'Personal instructions', body: 'Review any other agent state you need. Keep sign-in details out of an ordinary project archive.' }
+  ] },
+  { name: '/etc/outpost/', layer: 'root', open: true, children: [
+    { name: 'config.toml', layer: 'root', note: 'Server settings', body: 'Save the actual file used for apply. If you selected another path, save that file too.' },
+    { name: 'secrets/', layer: 'root', kind: 'dir', note: 'Separate protected copy', body: 'Arrange recovery with your secret store or an independently encrypted backup. Restore only the values you still need, as root:root with mode 0600.' }
+  ] }
+]} />
+
+</Figure>
+
+Record the version of Outpost and the tool paths in the workbench report. If you used `--config`, include it with `status`. Record any other tools separately, including Codex if you switched it off after installing it. For a <Term id="custom-build">custom build</Term>, keep the [machine repository](/handbook/machine-repository/) and the revision you installed. The configuration alone doesn’t say which tool upgrades you accepted.
+
+```bash where="root"
+starbay-outpost version
+starbay-outpost status workbench
+```
+
+Find the data directories and volumes your applications actually use. Include uploads and a consistent export of each database. Use the database’s backup procedure. Don’t rely on a copy of a running database’s data directory. Files can change during the copy even if you’ve paused the application.
+
+## Copy one project off the server
+
+This example covers one directory of ordinary project files. The archive is **unencrypted**. Hidden files, ignored files and local Git history can contain secrets. Check them first and protect every copy, including the restore test. A symbolic link is saved as a link. Save anything you need at its destination separately.
+
+<Steps>
+
+1. Pause changes to the project, including work by agents. Choose a recent file you could recognize after a restore. Check that `pantry` itself is a directory. Stop if it’s a symbolic link.
+
+   ```bash where="dev"
+   ls -ld ~/projects/pantry
+   ls -la ~/projects/pantry
+   ```
+
+2. On your computer, open Bash in the empty folder on the encrypted disk. Substitute the server’s address in both transfers. Use your usual key and, for a custom port, `-p` with `ssh` and `-P` with `scp`. This streams the archive from `dev`’s account into a new local file.
+
+   ```bash where="computer"
+   (
+     umask 077
+     set -C
+     ssh -T dev@203.0.113.10 'tar -C "$HOME/projects" -cf - pantry' > pantry.tar
+   ) && tar -tf pantry.tar
+   ```
+
+   Look for `pantry/` and the file you picked. If either command fails, treat the archive as incomplete. Fix the cause and start in a fresh folder.
+
+3. Test a restore away from the original. As `dev`, create an empty private directory for this test. If it already exists, stop and use a new name throughout.
+
+   ```bash where="dev" changes
+   mkdir -m 700 ~/restore-check
+   ```
+
+4. From the same folder on your computer, send your saved copy back to the test directory. Stop if the transfer fails.
+
+   ```bash where="computer" changes
+   scp pantry.tar dev@203.0.113.10:restore-check/
+   ```
+
+5. Extract your own archive as `dev` inside that directory. [GNU tar](https://man7.org/linux/man-pages/man1/tar.1.html) records file owners, groups and modes. The `-p` option restores the recorded permission bits. This test creates files as `dev`. It won’t recreate arbitrary owners and groups. Stop on any error.
+
+   ```bash where="dev" changes
+   tar -xpf ~/restore-check/pantry.tar -C ~/restore-check
+   ```
+
+</Steps>
+
+<Check>
+
+While the original is still quiet, compare both trees on the server.
+
+```bash where="dev"
+diff -qr --no-dereference ~/projects/pantry ~/restore-check/pantry
+```
+
+A match returns zero and prints nothing. Inspect the recent file in the restored folder. This comparison checks content. Check owners, groups and permissions separately. For example, compare these top-level listings. Check important subdirectories too. If your project relies on access control lists or extended attributes, use a backup method that saves and restores those too.
+
+```bash where="dev"
+ls -lan ~/projects/pantry ~/restore-check/pantry
+```
+
+The test leaves a second archive and extracted tree in `~/restore-check` on the server. Once you’re satisfied, you can remove the test copies while keeping the off-server archive.
+
+</Check>
+
+## What a snapshot can recover
+
+A provider’s disk snapshot can give you a whole disk as it was at one point. Check which disks it covers and whether you need to stop writes first. [DigitalOcean’s snapshot instructions](https://docs.digitalocean.com/products/snapshots/how-to/snapshot-droplets/), for example, warn about consistency on a running machine.
+
+A disk image won’t bring back a running shell or writes made after the snapshot. It may include login keys and secrets. Protect it accordingly. Keep a separate encrypted copy you can reach even if you lose the provider account.
+
+Choose how much work you can afford to lose. Schedule copies that often, decide how long to keep them and store the recovery key independently. Before relying on them, restore onto a fresh, isolated machine. Import the database, check a recent record and open an upload through the application. <Source file="docs/operations.md" />
+
+If the disk is intact and only setup failed, [recover from the stopped apply](/handbook/recovery/) before considering a whole-disk restore. Restoring an older image over the only working copy can destroy newer work.
+
+<Recap>
+
+- Keep the server settings, your projects and application data off the server too.
+- Back up credentials separately and protect access to the backups.
+- Test that you can recover work you recognize and use it again.
+
+</Recap>

@@ -1,0 +1,6 @@
+---
+import type { LayerName } from '../../data/handbook';
+interface Props { name: LayerName }
+const { name } = Astro.props;
+---
+<span class="place" data-layer={name}><slot /></span>

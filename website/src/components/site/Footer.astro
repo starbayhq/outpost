@@ -1,0 +1,70 @@
+---
+import { outpost } from '../../data/handbook';
+import { site, starbay, upstream } from '../../data/site';
+const home = Astro.url.pathname === '/';
+---
+<footer class:list={['no-print', { home }]}>
+  <div class="wrap">
+    <h2>{starbay.tagline}</h2>
+    <ul class="fleet">
+      {[starbay, ...starbay.projects].map(({ name, url, what }) => {
+        const here = name === 'Outpost';
+        return (
+          <li><a href={here ? '/' : url}>
+            <img src={`/brand/${name.toLowerCase()}-dark.svg`} alt="" width="80" height="80" loading="lazy" />
+            <strong>{name}</strong> <span class:list={{ here }}>{here ? 'You are here' : what}</span>
+          </a></li>
+        );
+      })}
+    </ul>
+    <div class="links">
+      <ul>
+        <li><a href="/handbook/">Handbook</a></li>
+        <li><a href="/handbook/commands/">Commands</a></li>
+        <li><a href="/llms.txt">Docs for agents</a></li>
+        <li><a href={outpost.repo}>Source code</a></li>
+      </ul>
+      <ul>
+        <li>Made by <a class="maker" href={site.maker.website}>{site.maker.name}</a></li>
+        <li>Sessions by <a href={upstream.rex}>Rex</a></li>
+        <li><a href="/fonts/">Font</a> and <a href="/licenses.txt">code licenses</a></li>
+      </ul>
+    </div>
+  </div>
+</footer>
+<style>
+  /* Every page ends at night, in both themes. On the homepage, the footer is the ground of the last scene. */
+  footer { margin-block-start: 6rem; background: #11181a; }
+  .home { margin-block-start: 0; }
+
+  /* The rest is the same on all five Starbay websites. */
+  .wrap { padding-block: 3.5rem 2.5rem; color-scheme: dark; color: var(--starbay-secondary); font: 400 0.875rem/1.6 var(--interface); }
+  h2 { margin: 0; color: var(--starbay-heading); font: 500 clamp(1.75rem, 7vw, 2.5rem)/1.1 var(--display); letter-spacing: -0.02em; }
+  ul { margin: 0; padding: 0; list-style: none; }
+  /* Two columns, or five on wide screens. Large text gets fewer. */
+  .fleet {
+    --columns: 2;
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, max(7.5rem, (100% - 1.51rem * (var(--columns) - 1)) / var(--columns))), 1fr));
+    gap: 2rem 1.5rem;
+    margin-block: 2.5rem 3rem;
+  }
+  .fleet li:first-child { grid-column: 1 / -1; }
+  .fleet a { display: block; color: inherit; text-decoration: none; }
+  .fleet img { display: block; width: 4rem; height: 4rem; margin-block-end: 0.75rem; }
+  .fleet strong { display: block; color: var(--starbay-heading); font: 500 1.5rem/1.2 var(--display); letter-spacing: -0.01em; }
+  .fleet a:hover strong { color: var(--starbay-accent); }
+  .here { color: var(--starbay-accent); }
+  .links { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0.75rem 3rem; border-block-start: var(--line); padding-block-start: 1.25rem; }
+  .links ul { display: flex; flex-wrap: wrap; gap: 0.25rem 1.5rem; }
+  .links a { color: var(--starbay-text); text-decoration-color: var(--starbay-border); }
+  .links a:hover { color: var(--starbay-accent); }
+  .links .maker { color: var(--starbay-accent); text-decoration-color: color-mix(in srgb, currentColor 50%, transparent); }
+  .links .maker:hover { color: var(--starbay-heading); }
+  @media (width >= 48rem) {
+    .fleet { --columns: 5; }
+    .fleet li:first-child { grid-column: auto; }
+    .fleet img { width: 5rem; height: 5rem; }
+  }
+  @media (pointer: coarse) { .links, .links ul { row-gap: 0; } .links a { display: inline-block; padding-block: 0.7rem; } }
+</style>

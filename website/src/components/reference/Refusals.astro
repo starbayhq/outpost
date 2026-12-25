@@ -1,0 +1,8 @@
+---
+/** What Outpost says about a configuration it refuses. The messages come from its own parser. */
+import facts from '../../data/outpost/facts.json';
+---
+<div class="scroll" tabindex="0" role="region" aria-label="Refused configurations"><table>
+  <thead><tr><th>In the file</th><th>What Outpost says</th></tr></thead>
+  <tbody>{facts.problems.map(({ toml, problem }) => <tr><td>{toml.trim() ? <pre>{toml.trim()}</pre> : 'Nothing'}</td><td>{problem.split('\n').map(line => <p>{line}</p>)}</td></tr>)}</tbody>
+</table></div>

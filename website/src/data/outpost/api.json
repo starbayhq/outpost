@@ -1,0 +1,1310 @@
+{
+  "config": [
+    {
+      "name": "DeveloperName",
+      "kind": "func",
+      "decl": "func DeveloperName(name string) error",
+      "doc": "DeveloperName checks the account name grammar and rejects the root account.\n"
+    },
+    {
+      "name": "Starter",
+      "kind": "func",
+      "decl": "func Starter(developer string, create bool) (string, error)",
+      "doc": "Starter returns the init configuration for developer and the given account creation policy.\n"
+    },
+    {
+      "name": "Config",
+      "kind": "type",
+      "decl": "type Config struct {\n\t// Developer names the non-root account used for daily development.\n\tDeveloper string\n\t// CreateDeveloper permits creating Developer when the account is absent.\n\tCreateDeveloper bool\n\t// PathBlock permits the workbench PATH block in the developer's .bashrc.\n\tPathBlock bool\n\t// Codex selects the Codex CLI and its starter instructions.\n\tCodex bool\n\t// Tailscale selects the vendor apt source and package for manual enrollment.\n\tTailscale bool\n\t// DockerRootless prepares Docker for rootless setup by the developer.\n\tDockerRootless bool\n\t// SSH selects the sshd settings for key-only logins.\n\tSSH bool\n\t// Firewall selects the UFW rules that allow the detected SSH ports.\n\tFirewall bool\n\t// Tuning selects the swap and kernel settings.\n\tTuning bool\n}",
+      "doc": "Config holds the developer account and the optional changes selected by the operator.\n"
+    },
+    {
+      "name": "Parse",
+      "kind": "func",
+      "decl": "func Parse(data []byte) (Config, error)",
+      "doc": "Parse decodes TOML and reports configuration problems together.\nA syntax error identifies the line without echoing its contents.\n"
+    },
+    {
+      "name": "Validate",
+      "kind": "func",
+      "decl": "func Validate(values map[string]any) (Config, error)",
+      "doc": "Validate checks a decoded TOML document against the supported schema.\nIt returns a zero Config and all detected problems if validation fails.\n"
+    },
+    {
+      "name": "Problems",
+      "kind": "type",
+      "decl": "type Problems []string",
+      "doc": "Problems lists the diagnostics for a configuration in reporting order.\n"
+    },
+    {
+      "name": "Problems.Error",
+      "kind": "func",
+      "decl": "func (p Problems) Error() string",
+      "doc": "Error returns one diagnostic per line.\n"
+    }
+  ],
+  "json": {
+    "finding": [
+      {
+        "name": "title",
+        "type": "string"
+      },
+      {
+        "name": "status",
+        "type": "string"
+      },
+      {
+        "name": "message",
+        "type": "string"
+      }
+    ],
+    "last": [
+      {
+        "name": "started",
+        "type": "string",
+        "optional": true
+      },
+      {
+        "name": "exit_code",
+        "type": "number",
+        "optional": true
+      }
+    ],
+    "measurements": [
+      {
+        "name": "memory_some_avg60",
+        "type": "number",
+        "optional": true
+      },
+      {
+        "name": "memory_full_avg60",
+        "type": "number",
+        "optional": true
+      },
+      {
+        "name": "failed_units",
+        "type": "number",
+        "optional": true
+      },
+      {
+        "name": "pending_updates",
+        "type": "number",
+        "optional": true
+      },
+      {
+        "name": "ufw_enabled",
+        "type": "boolean",
+        "optional": true
+      },
+      {
+        "name": "ipv4_input_policy",
+        "type": "string",
+        "optional": true
+      },
+      {
+        "name": "ipv6_input_policy",
+        "type": "string",
+        "optional": true
+      }
+    ],
+    "operation": [
+      {
+        "name": "id",
+        "type": "string"
+      },
+      {
+        "name": "summary",
+        "type": "string"
+      },
+      {
+        "name": "as",
+        "type": "string"
+      },
+      {
+        "name": "timeout",
+        "type": "string"
+      },
+      {
+        "name": "effect",
+        "type": "string"
+      },
+      {
+        "name": "stdin",
+        "type": "string"
+      },
+      {
+        "name": "output",
+        "type": "string"
+      },
+      {
+        "name": "prerequisites",
+        "type": "string"
+      },
+      {
+        "name": "verify",
+        "type": "string"
+      },
+      {
+        "name": "has_check",
+        "type": "boolean"
+      },
+      {
+        "name": "requires_root",
+        "type": "boolean"
+      },
+      {
+        "name": "records_attempt",
+        "type": "boolean"
+      }
+    ],
+    "report": [
+      {
+        "name": "schema",
+        "type": "number"
+      },
+      {
+        "name": "command",
+        "type": "string"
+      },
+      {
+        "name": "selector",
+        "type": "string",
+        "optional": true
+      },
+      {
+        "name": "exit_code",
+        "type": "number"
+      },
+      {
+        "name": "complete",
+        "type": "boolean"
+      },
+      {
+        "name": "plan_id",
+        "type": "string",
+        "optional": true
+      },
+      {
+        "name": "files_only_eligible",
+        "type": "boolean",
+        "optional": true
+      },
+      {
+        "name": "extra_components",
+        "type": "array"
+      },
+      {
+        "name": "findings",
+        "type": "array",
+        "optional": true
+      },
+      {
+        "name": "measurements",
+        "type": "object",
+        "optional": true
+      },
+      {
+        "name": "summary",
+        "type": "object",
+        "optional": true
+      },
+      {
+        "name": "resources",
+        "type": "array",
+        "optional": true
+      },
+      {
+        "name": "operations",
+        "type": "array",
+        "optional": true
+      },
+      {
+        "name": "version",
+        "type": "string"
+      },
+      {
+        "name": "config_schema_version",
+        "type": "number"
+      },
+      {
+        "name": "status_selectors",
+        "type": "array"
+      },
+      {
+        "name": "target",
+        "type": "object"
+      }
+    ],
+    "resource": [
+      {
+        "name": "component",
+        "type": "string"
+      },
+      {
+        "name": "id",
+        "type": "string"
+      },
+      {
+        "name": "state",
+        "type": "string"
+      },
+      {
+        "name": "message",
+        "type": "string"
+      },
+      {
+        "name": "waiting",
+        "type": "boolean",
+        "optional": true
+      },
+      {
+        "name": "skipped",
+        "type": "boolean",
+        "optional": true
+      },
+      {
+        "name": "preserved",
+        "type": "boolean",
+        "optional": true
+      },
+      {
+        "name": "replaces",
+        "type": "boolean",
+        "optional": true
+      },
+      {
+        "name": "key_warning",
+        "type": "string",
+        "optional": true
+      },
+      {
+        "name": "installed_version",
+        "type": "string",
+        "optional": true
+      },
+      {
+        "name": "firewall_configured",
+        "type": "boolean",
+        "optional": true
+      },
+      {
+        "name": "script_kind",
+        "type": "string",
+        "optional": true
+      },
+      {
+        "name": "as",
+        "type": "string",
+        "optional": true
+      },
+      {
+        "name": "check",
+        "type": "string",
+        "optional": true
+      },
+      {
+        "name": "last",
+        "type": "object",
+        "optional": true
+      },
+      {
+        "name": "history_only",
+        "type": "boolean",
+        "optional": true
+      },
+      {
+        "name": "create_files",
+        "type": "array",
+        "optional": true
+      },
+      {
+        "name": "replace_files",
+        "type": "array",
+        "optional": true
+      },
+      {
+        "name": "requested_packages",
+        "type": "array",
+        "optional": true
+      },
+      {
+        "name": "may_run_setup",
+        "type": "boolean",
+        "optional": true
+      }
+    ],
+    "summary": [
+      {
+        "name": "total",
+        "type": "number"
+      },
+      {
+        "name": "pending",
+        "type": "number"
+      },
+      {
+        "name": "current_attention",
+        "type": "number"
+      },
+      {
+        "name": "history_only",
+        "type": "number"
+      },
+      {
+        "name": "waiting",
+        "type": "number"
+      },
+      {
+        "name": "skipped",
+        "type": "number"
+      },
+      {
+        "name": "preserved",
+        "type": "number"
+      },
+      {
+        "name": "key_warnings",
+        "type": "number",
+        "optional": true
+      }
+    ]
+  },
+  "outpost": [
+    {
+      "name": "GNUCoreutilsPackage",
+      "kind": "const",
+      "decl": "const GNUCoreutilsPackage = distro.GNUCoreutilsPackage",
+      "doc": "GNUCoreutilsPackage provides the GNU utilities used by the target build.\n"
+    },
+    {
+      "name": "CommandName",
+      "kind": "func",
+      "decl": "func CommandName() string",
+      "doc": "CommandName returns the command name selected at build time for messages and installed units.\n"
+    },
+    {
+      "name": "DockerConflict",
+      "kind": "func",
+      "decl": "func DockerConflict(f Facts) (string, error)",
+      "doc": "DockerConflict returns the built-in rootless Docker skip reason or an inspection error.\nAn empty reason and nil error mean no conflict. Check Config.DockerRootless separately.\n"
+    },
+    {
+      "name": "EmbeddedText",
+      "kind": "func",
+      "decl": "func EmbeddedText(files embed.FS) func(string) string",
+      "doc": "EmbeddedText returns a reader for scripts and files compiled into a component.\nA missing file panics during declaration. Use names fixed by the component.\n"
+    },
+    {
+      "name": "Main",
+      "kind": "func",
+      "decl": "func Main(extra ...func(Config) Component)",
+      "doc": "Main runs the CLI with extra components after the built-ins, in argument order,\nand exits with its status. Each factory must accept a zero Config during\ndeclaration validation and give its component a stable, unique name.\nDeclare Requires even with a zero Config so Main can check the order before host inspection.\n"
+    },
+    {
+      "name": "MainForMachine",
+      "kind": "func",
+      "decl": "func MainForMachine(name string, extra ...func(Config) Component)",
+      "doc": "MainForMachine runs a custom build only on an already claimed machine.\nHelp, version and operations remain available offline. Outpost never writes the claim.\n"
+    },
+    {
+      "name": "NeedsRoot",
+      "kind": "func",
+      "decl": "func NeedsRoot(f Facts) (string, error)",
+      "doc": "NeedsRoot is an Unless guard for inspections that require root access.\nIt skips the protected resource in a developer's report.\n"
+    },
+    {
+      "name": "SecretPath",
+      "kind": "func",
+      "decl": "func SecretPath(name string) string",
+      "doc": "SecretPath returns the storage path for a valid secret name. The caller supplies\n1 to 63 lowercase ASCII letters, digits or hyphens, starting with a letter or digit.\n"
+    },
+    {
+      "name": "WithGNUCoreutils",
+      "kind": "func",
+      "decl": "func WithGNUCoreutils(script string) string",
+      "doc": "WithGNUCoreutils expands the @GNU@ executable prefix in a compiled script.\nFor example, /usr/bin/@GNU@mv selects the target's GNU mv.\n"
+    },
+    {
+      "name": "Asset",
+      "kind": "type",
+      "decl": "type Asset = system.Asset",
+      "doc": "Asset specifies an HTTPS URL and SHA-256 digest for one architecture.\nLaunchers maps each command name in /usr/local/bin to a path in the unpacked tool.\n"
+    },
+    {
+      "name": "Component",
+      "kind": "type",
+      "decl": "type Component = resources.Component",
+      "doc": "Component groups Resources under one Name in the order they should be applied.\nIts optional Query and Execute predicates admit additional argument vectors for\ninspection and root execution. Match only the exact vectors the component needs.\nRequires lists the names of built-ins or earlier extra components. Built-ins\ncount even when their switches are off. Use Unless to guard resources that\ndepend on a setting.\n"
+    },
+    {
+      "name": "Config",
+      "kind": "type",
+      "decl": "type Config = config.Config",
+      "doc": "Config names the Developer account and carries the CreateDeveloper opt-in.\nPathBlock and Codex select workbench features. SSH, Firewall, Tuning, Tailscale\nand DockerRootless select host features.\n"
+    },
+    {
+      "name": "ValidateConfig",
+      "kind": "func",
+      "decl": "func ValidateConfig(data []byte, extra ...func(Config) Component) (Config, error)",
+      "doc": "ValidateConfig checks component order, file destinations and scripts with\nboth a zero Config and the parsed TOML configuration. It returns a zero\nConfig on error. It does not check a machine claim, inspect resources or run guards.\n"
+    },
+    {
+      "name": "Facts",
+      "kind": "type",
+      "decl": "type Facts = system.Facts",
+      "doc": "Facts provides the read-only host observations and queries available to Inspect.\n"
+    },
+    {
+      "name": "Resource",
+      "kind": "type",
+      "decl": "type Resource = resources.Resource",
+      "doc": "Resource describes one change. A custom resource implements these methods.\n\n\tID() string\n\tInspect(outpost.Facts) (missing bool, message string, err error)\n\tApply(context.Context, outpost.System) error\n\nID is local to the component. Inspect reports whether work is pending and supplies\nthe plan message. An error stops inspection. The engine reinspects pending resources before applying them.\nA resource may implement Vectors() (root, dev [][]string) to declare exact commands\nand FilePaths() []string to declare fixed file destinations for conflict checks.\n"
+    },
+    {
+      "name": "AptPackages",
+      "kind": "func",
+      "decl": "func AptPackages(names ...string) Resource",
+      "doc": "AptPackages requests the missing apt packages in names. Its local ID is \"apt-packages\".\n"
+    },
+    {
+      "name": "DeveloperDir",
+      "kind": "func",
+      "decl": "func DeveloperDir(dev, relative string) Resource",
+      "doc": "DeveloperDir creates an absent directory as dev at a clean path relative to dev's home.\nIts local ID is \"dev-dir:<relative>\".\n"
+    },
+    {
+      "name": "DeveloperFile",
+      "kind": "func",
+      "decl": "func DeveloperFile(dev, relative, content string) Resource",
+      "doc": "DeveloperFile writes content as dev at an absent, clean path relative to dev's home.\nIts local ID is \"dev-file:<relative>\".\n"
+    },
+    {
+      "name": "OwnedFile",
+      "kind": "func",
+      "decl": "func OwnedFile(path, content string, mode fs.FileMode, then ...[]string) Resource",
+      "doc": "OwnedFile manages content and mode at an absolute path reserved for the component.\nIt creates missing parents under trusted directories and replaces a regular, single-link\nroot:root file when its bytes or mode differ. Content is limited to 8 MiB.\nA zero mode selects 0644. Set only permission bits in 0755.\nAfter publication, apply runs each command in then as root in order. If one fails,\nthe file stays in place and apply reports the remaining vectors for manual recovery.\nIts local ID is \"file:<path>\".\n"
+    },
+    {
+      "name": "PinnedTool",
+      "kind": "func",
+      "decl": "func PinnedTool(tool Tool) Resource",
+      "doc": "PinnedTool installs a tool when its launchers and version directory are absent.\nIt preserves foreign launchers and reports partial installations. Its local ID is \"tool:<name>\".\n"
+    },
+    {
+      "name": "RootFile",
+      "kind": "func",
+      "decl": "func RootFile(path, content string) Resource",
+      "doc": "RootFile creates a root:root file at mode 0644 when its clean absolute path is\nabsent under an existing trusted directory. Its local ID is \"root-file:<path>\".\n"
+    },
+    {
+      "name": "Unless",
+      "kind": "func",
+      "decl": "func Unless(r Resource, skip func(Facts) (string, error)) Resource",
+      "doc": "Unless inspects r when skip returns an empty reason. A nonempty reason reports r\nas present with that message. An error from skip stops inspection.\n"
+    },
+    {
+      "name": "ValidatedOwnedFile",
+      "kind": "func",
+      "decl": "func ValidatedOwnedFile(path, content string, mode fs.FileMode, v Validation) Resource",
+      "doc": "ValidatedOwnedFile publishes content only after a one-minute root command\nvalidates a separate matching OwnedFile installed earlier. Command must name\nan absolute executable and include Candidate as an argument. A foreign\ndestination stops inspection. The local ID is \"file:<path>\".\n"
+    },
+    {
+      "name": "WaitFor",
+      "kind": "func",
+      "decl": "func WaitFor(r Resource, guard func(Facts) (string, error)) Resource",
+      "doc": "WaitFor defers r while guard reports an unmet prerequisite. The reason\nremains visible in compact reports. Apply only acts on planned, pending work.\n"
+    },
+    {
+      "name": "Result",
+      "kind": "type",
+      "decl": "type Result = system.Result",
+      "doc": "Result holds a command's exit code, stdout in Out, and stderr or a host diagnostic\nin Err. A refused query can return code -1. Execution methods can also return a Go error.\n"
+    },
+    {
+      "name": "Script",
+      "kind": "type",
+      "decl": "type Script = resources.Script",
+      "doc": "Script declares a compiled action or probe in a component's resource list.\nSet Kind to \"setup\", \"operation\" or \"check\" and As to \"root\" or \"developer\".\nGive it a local Name, a single-line Summary, a Body with a system-interpreter\nshebang and a positive Timeout. A setup requires a Check, an operation may\nsupply one, and a check uses Body as its probe. Probes get closed stdin and\nmust run silently, exiting 0 for a satisfied check or 1 for an unmet condition.\nActions inherit the caller's stdin, stdout and stderr.\nOperations may describe their body with Effect (\"read-only\", \"changes\",\n\"destructive\" or \"unknown\") and single-line Stdin, Output, Prerequisites\nand Verify notes. These are public guidance. A run always requires root\nand records an attempt even for a read-only body.\nRoot actions and probes receive machine.developer in OUTPOST_DEVELOPER\neven before the account exists. Developer scripts use USER.\n"
+    },
+    {
+      "name": "DeveloperOperation",
+      "kind": "func",
+      "decl": "func DeveloperOperation(name, summary string, timeout time.Duration, body string) Script",
+      "doc": "DeveloperOperation declares a script that runs as the configured developer only on request.\n"
+    },
+    {
+      "name": "RootOperation",
+      "kind": "func",
+      "decl": "func RootOperation(name, summary string, timeout time.Duration, body string) Script",
+      "doc": "RootOperation declares a script that runs as root only on request.\nIts body can read the configured developer name from OUTPOST_DEVELOPER.\n"
+    },
+    {
+      "name": "System",
+      "kind": "type",
+      "decl": "type System = system.System",
+      "doc": "System adds filesystem changes and root and developer commands to Facts for Apply.\n"
+    },
+    {
+      "name": "Tool",
+      "kind": "type",
+      "decl": "type Tool = system.Tool",
+      "doc": "Tool identifies a pinned release by Name and Version. Format is \"raw\", \"gz\" or\n\"tar.gz\". AMD64 and ARM64 select the asset for the corresponding architecture.\n"
+    },
+    {
+      "name": "User",
+      "kind": "type",
+      "decl": "type User = system.User",
+      "doc": "User identifies a host account by name, UID, GID, home directory and login shell.\n"
+    },
+    {
+      "name": "Validation",
+      "kind": "type",
+      "decl": "type Validation = resources.Validation",
+      "doc": "Validation declares the candidate path, validator command and public summary.\nBefore optionally checks a prerequisite at apply before invoking the validator.\n"
+    }
+  ],
+  "resources": [
+    {
+      "name": "ErrCreationConflict",
+      "kind": "var",
+      "decl": "var ErrCreationConflict = errors.New(\"a file now exists where the plan showed a creation. Run plan again.\")",
+      "doc": "ErrCreationConflict reports a planned creation that now needs replacement.\n"
+    },
+    {
+      "name": "ApplyPlanned",
+      "kind": "func",
+      "decl": "func ApplyPlanned(ctx context.Context, s system.System, r Resource, reviewed Inspection) error",
+      "doc": "ApplyPlanned carries the original review through wrappers to the final write.\n"
+    },
+    {
+      "name": "CheckDestinations",
+      "kind": "func",
+      "decl": "func CheckDestinations(components []Component) error",
+      "doc": "CheckDestinations rejects overlapping file declarations even behind guards.\nGuard results can change between inspections.\n"
+    },
+    {
+      "name": "Command",
+      "kind": "func",
+      "decl": "func Command(\n\tctx context.Context, s system.System, timeout time.Duration, step string, argv []string,\n) error",
+      "doc": "Command runs a checked argument vector and reports a failed step.\n"
+    },
+    {
+      "name": "ReportPackages",
+      "kind": "func",
+      "decl": "func ReportPackages(f system.Facts, components []Component) system.Facts",
+      "doc": "ReportPackages combines explicit package lists. Never look through a guard.\n"
+    },
+    {
+      "name": "RootKeyLogin",
+      "kind": "func",
+      "decl": "func RootKeyLogin(f system.Facts) string",
+      "doc": "RootKeyLogin reports why root has no supported plain login key, or an empty string when it has one.\n"
+    },
+    {
+      "name": "RootSSHSettings",
+      "kind": "func",
+      "decl": "func RootSSHSettings(s system.Facts) map[string]string",
+      "doc": "RootSSHSettings reads effective settings for root when sshd can evaluate them.\n"
+    },
+    {
+      "name": "Vectors",
+      "kind": "func",
+      "decl": "func Vectors(r Resource) (root, dev [][]string)",
+      "doc": "Vectors returns the exact root and developer command vectors declared by r.\nA resource without command declarations returns two nil slices.\n"
+    },
+    {
+      "name": "Account",
+      "kind": "type",
+      "decl": "type Account struct {\n\t// Config supplies the developer name and permission to create the account.\n\tConfig config.Config\n\t// SeedDigest binds the plan to the eligible key bytes without printing them.\n\tSeedDigest *[sha256.Size]byte\n}",
+      "doc": "Account preserves an existing regular developer account or creates one when configured.\n"
+    },
+    {
+      "name": "Account.Apply",
+      "kind": "func",
+      "decl": "func (a Account) Apply(ctx context.Context, s system.System) error",
+      "doc": "Apply creates a missing account and seeds qualifying keys only during that creation.\n"
+    },
+    {
+      "name": "Account.CheckNewHome",
+      "kind": "func",
+      "decl": "func (a Account) CheckNewHome(s system.Facts) error",
+      "doc": "CheckNewHome checks the destination before creating a missing developer.\n"
+    },
+    {
+      "name": "Account.ID",
+      "kind": "func",
+      "decl": "func (a Account) ID() string",
+      "doc": "ID identifies the configured developer account.\n"
+    },
+    {
+      "name": "Account.Inspect",
+      "kind": "func",
+      "decl": "func (a *Account) Inspect(s system.Facts) (bool, string, error)",
+      "doc": "Inspect describes account creation, initial key seeding, or the existing account to preserve.\n"
+    },
+    {
+      "name": "Account.InspectDetails",
+      "kind": "func",
+      "decl": "func (a *Account) InspectDetails(s system.Facts) (Inspection, error)",
+      "doc": "InspectDetails keeps an access warning visible without managing an existing account.\n"
+    },
+    {
+      "name": "Attempt",
+      "kind": "type",
+      "decl": "type Attempt struct {\n\tStarted  string `json:\"started,omitempty\"`\n\tExitCode *int   `json:\"exit_code,omitempty\"`\n\t// contains filtered or unexported fields\n}",
+      "doc": "Attempt is the validated last operation record. An empty start means never run.\nA start without an exit code means the attempt is incomplete.\n"
+    },
+    {
+      "name": "Component",
+      "kind": "type",
+      "decl": "type Component struct {\n\t// Name identifies the component in plan headings and extension resource IDs.\n\tName string\n\t// Requires lists the names of components that must come before this one.\n\tRequires []string\n\t// Resources lists the items in inspection and apply order.\n\tResources []Resource\n\t// Query admits additional read-only argument vectors for this invocation.\n\tQuery func([]string) bool\n\t// Execute admits additional root command vectors for this invocation.\n\tExecute func([]string) bool\n}",
+      "doc": "Component groups resources and the command predicates they need for one invocation.\n"
+    },
+    {
+      "name": "Inspection",
+      "kind": "type",
+      "decl": "type Inspection struct {\n\n\t// Pending reports whether apply has work to do.\n\tPending bool\n\t// Waiting marks an unmet prerequisite that apply cannot supply in this plan.\n\tWaiting bool\n\t// Attention marks a status row for a script that needs attention without an apply change.\n\tAttention bool\n\t// CreateOnly forbids replacing files when an owned file or script planned no replacement.\n\tCreateOnly bool\n\t// Skipped marks a guard that prevented inspection. Preserved marks a foreign file.\n\tSkipped, Preserved bool\n\t// Replaces marks a pending replacement of an owned file or script.\n\tReplaces bool\n\t// KeyWarning describes a missing or unavailable default developer key file.\n\tKeyWarning string\n\t// InstalledVersion comes from a verified, single managed launcher.\n\tInstalledVersion string\n\t// FirewallConfigured identifies an enabled UFW installation with checked defaults.\n\tFirewallConfigured bool\n\tScriptStatus\n\t// Message explains the inspection result or failure.\n\tMessage string\n\t// Brief abbreviates long details for compact text reports.\n\tBrief string\n\t// contains filtered or unexported fields\n}",
+      "doc": "Inspection describes the row for one resource. Pending work takes precedence over\nstatus-only attention when both apply to a script.\n"
+    },
+    {
+      "name": "Describe",
+      "kind": "func",
+      "decl": "func Describe(ctx context.Context, r Resource, f system.Facts) (Inspection, error)",
+      "doc": "Describe inspects a resource and reports its plan or status state in a single result.\n"
+    },
+    {
+      "name": "Recheck",
+      "kind": "func",
+      "decl": "func Recheck(ctx context.Context, r Resource, f system.Facts) (Inspection, error)",
+      "doc": "Recheck inspects a pending item with the apply context, including its command log for probes.\n"
+    },
+    {
+      "name": "Inspection.CheckChanges",
+      "kind": "func",
+      "decl": "func (i Inspection) CheckChanges(next Inspection) error",
+      "doc": "CheckChanges lets a pending row shrink without approving another file or package.\n"
+    },
+    {
+      "name": "Inspection.FilesOnly",
+      "kind": "func",
+      "decl": "func (i Inspection) FilesOnly(r Resource) bool",
+      "doc": "FilesOnly accepts an unavailable setup check only when publishing that check.\n"
+    },
+    {
+      "name": "Inspection.PlanDetails",
+      "kind": "func",
+      "decl": "func (i Inspection) PlanDetails() *PlanDetails",
+      "doc": "PlanDetails uses the reviewed actions without another host inspection.\n"
+    },
+    {
+      "name": "Packages",
+      "kind": "type",
+      "decl": "type Packages struct {\n\t// Names gives the package names in their requested order.\n\tNames []string\n\t// BeforeInstall rechecks prerequisites that must hold after the apt refresh.\n\tBeforeInstall func(system.Facts) error\n}",
+      "doc": "Packages installs the requested apt packages that are missing from the host.\n"
+    },
+    {
+      "name": "Packages.Apply",
+      "kind": "func",
+      "decl": "func (p Packages) Apply(ctx context.Context, s system.System) error",
+      "doc": "Apply refreshes apt lists, rechecks missing packages, and requests them with removal disabled.\n"
+    },
+    {
+      "name": "Packages.ID",
+      "kind": "func",
+      "decl": "func (Packages) ID() string",
+      "doc": "ID returns the stock package resource ID.\n"
+    },
+    {
+      "name": "Packages.Inspect",
+      "kind": "func",
+      "decl": "func (p Packages) Inspect(s system.Facts) (bool, string, error)",
+      "doc": "Inspect reports missing packages and stops on an ambiguous dpkg state.\n"
+    },
+    {
+      "name": "Packages.InspectDetails",
+      "kind": "func",
+      "decl": "func (p Packages) InspectDetails(s system.Facts) (Inspection, error)",
+      "doc": "InspectDetails retains the exact names behind the displayed request.\n"
+    },
+    {
+      "name": "PlanDetails",
+      "kind": "type",
+      "decl": "type PlanDetails struct {\n\tCreateFiles       []string `json:\"create_files,omitempty\"`\n\tReplaceFiles      []string `json:\"replace_files,omitempty\"`\n\tRequestedPackages []string `json:\"requested_packages,omitempty\"`\n\tMayRunSetup       bool     `json:\"may_run_setup,omitempty\"`\n}",
+      "doc": "PlanDetails describes direct requests. Setup and package dependencies can do more.\n"
+    },
+    {
+      "name": "Resource",
+      "kind": "type",
+      "decl": "type Resource interface {\n\t// ID returns a stable name for use in plans, progress messages and errors.\n\tID() string\n\t// Inspect reads the current state and explains what apply would do. A false result\n\t// also covers items deliberately left alone. An error stops the plan.\n\tInspect(system.Facts) (missing bool, message string, err error)\n\t// Apply performs the change after the engine rechecks the item under the apply lock.\n\tApply(context.Context, system.System) error\n}",
+      "doc": "Resource describes one item in a plan. Implementations must support repeated inspection.\n"
+    },
+    {
+      "name": "Unless",
+      "kind": "func",
+      "decl": "func Unless(r Resource, skip func(system.Facts) (string, error)) Resource",
+      "doc": "Unless reports r as present while skip returns a reason. The guard runs during inspection,\nincluding the engine's recheck before apply.\n"
+    },
+    {
+      "name": "WaitFor",
+      "kind": "func",
+      "decl": "func WaitFor(r Resource, check func(system.Facts) (string, error)) Resource",
+      "doc": "WaitFor keeps an unmet prerequisite visible without scheduling the resource.\n"
+    },
+    {
+      "name": "WithID",
+      "kind": "func",
+      "decl": "func WithID(r Resource, id string) Resource",
+      "doc": "WithID changes a resource's plan ID and forwards its operations and command declarations.\n"
+    },
+    {
+      "name": "RootFile",
+      "kind": "type",
+      "decl": "type RootFile struct {\n\t// Path is the clean absolute destination.\n\tPath string\n\t// Content holds the exact bytes to publish.\n\tContent string\n\t// Mode defaults to 0644 and may use any bits in 0755.\n\tMode fs.FileMode\n\t// Replace allows missing parents to be created and eligible files to be updated.\n\t// An eligible file is regular, owned by root:root, and has a single link.\n\tReplace bool\n\t// Validation runs before publication for a validated owned file.\n\tValidation *Validation\n\t// Then lists the root commands to run in order after a successful write.\n\tThen [][]string\n}",
+      "doc": "RootFile publishes a root-owned file under trusted directories. By default the parent\nmust exist and an occupied path is preserved.\n"
+    },
+    {
+      "name": "RootFile.Apply",
+      "kind": "func",
+      "decl": "func (r RootFile) Apply(ctx context.Context, s system.System) error",
+      "doc": "Apply publishes the file and runs its follow-ups. Replacement requires a fresh\ninspection so a matching or ineligible file can be skipped.\n"
+    },
+    {
+      "name": "RootFile.FilePaths",
+      "kind": "func",
+      "decl": "func (r RootFile) FilePaths() []string",
+      "doc": ""
+    },
+    {
+      "name": "RootFile.ID",
+      "kind": "func",
+      "decl": "func (r RootFile) ID() string",
+      "doc": "ID identifies the file by its destination.\n"
+    },
+    {
+      "name": "RootFile.Inspect",
+      "kind": "func",
+      "decl": "func (r RootFile) Inspect(f system.Facts) (bool, string, error)",
+      "doc": "Inspect reports absent files and eligible replacements as pending. The plan explains\nwhether an existing entry matches or will be left alone.\n"
+    },
+    {
+      "name": "RootFile.SkipIfOccupied",
+      "kind": "func",
+      "decl": "func (r RootFile) SkipIfOccupied(f system.Facts) (present bool, reason string, err error)",
+      "doc": "SkipIfOccupied reports whether the file is present and gives a skip reason for a foreign entry.\n"
+    },
+    {
+      "name": "RootFile.Vectors",
+      "kind": "func",
+      "decl": "func (r RootFile) Vectors() ([][]string, [][]string)",
+      "doc": "Vectors declares the follow-up commands for root execution.\n"
+    },
+    {
+      "name": "Script",
+      "kind": "type",
+      "decl": "type Script struct {\n\t// Kind is setup, operation or check.\n\tKind string\n\t// Name is local to the component until binding qualifies it.\n\tName string\n\t// Summary describes the action in the plan.\n\tSummary string\n\t// Body contains the executable bytes, starting with the interpreter line.\n\tBody string\n\t// As selects the root or developer identity.\n\tAs string\n\t// Check contains the companion probe. Setup requires one and operations may supply one.\n\tCheck string\n\t// Timeout bounds each action or check call.\n\tTimeout time.Duration\n\t// Effect describes the operation body only. A run also records the attempt.\n\tEffect string\n\t// Stdin and Output describe the streams, including any sensitive output.\n\tStdin, Output string\n\t// Prerequisites and Verify describe what to check before and after a run.\n\tPrerequisites, Verify string\n\t// contains filtered or unexported fields\n}",
+      "doc": "Script declares the executable files, identity and checks for one compiled extension action.\nBindScript qualifies its name and binds a copy for the current invocation.\n"
+    },
+    {
+      "name": "BindScript",
+      "kind": "func",
+      "decl": "func BindScript(\n\tr Resource, component string, ctx context.Context, command, newDeveloper string,\n\tdeclared map[string]*Script,\n) (*Script, error)",
+      "doc": "BindScript validates a declaration and binds a copy with its enclosing guards.\nA non-nil catalog requires a match with the validated zero-config declaration.\nIt returns nil without an error for other resource types.\n"
+    },
+    {
+      "name": "Script.Apply",
+      "kind": "func",
+      "decl": "func (s Script) Apply(ctx context.Context, host system.System) error",
+      "doc": "Apply publishes declared files and runs setup when its check is unmet.\n"
+    },
+    {
+      "name": "Script.AttemptPath",
+      "kind": "func",
+      "decl": "func (s Script) AttemptPath() string",
+      "doc": "AttemptPath returns the last-attempt record path for the bound operation.\n"
+    },
+    {
+      "name": "Script.Attention",
+      "kind": "func",
+      "decl": "func (s Script) Attention() bool",
+      "doc": "Attention reports whether the most recent status inspection found no actionable work.\nIt distinguishes status-only attention when Inspect returned true.\n"
+    },
+    {
+      "name": "Script.BindCalls",
+      "kind": "func",
+      "decl": "func (s Script) BindCalls(\n\tb system.ScriptBinder, developer string, streams *system.Streams, action, probe bool,\n)",
+      "doc": "BindCalls obtains the authorized action and probe calls for this invocation.\nOnly the action receives the caller's streams.\n"
+    },
+    {
+      "name": "Script.ID",
+      "kind": "func",
+      "decl": "func (s Script) ID() string",
+      "doc": "ID returns the declaration's name, qualified by the component after binding.\n"
+    },
+    {
+      "name": "Script.Inspect",
+      "kind": "func",
+      "decl": "func (s Script) Inspect(f system.Facts) (bool, string, error)",
+      "doc": "Inspect describes the files, setup work and status attention for the bound command.\n"
+    },
+    {
+      "name": "Script.LastAttempt",
+      "kind": "func",
+      "decl": "func (s Script) LastAttempt(f system.Facts) (string, bool, error)",
+      "doc": "LastAttempt reads the operation's start and exit record. The bool flags an incomplete\nor unsuccessful attempt. An operation without a record reports \"never\".\n"
+    },
+    {
+      "name": "Script.Run",
+      "kind": "func",
+      "decl": "func (s Script) Run(ctx context.Context, host system.System) (int, error)",
+      "doc": "Run rechecks the files and returns the action's exit code. A named operation requires\nexact files. During apply, files may be published and a successful setup must pass its check.\n"
+    },
+    {
+      "name": "Script.SameDeclaration",
+      "kind": "func",
+      "decl": "func (s Script) SameDeclaration(other Script) bool",
+      "doc": "SameDeclaration compares the compiled fields independently of their invocation bindings.\n"
+    },
+    {
+      "name": "ScriptStatus",
+      "kind": "type",
+      "decl": "type ScriptStatus struct {\n\tScriptKind string   `json:\"script_kind,omitempty\"`\n\tAs         string   `json:\"as,omitempty\"`\n\tCheck      string   `json:\"check,omitempty\"`\n\tLast       *Attempt `json:\"last,omitempty\"`\n\t// HistoryOnly marks a completed failure as the sole reason for attention.\n\tHistoryOnly bool `json:\"history_only,omitempty\"`\n}",
+      "doc": "ScriptStatus contains only reportable script fields, including the identity\nof a guarded script. Check and Last are present only when assessed.\n"
+    },
+    {
+      "name": "Symlink",
+      "kind": "type",
+      "decl": "type Symlink struct {\n\t// Path is the location of the link.\n\tPath string\n\t// Target is the expected link text and must exist before creation.\n\tTarget string\n}",
+      "doc": "Symlink creates a link in a trusted directory and preserves existing entries.\n"
+    },
+    {
+      "name": "Symlink.Apply",
+      "kind": "func",
+      "decl": "func (l Symlink) Apply(_ context.Context, s system.System) error",
+      "doc": "Apply rechecks the path and creates the link exclusively if the target exists.\n"
+    },
+    {
+      "name": "Symlink.ID",
+      "kind": "func",
+      "decl": "func (l Symlink) ID() string",
+      "doc": "ID identifies the link by its path in the core component.\n"
+    },
+    {
+      "name": "Symlink.Inspect",
+      "kind": "func",
+      "decl": "func (l Symlink) Inspect(s system.Facts) (bool, string, error)",
+      "doc": "Inspect distinguishes an absent path, a matching link and a preserved foreign entry.\n"
+    },
+    {
+      "name": "Validation",
+      "kind": "type",
+      "decl": "type Validation struct {\n\tCandidate string                   // Absolute path of a matching owned file.\n\tCommand   []string                 // Fixed root vector including Candidate.\n\tSummary   string                   // Public description of the change.\n\tBefore    func(system.Facts) error // Optional read-only prerequisite at apply.\n}",
+      "doc": "Validation checks an installed candidate before publishing the same bytes.\n"
+    }
+  ],
+  "system": [
+    {
+      "name": "InspectionLimit",
+      "kind": "const",
+      "decl": "const InspectionLimit = 8 << 20",
+      "doc": "InspectionLimit caps file reads and each captured command output stream, in bytes.\n"
+    },
+    {
+      "name": "PackageFormat",
+      "kind": "const",
+      "decl": "const PackageFormat = \"${Package}\\t${db:Status-Abbrev}\\t${Version}\\n\"",
+      "doc": "PackageFormat requests the package name, three status columns and version from dpkg-query.\n"
+    },
+    {
+      "name": "ErrReadOnly, ErrLocked, ErrUnsupported, ErrInspectionLimit",
+      "kind": "var",
+      "decl": "var (\n\t// ErrReadOnly reports that the requested operation is unavailable for inspection.\n\tErrReadOnly = errors.New(\"command refused on a read-only system\")\n\t// ErrLocked reports contention for the apply or operation lock.\n\tErrLocked = errors.New(\"another apply holds the lock\")\n\t// ErrUnsupported reports that the host cannot perform the requested operation.\n\tErrUnsupported = errors.New(\"host inspection requires Linux\")\n\t// ErrInspectionLimit reports a regular file larger than InspectionLimit.\n\tErrInspectionLimit = errors.New(\"file exceeds inspection limit\")\n)",
+      "doc": ""
+    },
+    {
+      "name": "AllowsDeveloperQuery",
+      "kind": "func",
+      "decl": "func AllowsDeveloperQuery(u User, argv []string) bool",
+      "doc": "AllowsDeveloperQuery checks the read vector and the path in the developer's home.\n"
+    },
+    {
+      "name": "AllowsDeveloperWrite",
+      "kind": "func",
+      "decl": "func AllowsDeveloperWrite(u User, argv []string, stdin []byte) bool",
+      "doc": "AllowsDeveloperWrite checks the home operation, its paths and whether it may take stdin.\n"
+    },
+    {
+      "name": "AptConfig",
+      "kind": "func",
+      "decl": "func AptConfig() []string",
+      "doc": ""
+    },
+    {
+      "name": "AptInstall",
+      "kind": "func",
+      "decl": "func AptInstall(names ...string) []string",
+      "doc": "AptInstall requests only the named packages and their dependencies, without removal.\n"
+    },
+    {
+      "name": "AptPending",
+      "kind": "func",
+      "decl": "func AptPending() []string",
+      "doc": "AptPending lists upgrade candidates and apt itself, so missing indexes cannot\nlook like a clean report. Keep both caches in memory and take no locks.\n"
+    },
+    {
+      "name": "AptUpdate",
+      "kind": "func",
+      "decl": "func AptUpdate() []string",
+      "doc": ""
+    },
+    {
+      "name": "Architecture",
+      "kind": "func",
+      "decl": "func Architecture(s Facts) (string, bool)",
+      "doc": "Architecture reads the host's package architecture, independent of the binary's target.\n"
+    },
+    {
+      "name": "CheckWrite",
+      "kind": "func",
+      "decl": "func CheckWrite(s Facts, path string, missingParents bool) error",
+      "doc": "CheckWrite requires root, a clean absolute destination and trusted parent directories.\n"
+    },
+    {
+      "name": "DeveloperVector",
+      "kind": "func",
+      "decl": "func DeveloperVector(u User, argv []string) []string",
+      "doc": "DeveloperVector builds the logged runuser command for an admitted developer vector.\nIt returns nil if the vector or the supplied account is unsuitable.\n"
+    },
+    {
+      "name": "DiskStats",
+      "kind": "func",
+      "decl": "func DiskStats(s Facts, path string) (uint64, int, int, error)",
+      "doc": "DiskStats adds space and inode usage for doctor without extending the public Facts interface.\n"
+    },
+    {
+      "name": "FailedUnits",
+      "kind": "func",
+      "decl": "func FailedUnits() []string",
+      "doc": "FailedUnits requests only the system manager's count, without unit names or diagnostics.\n"
+    },
+    {
+      "name": "FilterChains",
+      "kind": "func",
+      "decl": "func FilterChains() []string",
+      "doc": "FilterChains requests chain metadata without rules, addresses or counters.\n"
+    },
+    {
+      "name": "InterruptContext",
+      "kind": "func",
+      "decl": "func InterruptContext() (context.Context, context.CancelFunc)",
+      "doc": "InterruptContext cancels on SIGINT and SIGTERM. A hangup must not kill a running\ncommand, so SIGHUP and SIGPIPE are ignored here and in every command started later.\n"
+    },
+    {
+      "name": "IsReport",
+      "kind": "func",
+      "decl": "func IsReport(f Facts) bool",
+      "doc": "IsReport distinguishes plan and status from apply's read-only inspections.\n"
+    },
+    {
+      "name": "LauncherVersion",
+      "kind": "func",
+      "decl": "func LauncherVersion(t Tool, member, target string) string",
+      "doc": "LauncherVersion matches this tool's release directory and architecture-specific\nmember. Some archives also include the installed version in the member path.\n"
+    },
+    {
+      "name": "LogCommand",
+      "kind": "func",
+      "decl": "func LogCommand(ctx context.Context, argv []string) error",
+      "doc": "LogCommand passes argv to the recorder attached to ctx, if any.\n"
+    },
+    {
+      "name": "LoginShell",
+      "kind": "func",
+      "decl": "func LoginShell(s Facts, u User) (bool, error)",
+      "doc": "LoginShell reports whether the account names an executable login shell.\nThe false, nologin and true programs mark accounts without an interactive shell.\n"
+    },
+    {
+      "name": "ManagedExecutable",
+      "kind": "func",
+      "decl": "func ManagedExecutable(f Facts, target string) bool",
+      "doc": "ManagedExecutable verifies a published tool and the developer's path to it.\n"
+    },
+    {
+      "name": "MissingPackages",
+      "kind": "func",
+      "decl": "func MissingPackages(s Facts, names []string) ([]string, error)",
+      "doc": "MissingPackages returns missing packages in declaration order, even when dpkg sorts the rows.\n"
+    },
+    {
+      "name": "PackageAudit",
+      "kind": "func",
+      "decl": "func PackageAudit() []string",
+      "doc": ""
+    },
+    {
+      "name": "PackageLookup",
+      "kind": "func",
+      "decl": "func PackageLookup(names ...string) []string",
+      "doc": "PackageLookup builds the exact status query used by the host and fake.\n"
+    },
+    {
+      "name": "PackageStatus",
+      "kind": "func",
+      "decl": "func PackageStatus(s Facts, pkg string) (bool, error)",
+      "doc": "PackageStatus reports whether pkg is installed.\nIt returns an error for an ambiguous response or an incomplete package state.\n"
+    },
+    {
+      "name": "PathChain",
+      "kind": "func",
+      "decl": "func PathChain(path string) []string",
+      "doc": "PathChain lists a canonical absolute path and its ancestors, root first.\n"
+    },
+    {
+      "name": "RejectsRootVector",
+      "kind": "func",
+      "decl": "func RejectsRootVector(argv []string) bool",
+      "doc": "RejectsRootVector reports whether an active invocation excludes argv from root execution.\n"
+    },
+    {
+      "name": "RootScriptDeveloper",
+      "kind": "func",
+      "decl": "func RootScriptDeveloper(ctx context.Context) string",
+      "doc": "RootScriptDeveloper returns the configured name during a root script call.\n"
+    },
+    {
+      "name": "RunID",
+      "kind": "func",
+      "decl": "func RunID() string",
+      "doc": "RunID returns a random identifier for a new log or staging path.\n"
+    },
+    {
+      "name": "SeedAuthorizedKeys",
+      "kind": "func",
+      "decl": "func SeedAuthorizedKeys(ctx context.Context, s System, u User, data []byte) error",
+      "doc": "SeedAuthorizedKeys reserves .ssh with one exclusive mkdir as the developer.\nOnly the caller that created the directory may write the initial key file.\n"
+    },
+    {
+      "name": "SetCommands",
+      "kind": "func",
+      "decl": "func SetCommands(query, execute, dev func([]string) bool)",
+      "doc": "SetCommands registers the additional predicates for one CLI invocation.\nThe CLI serializes invocations and clears these predicates when it returns.\n"
+    },
+    {
+      "name": "TrustedDirectory",
+      "kind": "func",
+      "decl": "func TrustedDirectory(s Facts, path string, allowMissing bool) error",
+      "doc": "TrustedDirectory checks canonical absolute directory components. Missing trailing\ncomponents may be created below the last verified root-only parent.\n"
+    },
+    {
+      "name": "TrustedSearchPath",
+      "kind": "func",
+      "decl": "func TrustedSearchPath(s Facts, path string, allowMissing bool) error",
+      "doc": "TrustedSearchPath additionally requires traversal for users outside the owning group.\n"
+    },
+    {
+      "name": "ValidTarget",
+      "kind": "func",
+      "decl": "func ValidTarget(path string) bool",
+      "doc": "ValidTarget reports whether path is absolute, lexically clean and strictly below /.\n"
+    },
+    {
+      "name": "WithCommandLog",
+      "kind": "func",
+      "decl": "func WithCommandLog(ctx context.Context, record func([]string) error) context.Context",
+      "doc": "WithCommandLog attaches a recorder for command vectors to ctx.\n"
+    },
+    {
+      "name": "Asset",
+      "kind": "type",
+      "decl": "type Asset struct {\n\t// URL is the HTTPS download location. SHA256 is the expected hexadecimal digest.\n\tURL, SHA256 string\n\t// Launchers maps each command name to its relative path inside the release.\n\tLaunchers map[string]string\n}",
+      "doc": "Asset describes a pinned download and the files to expose as commands.\n"
+    },
+    {
+      "name": "ToolAsset",
+      "kind": "func",
+      "decl": "func ToolAsset(t Tool, arch string) (Asset, bool)",
+      "doc": "ToolAsset selects the pinned asset for a supported dpkg architecture.\n"
+    },
+    {
+      "name": "Facts",
+      "kind": "type",
+      "decl": "type Facts interface {\n\t// OS returns the operating system name used by Go.\n\tOS() string\n\t// ReadFile follows links and reads a regular file up to InspectionLimit bytes.\n\tReadFile(path string) ([]byte, error)\n\t// Stat follows the final symlink when reading metadata.\n\tStat(path string) (File, error)\n\t// Lstat reads metadata for the final entry itself.\n\tLstat(path string) (File, error)\n\t// Readlink returns the target stored in a symbolic link.\n\tReadlink(path string) (string, error)\n\t// Resolve follows links and returns an absolute path.\n\tResolve(path string) (string, error)\n\t// Executable returns the path to the running binary. Linux verifies its inode.\n\tExecutable() (string, error)\n\n\t// LookupUser looks up an account by login name.\n\tLookupUser(name string) (User, error)\n\t// LookupUID looks up an account by numeric user ID.\n\tLookupUID(uid int) (User, error)\n\t// Users lists accounts visible through the host's account database.\n\tUsers() ([]User, error)\n\t// Euid returns the effective user ID of the caller.\n\tEuid() int\n\n\t// DiskUsage returns the available bytes on the filesystem containing path.\n\tDiskUsage(path string) (uint64, error)\n\t// Getenv returns a variable's value and whether it is set.\n\tGetenv(key string) (string, bool)\n\t// IsTerminal reports whether w refers to a terminal.\n\tIsTerminal(w io.Writer) bool\n\t// Now returns the host's current time.\n\tNow() time.Time\n\n\t// Query runs an admitted inspection command with its literal arguments.\n\tQuery(argv ...string) Result\n\t// DevQuery inspects a path in the developer's home as that account.\n\tDevQuery(developer User, argv ...string) Result\n}",
+      "doc": "Facts supplies file, account and command observations to inspections.\n"
+    },
+    {
+      "name": "NewReadOnly",
+      "kind": "func",
+      "decl": "func NewReadOnly(s Facts) Facts",
+      "doc": "NewReadOnly exposes only Facts and enforces the query policy before forwarding calls.\n"
+    },
+    {
+      "name": "ReportFacts",
+      "kind": "func",
+      "decl": "func ReportFacts(s Facts) Facts",
+      "doc": "ReportFacts shares package observations and protected home entry checks within one report.\n"
+    },
+    {
+      "name": "WithReportPackages",
+      "kind": "func",
+      "decl": "func WithReportPackages(s Facts, groups [][]string) Facts",
+      "doc": "WithReportPackages shares one validated lookup across unguarded declarations.\nKeep speculative failures out of the cache so each resource can report its own error.\n"
+    },
+    {
+      "name": "File",
+      "kind": "type",
+      "decl": "type File struct {\n\t// Mode holds the file type and permission bits.\n\tMode fs.FileMode\n\t// UID and GID identify the owner and group.\n\tUID, GID int\n\t// Links counts the hard links to the inode.\n\tLinks uint64\n\t// Inode and ChangedNS distinguish atomic publications with identical content.\n\tInode     uint64\n\tChangedNS int64\n}",
+      "doc": "File describes the metadata used to inspect ownership, type and permissions.\n"
+    },
+    {
+      "name": "File.RootOwnedFile",
+      "kind": "func",
+      "decl": "func (f File) RootOwnedFile() bool",
+      "doc": "RootOwnedFile reports whether f is a regular file owned by UID and GID 0 with one link.\n"
+    },
+    {
+      "name": "Result",
+      "kind": "type",
+      "decl": "type Result struct {\n\t// Code is the exit status. Some queries use 1 for a negative answer.\n\t// A boundary refusal uses -1.\n\tCode int\n\t// Out holds captured standard output.\n\tOut string\n\t// Err holds captured standard error or a boundary diagnostic.\n\tErr string\n}",
+      "doc": "Result carries the status and output of a command.\n"
+    },
+    {
+      "name": "HomeLink",
+      "kind": "func",
+      "decl": "func HomeLink(f Facts, u User) Result",
+      "doc": "HomeLink checks the home entry as the developer. Only reuse a negative\nresult when the developer cannot replace that entry. Members of the home\nand every apply inspection always get fresh checks.\n"
+    },
+    {
+      "name": "ScriptBinder",
+      "kind": "type",
+      "decl": "type ScriptBinder interface {\n\t// BindScript selects root for an empty developer name. Nil streams bind a silent\n\t// probe. Supplying streams binds an action that requires a root caller.\n\tBindScript(path, developer string, timeout time.Duration, streams *Streams) ScriptCall\n}",
+      "doc": "ScriptBinder binds compiled script paths to the identity and streams for a call.\n"
+    },
+    {
+      "name": "ScriptCall",
+      "kind": "type",
+      "decl": "type ScriptCall func(context.Context) (int, error)",
+      "doc": "ScriptCall invokes a bound script and returns its status or an invocation error.\n"
+    },
+    {
+      "name": "BindIdentity",
+      "kind": "func",
+      "decl": "func BindIdentity(f Facts, path, developer string, action bool,\n\tstart func(context.Context, []string) (int, error),\n) ScriptCall",
+      "doc": "BindIdentity captures a compiled path and resolves its account at each call.\nAn earlier resource may create the developer after the script is bound.\n"
+    },
+    {
+      "name": "BindRootScript",
+      "kind": "func",
+      "decl": "func BindRootScript(b ScriptBinder, path, developer string, timeout time.Duration, streams *Streams) ScriptCall",
+      "doc": "BindRootScript keeps the configured name local to the call. The empty identity\nstill requires root and skips the developer account lookup.\n"
+    },
+    {
+      "name": "Streams",
+      "kind": "type",
+      "decl": "type Streams struct {\n\t// In supplies the child's standard input.\n\tIn io.Reader\n\t// Out and Err receive the child's standard output and standard error.\n\tOut, Err io.Writer\n}",
+      "doc": "Streams carries the raw standard streams for a compiled script action.\n"
+    },
+    {
+      "name": "System",
+      "kind": "type",
+      "decl": "type System interface {\n\tFacts\n\n\t// ExecuteContext runs an admitted root command for up to timeout.\n\t// Its result carries the command status and output. A failure also returns an error.\n\tExecuteContext(ctx context.Context, argv []string, timeout time.Duration) (Result, error)\n\t// AcquireLock takes a nonblocking exclusive lock. Close the handle to release it.\n\tAcquireLock(path string) (io.Closer, error)\n\t// NewLog creates a root-owned 0640 log exclusively.\n\tNewLog(path string) (io.WriteCloser, error)\n\t// WriteFileAtomic publishes data at path. Replacement requires a root-owned,\n\t// single-link regular file and returns fs.ErrNotExist if path is missing.\n\t// Creation returns fs.ErrExist if another entry takes its place.\n\tWriteFileAtomic(path string, data []byte, mode fs.FileMode, replace bool) error\n\t// SymlinkAtomic creates a symlink at path pointing to target. Linux requires\n\t// an absolute target and replace set to false.\n\tSymlinkAtomic(path, target string, replace bool) error\n\t// MkdirAll creates missing directories below trusted parents with the requested mode.\n\tMkdirAll(path string, mode fs.FileMode) error\n\t// CreateAuthorizedKeys seeds the new developer's .ssh directory with the supplied keys.\n\tCreateAuthorizedKeys(ctx context.Context, developer User, data []byte) error\n\t// DevRun runs a fixed home operation as the developer. Only dd accepts stdin.\n\tDevRun(ctx context.Context, developer User, stdin []byte, argv ...string) error\n\t// DevExecute runs a declared command as the developer. Command failures return\n\t// both the command result and an error.\n\tDevExecute(ctx context.Context, developer User, argv []string, timeout time.Duration) (Result, error)\n\t// InstallTool verifies and publishes the host architecture's pinned asset and launchers.\n\tInstallTool(ctx context.Context, tool Tool) error\n}",
+      "doc": "System adds changes to the host, its files and the developer's home.\n"
+    },
+    {
+      "name": "New",
+      "kind": "func",
+      "decl": "func New() System",
+      "doc": "New returns the Linux host and sets the process umask to 022.\n"
+    },
+    {
+      "name": "WithQueryContext",
+      "kind": "func",
+      "decl": "func WithQueryContext(s System, ctx context.Context) System",
+      "doc": "WithQueryContext passes cancellation and any command log to host queries.\n"
+    },
+    {
+      "name": "Tool",
+      "kind": "type",
+      "decl": "type Tool struct {\n\t// Name and Version identify the release directory.\n\tName, Version string\n\t// Format is the payload format (raw, gz or tar.gz).\n\tFormat string\n\t// AMD64 and ARM64 hold the asset pins for the supported architectures.\n\tAMD64, ARM64 Asset\n}",
+      "doc": "Tool pins a release and its architecture-specific downloads.\n"
+    },
+    {
+      "name": "LatestTool",
+      "kind": "func",
+      "decl": "func LatestTool(ctx context.Context, s System, t Tool) (Tool, error)",
+      "doc": "LatestTool resolves one host-specific pin for the entire upgrade, including\nthe locked recheck. No lookup is available through the read-only Facts API.\n"
+    },
+    {
+      "name": "ToolUpgrade",
+      "kind": "type",
+      "decl": "type ToolUpgrade struct {\n\tTool\n\tAsset\n\tLauncher, From, To string\n}",
+      "doc": "ToolUpgrade describes the single launcher an explicit Workbench upgrade can switch.\n"
+    },
+    {
+      "name": "InspectUpgrade",
+      "kind": "func",
+      "decl": "func InspectUpgrade(f Facts, t Tool) (ToolUpgrade, error)",
+      "doc": "InspectUpgrade accepts the exact installation layout published by InstallTool.\n"
+    },
+    {
+      "name": "ToolUpgrade.Recheck",
+      "kind": "func",
+      "decl": "func (u ToolUpgrade) Recheck(f Facts) error",
+      "doc": "Recheck binds the write to the reviewed pair of releases and the same architecture.\n"
+    },
+    {
+      "name": "User",
+      "kind": "type",
+      "decl": "type User struct {\n\t// Name is the account's login name.\n\tName string\n\t// UID and GID are the numeric user ID and primary group ID.\n\tUID, GID int\n\t// Home and Shell are the account's home directory and login shell.\n\tHome, Shell string\n}",
+      "doc": "User identifies an account as reported by the host's account database.\n"
+    }
+  ],
+  "testsupport": [
+    {
+      "name": "InstalledFiles",
+      "kind": "func",
+      "decl": "func InstalledFiles(f *Fake) []string",
+      "doc": "InstalledFiles lists final path, UID:GID, mode and SHA-256 in write order.\nCall after a successful fake apply with synthetic inputs and a fresh call log.\n"
+    },
+    {
+      "name": "Run",
+      "kind": "func",
+      "decl": "func Run(\n\targs []string, f *Fake, in io.Reader, out, stderr io.Writer,\n\textra ...func(outpost.Config) outpost.Component,\n) int",
+      "doc": "Run invokes the CLI on f with the supplied streams and returns its exit code.\nA test can capture stdout and stderr separately and check the recorded host calls.\n\n\thost := testsupport.Ubuntu()\n\tvar stdout, stderr bytes.Buffer\n\tcode := testsupport.Run([]string{\"version\"}, host, nil, &stdout, &stderr, webapp)\n\tif code != 0 || len(host.Mutations()) != 0 {\n\t\tt.Fatalf(\"exit %d, mutations %v, stderr %s\", code, host.Mutations(), &stderr)\n\t}\n"
+    },
+    {
+      "name": "RunForMachine",
+      "kind": "func",
+      "decl": "func RunForMachine(\n\tname string, args []string, f *Fake, in io.Reader, out, stderr io.Writer,\n\textra ...func(outpost.Config) outpost.Component,\n) int",
+      "doc": "RunForMachine exercises the same claim checks as outpost.MainForMachine.\n"
+    },
+    {
+      "name": "Fake",
+      "kind": "type",
+      "decl": "type Fake = systemtest.Fake",
+      "doc": "Fake records host calls while keeping files, accounts and command results in memory.\nUse [New], [Ubuntu], [FreshCloud] or [Workbench] to initialize a fixture and Mutations to inspect attempted writes.\n"
+    },
+    {
+      "name": "FreshCloud",
+      "kind": "func",
+      "decl": "func FreshCloud() *Fake",
+      "doc": "FreshCloud returns a root-only Ubuntu 26.04 amd64 fixture without an Outpost\nconfiguration. It models the stock first install, including creation of dev\nfrom a synthetic SSH key. Extension scripts still need their own fixtures.\n"
+    },
+    {
+      "name": "New",
+      "kind": "func",
+      "decl": "func New() *Fake",
+      "doc": "New returns a Linux fake with an empty root directory and initialized fixture maps.\n"
+    },
+    {
+      "name": "Ubuntu",
+      "kind": "func",
+      "decl": "func Ubuntu() *Fake",
+      "doc": "Ubuntu returns an Ubuntu 26.04 amd64 fake with root and dev accounts, a minimal\nconfiguration and scripted system queries.\n"
+    },
+    {
+      "name": "Workbench",
+      "kind": "func",
+      "decl": "func Workbench() *Fake",
+      "doc": "Workbench returns an [Ubuntu] fake with no pending changes under its minimal\nconfiguration. Managed launchers and home entries let tests focus on extensions.\n"
+    }
+  ]
+}

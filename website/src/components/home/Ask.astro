@@ -1,0 +1,81 @@
+---
+import { chapterBySlug, pagePath } from '../../data/handbook';
+import { places, prompts } from '../../data/prompts';
+import AskSample from './AskSample.astro';
+
+const tasks = prompts.filter(prompt => prompt.id !== 'new-server');
+---
+<section id="ask" class="wrap" aria-labelledby="ask-title">
+  <h2 id="ask-title">Keep it running by asking</h2>
+  <p class="intro">Give your coding agent a question and a place to stop. For an existing server, use the <a href={pagePath('start-with-an-agent')}>Outpost skill</a> in a checkout you trust.</p>
+  <div class="tasks">
+    <fieldset hidden class="no-print">
+      <legend class="visually-hidden">Choose a task</legend>
+      {tasks.map(({ id, task }, index) => (
+        <label>
+          <input type="radio" class="visually-hidden" name="task" value={id} aria-controls={`ask-${id}`} checked={index === 0} />
+          {task}
+        </label>
+      ))}
+    </fieldset>
+    <div>
+      {tasks.map(({ id, task, text, stops, terminal, chapter }) => (
+        <article id={`ask-${id}`} aria-labelledby={`task-${id}`}>
+          <h3 id={`task-${id}`}>{task}</h3>
+          <AskSample id={`prompt-${id}`} {text} where="Ask your agent" prompt />
+          <p>{stops}</p>
+          <h4>In a terminal</h4>
+          {terminal.note && <p>{terminal.note}</p>}
+          <AskSample id={`command-${id}`} text={terminal.commands.join('\n')} where={places[terminal.where]} />
+          <a href={pagePath(chapter)}>{chapterBySlug(chapter)!.title}</a>
+        </article>
+      ))}
+    </div>
+  </div>
+</section>
+<script>
+  const choices = document.querySelector<HTMLFieldSetElement>('#ask fieldset')!;
+  const articles = document.querySelectorAll('#ask article');
+  function selectTask() {
+    const selected = choices.querySelector('input:checked')!.getAttribute('aria-controls');
+    for (const article of articles) article.classList.toggle('selected', article.id === selected);
+  }
+  choices.addEventListener('change', selectTask);
+  selectTask();
+  choices.hidden = false;
+</script>
+<style>
+  .intro { max-width: var(--measure); margin-block: 1.125rem 2rem; }
+  .tasks { display: grid; gap: 1.5rem clamp(2rem, 5vw, 4rem); }
+  .tasks > * { min-width: 0; }
+  fieldset { margin: 0; border: 0; padding: 0; }
+  label {
+    position: relative;
+    display: flex;
+    align-items: center;
+    padding: 0.625rem 0.875rem;
+    min-height: 2.75rem;
+    border-inline-start: 2px solid var(--starbay-border);
+    cursor: pointer;
+    font: 540 1.0625rem/1.4 var(--interface);
+  }
+  label:hover { background: var(--starbay-surface); }
+  label:has(:checked) { color: var(--starbay-accent); border-color: currentColor; font-weight: 660; background: var(--tint); }
+  label:has(:focus-visible) { outline: 2px solid var(--starbay-accent); outline-offset: 2px; }
+  @media (forced-colors: active) {
+    label:has(:checked) { text-decoration: underline 2px; text-underline-offset: 0.2em; }
+  }
+  article { font-size: 1rem; line-height: 1.6; max-width: var(--measure); }
+  article + article { margin-block-start: 3rem; }
+  h3 { margin-block-end: 1rem; }
+  h4 { margin-block: 1.5rem 0.25rem; border-block-start: var(--line); padding-block-start: 1.25rem; }
+  @media screen {
+    fieldset:not([hidden]) + div article:not(.selected) { display: none; }
+    article.selected { margin: 0; }
+    .selected h3 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  }
+  @media screen and (width >= 48rem) {
+    .tasks:has(fieldset:not([hidden])) { grid-template-columns: minmax(15rem, 1fr) 2fr; }
+    label { min-height: 3.375rem; }
+  }
+</style>

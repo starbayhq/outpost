@@ -1,0 +1,109 @@
+---
+sources:
+  - internal/components/workbench.go
+  - internal/components/pins.go
+  - internal/components/home.go
+  - internal/components/bashrc.go
+  - internal/cli/configured.go
+  - docs/operations.md
+terms:
+  - id: mise
+    term: mise
+    definition: A tool that installs runtimes such as Node and selects a version according to the directory you’re working in.
+---
+
+<Lede>
+
+One project needs Node 24. You’d like to keep using Node 26 everywhere else. You can have both in the same login and let the project directory decide.
+
+</Lede>
+
+<Before>
+
+Use a fresh [developer login](/handbook/your-account-and-tools/) on the server after applying the plan. You’ll need network access to download Node. The example creates a new directory called `~/projects/pantry`.
+
+</Before>
+
+## Install the version for your account
+
+Outpost installs <Term id="mise">mise</Term> and writes your initial Node version to a file. You install Node as the developer. That distinction matters when the workbench looks complete in [status](/handbook/check-your-server/) but the shell can’t find `node`. <Source file="internal/components/workbench.go" />
+
+<Steps>
+
+1. Start at home and read the settings before downloading anything.
+
+   ```bash where="dev"
+   cd ~ && command -v mise
+   cat ~/.config/mise/config.toml
+   ```
+
+   The starter has a `[tools]` section with `node = "26.15.0"`. If you already had this file, Outpost kept it. Check what it asks for, especially if you see tools besides Node. On an existing account, review any [other settings that apply](https://mise.jdx.dev/configuration.html) in your home directory too.
+
+2. Install the missing tools you’ve reviewed.
+
+   ```bash where="dev" changes
+   cd ~ && mise install
+   ```
+
+   With no tool name, [mise install](https://mise.jdx.dev/cli/install.html) can install several tools. Starting at home keeps a project’s settings out of this step. Wait for a successful install before checking the version. [mise exec](https://mise.jdx.dev/cli/exec.html) can install missing tools, so the checks below [turn off automatic installation](https://mise.jdx.dev/dev-tools/#auto-install-mechanisms) for each command.
+
+3. Ask mise to run Node from home.
+
+   ```bash where="dev"
+   cd ~ &&
+     MISE_AUTO_INSTALL=false mise exec -- node --version
+   ```
+
+   With the unchanged starter and a successful install, expect `v26.15.0`. The command after `--` runs with mise’s choice of tools. This works even if you left the Bash <Term id="path-block">PATH block</Term> off. <Source file="docs/operations.md" />
+
+</Steps>
+
+## Give one project a different version
+
+Use a new example directory. If `pantry` already exists, the first command stops the rest of this block. Inspect that project’s configuration before running mise there. [Project settings can run code](https://mise.jdx.dev/cli/trust.html) with your permissions.
+
+```bash where="dev" changes
+mkdir ~/projects/pantry &&
+  cd ~/projects/pantry &&
+  mise use --path ./mise.toml --pin node@24
+```
+
+This asks [mise use](https://mise.jdx.dev/cli/use.html) for a release in the Node 24 series. It installs the version if needed and records the exact version in the named project file. Here `--pin` belongs to mise. Your account’s default stays in `~/.config/mise/config.toml`.
+
+```bash where="dev"
+cat ~/projects/pantry/mise.toml
+```
+
+Look for the full version number under `[tools]`. When you return to this directory, that number tells you which release to expect without having to remember what you installed.
+
+## When the shell finds a different Node version
+
+In the project, compare what Bash finds with what you asked mise to run.
+
+```bash where="dev"
+cd ~/projects/pantry &&
+  type -a node
+```
+
+The optional [PATH block](/handbook/your-account-and-tools/#how-bash-finds-a-command) puts `~/.local/share/mise/shims` on the search path. When you install Node, mise normally adds a [shim](https://mise.jdx.dev/dev-tools/shims.html) named `node` there. That command lets mise choose the executable. If Bash finds another copy first, look at the order of the directories in `PATH`. If you haven’t logged in since setup, try a new login. <Source file="internal/components/bashrc.go" />
+
+<Check>
+
+After both installs succeed, compare the two directories. Each pair of parentheses keeps the directory change within that one command.
+
+```bash where="dev"
+(cd ~/projects/pantry && MISE_AUTO_INSTALL=false mise exec -- node --version)
+(cd ~ && MISE_AUTO_INSTALL=false mise exec -- node --version)
+```
+
+The project should print the Node 24 version recorded in its file. At home you should see `v26.15.0` with the starter. If they match unexpectedly, compare the two settings files and check that the project install finished.
+
+</Check>
+
+<Recap>
+
+- Outpost supplies mise and a starter file. Your account installs the runtimes.
+- Choose a version for a project in that project’s own file.
+- Use [tool upgrades](/handbook/upgrades/) to change mise itself. An ordinary apply leaves your Node settings alone.
+
+</Recap>

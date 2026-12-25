@@ -1,0 +1,8 @@
+---
+import Plate from '../site/Plate.astro';
+
+interface Props { name: string }
+const { name } = Astro.props;
+const drawings = import.meta.glob('../../assets/art/plates/*.svg');
+---
+{drawings[`../../assets/art/plates/${name}.svg`] && <Plate {name} />}

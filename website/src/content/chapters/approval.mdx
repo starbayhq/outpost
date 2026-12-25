@@ -1,0 +1,130 @@
+---
+sources:
+  - internal/cli/confirmation.go
+  - internal/cli/configured.go
+  - internal/engine/apply.go
+  - internal/cli/machine.go
+  - internal/resources/resource.go
+  - internal/resources/account.go
+  - docs/cli.md
+terms:
+  - id: plan-id
+    term: Plan ID
+    definition: A fingerprint of the running program, parsed settings and ordered pending changes. A build bound to a machine also includes its name and system ID.
+---
+
+<Lede>
+
+Your agent shows you a plan at lunch. By the time you say yes, somebody has installed one of the proposed packages on the server. How can you be sure the agent will stop if the work has changed?
+
+</Lede>
+
+<Learn>
+
+- Tell an interactive decision from approval of an earlier report.
+- Know which differences change a <Term id="plan-id">plan ID</Term>.
+- Limit an approval to files when a custom build supports it.
+
+</Learn>
+
+## Two decisions on a new server
+
+The first decision is whether to [install the program](/handbook/install-from-source/). That puts code on the machine that you may later run as root. Check where it came from and what went into the build. Installing it gives an agent no permission to set up the server. <Source file="docs/operations.md" />
+
+The second decision concerns the <Term id="plan">plan</Term> on that particular server. Read the pending rows, especially changes to who can log in and which ports stay open. A Rex download means accepting [Superlogical’s terms](https://www.superlogical.com/terms). A custom setup can run code with the privileges shown in its row. <Source file="internal/components/pinned_tool.go" /> <Source file="internal/resources/script.go" />
+
+<Access />
+
+## At a terminal
+
+An interactive <Term id="apply">apply</Term> in the root session makes its own plan under the lock. That’s the one you’re answering. If it differs from the preview, take time to read it again. Here’s the end of a declined run on the simulated server. <Source file="internal/engine/apply.go" />
+
+<Transcript name="apply-declined" lines="56-57" />
+
+With work pending, both input and output must be terminals for the prompt. A line containing `y` or `yes`, in any letter case, accepts. Pressing Enter on an empty line declines. With nothing pending there’s no question to answer. <Source file="internal/cli/confirmation.go" />
+
+Declining leaves the resources alone. Outpost may already have created `/var/lib/outpost` and the lock file inside it. It opens the command log only after the approval checks pass. <Source file="internal/engine/apply.go" />
+
+## The plan ID
+
+For an agent or a script, the review and the change happen in separate commands. On the server, only root’s `plan --json` can include `plan_id` in the [JSON report](/handbook/json-reports/). Look for `complete: true` and pending work. The running executable and configuration must both pass Outpost’s [trust checks](/handbook/security/). If Outpost can’t read the running program to calculate its ID, the report is incomplete. <Source file="internal/cli/configured.go" /> <Source file="internal/cli/json_test.go" />
+
+A readable configuration can still be untrusted. For example, a proposal under a directory writable by everyone can produce a useful preview without an ID. A developer’s plan, a status report and a plan with only waiting rows also omit the ID. <Source file="internal/trust/trust.go" />
+
+The ID is a SHA-256 fingerprint. It includes the running program’s own SHA-256 and the settings as Outpost understood them. Editing a comment has no effect. Changing a switch counts even if it happens to leave every pending row the same. <Source file="internal/cli/confirmation.go" />
+
+For a [build bound to a machine](/handbook/install-a-custom-build/), Outpost adds the compiled machine name and the verified system ID. The standard build leaves those out. **Verify the server separately.** Two servers with the same inputs can produce the same ID. <Source file="internal/cli/machine.go" /> <Source file="outpost.go" />
+
+Next come the pending rows, in order. Each contributes its resource ID, the flags for creation only and replacement, and its full inspection message. Outpost doesn’t hash the JSON report itself. <Source file="internal/cli/confirmation.go" />
+
+When the developer account is pending, Outpost adds the SHA-256 digest of the public key data it would copy, even if the selection is empty. It removes comments and duplicates first. Swapping one eligible key for another of the same type can leave the printed count unchanged and still change the ID. <Source file="internal/resources/account.go" /> <Source file="internal/resources/keys.go" />
+
+<Figure wide caption="Select an input to see why it matters. The function uses the full messages even when the terminal shows a shorter version.">
+
+<Anatomy id="review-inputs" title="Inside planID" lang="go" source={{ file: 'internal/cli/confirmation.go' }} parts={[
+  { text: 'h := sha256.New()\nfmt.Fprintf(h, "%x %#v\\n",\n  ' },
+  { text: 'sum, cfg', id: 'inputs', label: 'Program and settings', body: '`sum` identifies the running executable, including compiled extensions. `cfg` contains the parsed values. The configuration file’s spelling and path are outside this pair.' },
+  { text: ')\nif m != nil {\n  fmt.Fprintf(h, "%q %q\\n",\n    ' },
+  { text: 'm.name, m.id', id: 'machine', label: 'Optional machine identity', body: 'Only a build using `MainForMachine` supplies this pair. A normal `Main` skips the entire branch.' },
+  { text: ')\n}\nfor _, row := range pending {\n  fmt.Fprintf(h, "%q %t %t %q\\n",\n    ' },
+  { text: 'row.ID(), row.CreateOnly,', id: 'create', label: 'Identity and creation', body: 'The row name identifies the resource. The creation flag can distinguish permission to create a file from permission to overwrite one.' },
+  { text: '\n    ' },
+  { text: 'row.Replaces, row.Message', id: 'replace', label: 'Replacement and description', body: 'The flag records whether a replacement is planned. A change to the list of requested packages changes the message, even if the row keeps its name.' },
+  { text: ')\n  if a, ok := row.Resource.(\n    *resources.Account); ok {\n    h.Write(' },
+  { text: 'a.SeedDigest[:]', id: 'keys', label: 'Initial login keys', body: 'The account row contributes these digest bytes separately. The JSON report exposes neither the key data nor this separate digest.' },
+  { text: ')\n  }\n}\nreturn fmt.Sprintf("%x",\n  h.Sum(nil)), nil' }
+]} />
+
+</Figure>
+
+## When the plan changes
+
+After you authorize that report, the agent uses `apply --yes --expect-plan ID` as root on the same server, substituting the reviewed value for `ID`. The value must be 64 lowercase hexadecimal characters. The flag needs `--yes`. A malformed ID or a second `--expect-plan` is a usage error, with exit code 2. <Source file="internal/cli/args.go" />
+
+Apply calculates the ID again from its own inspection under the lock. If the package from lunchtime is now installed, the request shrinks or the row drops out. Either way the ID differs. Even if **all** the work has gone away, the old ID fails. A mismatch exits 1 before the command log opens or any resource changes. <Source file="internal/cli/configured.go" />
+
+Here’s the refusal on the simulated server. The test uses an ID of 64 zeros to force a mismatch. The plan that apply printed first is omitted here.
+
+<Transcript name="apply-stale-plan" />
+
+Get a new report, compare it with the one you reviewed and decide again. Never drop `--expect-plan` to get past a refusal. With `--yes` alone you accept whatever work that invocation finds. <Source file="docs/cli.md" />
+
+## What a match leaves open
+
+The ID grants no access and has no expiry. It’s possible to get the same ID again if the same work comes back. <Source file="docs/cli.md" />
+
+Rows outside the pending list can change without affecting it. Even a pending request for exactly the same package names can install different versions if a repository changes. Apt also chooses dependencies. <Source file="internal/resources/packages.go" />
+
+Suppose you approved replacing an [owned file](/handbook/file-ownership/). Another edit to that file can leave the same replacement in the plan. The ID doesn’t include the old contents, so Outpost can overwrite that edit. <Source file="internal/resources/rootfile.go" />
+
+Timing matters too. If **apply’s own plan** asks for fewer packages, the ID changes. **After the comparison**, Outpost can skip work already done. It rechecks each pending resource and refuses to expand the direct package request. A later failure leaves earlier changes in place. <Source file="internal/engine/apply.go" /> <Source file="internal/resources/resource.go" />
+
+Some resources check more. Outpost checks the selected keys again just before account creation and the reviewed SSH ports before each firewall rule and activation. <Source file="internal/resources/account.go" /> <Source file="internal/components/baseline.go" />
+
+A full apply and a files-only apply use the same ID. If you approved **only files**, keep `--files-only` on the command. Dropping it could allow a setup script to run. <Source file="internal/cli/compose.go" />
+
+<DeepDive title="Giving permission to publish files only">
+
+For automated approval limited to files, require `files_only_eligible: true` and review each `create_files` and `replace_files` list. Keep `--files-only` on `apply --files-only --yes --expect-plan ID`. The flag applies to the whole plan. One ineligible pending row blocks it all. <Source file="internal/cli/configured.go" />
+
+Plain owned files without validation or follow-up commands can qualify, as can compiled script files. A known unhealthy setup check rules the row out. An unavailable setup check can qualify when the change publishes the check itself. <Source file="internal/resources/resource.go" />
+
+The setup check can then run. The setup action can’t. If the check fails, earlier writes remain, and a service may already have read a new file. Inspect the plan and status again before deciding what to do next. <Source file="internal/resources/script.go" />
+
+</DeepDive>
+
+For a file, the difference between permission to create and permission to replace can matter more than the name on the row. See [who owns a file](/handbook/file-ownership/) before deciding what to keep there.
+
+<Recap>
+
+- Approve installation and the live plan separately.
+- Bind an automated apply to the ID you reviewed. A mismatch calls for a new decision.
+- Verify the server yourself and keep any files-only restriction on the command.
+
+</Recap>
+
+<Quiz questions={[
+  { q: 'The only change since review is a comment in the trusted configuration. What happens to the ID?', options: ['It expires', 'It changes with the file size', 'It stays the same'], answer: 2, why: 'The input is the parsed configuration. A comment changes none of its values.' },
+  { q: 'A colleague completes the last pending job before the agent starts a guarded apply. What happens?', options: ['The old ID is refused', 'The old ID authorizes an empty run', 'Outpost repeats the completed job'], answer: 0, why: 'Even a smaller list changes the fingerprint. The comparison runs before the decision about whether there is work to do.' },
+  { q: 'An agent uses the right ID with --yes but omits the approved files-only restriction. What could Outpost do?', options: ['Refuse because the ID encodes that flag', 'Run a setup action if its check is unmet', 'Restore the restriction from the previous plan'], answer: 1, why: 'Both modes use the same plan ID. The command needs `--files-only` to keep setup actions disabled.' }
+]} />

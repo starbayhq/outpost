@@ -1,0 +1,14 @@
+/*
+  X-Content-Type-Options: nosniff
+  X-Frame-Options: DENY
+  Referrer-Policy: strict-origin-when-cross-origin
+  Permissions-Policy: camera=(), geolocation=(), microphone=()
+
+# No long Cache-Control for /_astro/*. It would also apply to a 404 while a new version is being published.
+
+/*.md
+  Content-Type: text/markdown; charset=utf-8
+  Link: </llms.txt>; rel="describedby"
+
+/site.webmanifest
+  Content-Type: application/manifest+json

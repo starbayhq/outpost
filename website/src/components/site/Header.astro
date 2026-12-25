@@ -1,0 +1,59 @@
+---
+import { outpost } from '../../data/handbook';
+import ThemeControl from './ThemeControl.astro';
+
+interface Props { handbook?: boolean; over?: boolean }
+const { handbook, over } = Astro.props;
+---
+<header class:list={['wrap no-print', { over }]}>
+  <a class="home" href="/">
+    {['', '-dark'].map(half => <img class={half ? 'for-dark' : 'for-light'}
+      src={`/brand/logo-with-name${half}.svg`} alt="Starbay Outpost" width="166" height="36" />)}
+  </a>
+  <nav aria-label="Site">
+    <a href="/handbook/" aria-current={handbook ? 'true' : undefined}>Handbook</a>
+    <a href={outpost.repo}>GitHub</a>
+  </nav>
+  <ThemeControl />
+</header>
+<style>
+  header {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    min-height: 4.5rem;
+  }
+  /* The sky under the header is dark in both themes. */
+  .over { position: absolute; z-index: 2; inset-inline: 0; color-scheme: dark; color: var(--starbay-text); }
+  @media screen {
+    header.over .home .for-dark { display: inline; }
+    header.over .home .for-light { display: none; }
+  }
+  .home { display: flex; align-items: center; min-width: 0; min-height: var(--control); margin-inline-end: auto; line-height: 0; }
+  .home img { height: auto; object-fit: contain; }
+  /* The product’s name has to be the first thing you read, most of all on the picture. */
+  @media (width >= 48rem) {
+    .home img { width: auto; height: 2.75rem; }
+    .over { min-height: 6rem; }
+    .over .home img { height: 3.5rem; }
+    .over nav { font-size: 1rem; }
+  }
+  nav { display: flex; font: 500 var(--text-label)/1.5 var(--interface); }
+  nav a {
+    display: inline-flex;
+    align-items: center;
+    min-height: var(--control);
+    padding-inline: 0.75rem;
+    color: var(--starbay-text);
+    text-decoration: none;
+  }
+  nav a:hover, nav a[aria-current] { color: var(--starbay-accent); }
+  @media (width < 26rem) {
+    header { gap: 0.25rem; }
+    .home img { width: 9.25rem; }
+    nav a { padding-inline: 0.4rem; }
+  }
+  @media (width < 22.5rem) {
+    nav a:last-child { display: none; }
+  }
+</style>

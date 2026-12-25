@@ -1,0 +1,140 @@
+---
+sources:
+  - outpost.go
+  - examples/personal/machines/dev/main.go
+  - examples/webapp/main.go
+  - internal/cli/compose.go
+  - internal/resources/rootfile.go
+  - testsupport/fake.go
+---
+
+<Lede>
+
+Your project needs SQLite, a file with defaults and a place to work. Put them in the development build and you can see what’s missing on a simulated machine before you go near a server.
+
+</Lede>
+
+<Before>
+
+Work on your computer in the [personal starter](/handbook/machine-repository/), with its original Go module name, `example.com/personal`. Use Go 1.27 or later. The development box gets the new component. Leave `machines/server` and the shared workspace alone.
+
+</Before>
+
+## Give the project a row for each job
+
+A <Term id="component">component</Term> starts with a Go function that returns a name and a list of [resources](/handbook/components-and-resources/). Outpost calls that function first with an empty configuration to find out what the program declares. When it plans your machine, it calls the function again with your settings. Keep the name and script declarations the same both times. Leave host access to the resources, since even `version` calls the function. <Source file="internal/cli/cli.go" /> <Source file="internal/cli/compose.go" />
+
+<Steps>
+
+1. Create `machines/dev/pantry.go`. Use the configured developer for the project directory and run the readability check as that same user.
+
+   ```go title="machines/dev/pantry.go"
+   package main
+
+   import (
+       "time"
+
+       "github.com/starbayhq/outpost"
+   )
+
+   func pantry(cfg outpost.Config) outpost.Component {
+       return outpost.Component{Name: "pantry", Resources: []outpost.Resource{
+           outpost.AptPackages("sqlite3", "libsqlite3-dev"),
+           outpost.RootFile("/etc/pantry.conf", "mode=dev\n"),
+           outpost.DeveloperDir(cfg.Developer, "projects/pantry"),
+           outpost.Script{
+               Kind: "check", Name: "config", As: "developer",
+               Summary: "Check that the developer can read the Pantry settings",
+               Timeout: 5 * time.Second,
+               Body: "#!/bin/sh\ntest -r /etc/pantry.conf\n",
+           },
+       }}
+   }
+   ```
+
+   The two packages share a row. Apply requests the missing ones. The directory path starts at the developer’s home. Leave off the leading slash and the `~/` you would use in a shell. <Source file="outpost.go" />
+
+2. In `machines/dev/main.go`, keep the package and imports. Replace the `main` function with these declarations. Sharing the list with your tests keeps both in the same order.
+
+   ```go title="The end of machines/dev/main.go"
+   var extras = []func(outpost.Config) outpost.Component{
+       workspace.Component,
+       pantry,
+   }
+
+   func main() {
+       outpost.Main(extras...)
+   }
+   ```
+
+   Add `pantry` after `workspace` in the development row of `AGENTS.md`. That gives an agent a way to spot an older binary.
+
+3. Create `machines/dev/pantry_test.go`. Validate your own configuration, then ask for a plan on a <Term id="simulated-server">simulated server</Term> with the built-ins ready and both packages missing.
+
+   ```go title="machines/dev/pantry_test.go"
+   package main
+
+   import (
+       "bytes"
+       "os"
+       "testing"
+
+       "github.com/starbayhq/outpost"
+       "github.com/starbayhq/outpost/testsupport"
+   )
+
+   func TestPantryPlan(t *testing.T) {
+       data, err := os.ReadFile("../../config.toml")
+       if err != nil { t.Fatal(err) }
+       if _, err := outpost.ValidateConfig(data, extras...); err != nil {
+           t.Fatal(err)
+       }
+       f := testsupport.Workbench()
+       f.Package("sqlite3", "")
+       f.Package("libsqlite3-dev", "")
+       var out bytes.Buffer
+       args := []string{"plan", "--compact", "--exit-code"}
+       code := testsupport.Run(args, f, nil, &out, &out, extras...)
+       t.Log(out.String())
+       if code != 10 || len(f.Mutations()) != 0 { t.Fatal(code, f.Mutations()) }
+       if !bytes.Contains(out.Bytes(), []byte("pantry/config")) {
+           t.Fatal("missing Pantry check")
+       }
+   }
+   ```
+
+   These are two different checks. `ValidateConfig` catches bad declarations against your TOML. `Workbench` has its own minimal configuration with an existing `dev` account. Its plan isolates the extra work. The starter’s tests in the repository root still exercise the original component lists. <Source file="testsupport/fake.go" />
+
+</Steps>
+
+## A file you intend to edit
+
+Here `RootFile` gives you a root-owned file at mode `0644` when the path is free. If you change the line to `mode=test` on the server later, a new apply leaves your edit in place. The script checks whether the developer can read the file. It says nothing about which mode you chose.
+
+Use an <Term id="owned-file">owned file</Term> when your build must replace the contents, for example to keep a helper program in step with its caller. Review [which files Outpost can replace](/handbook/file-ownership/) before reserving a path. Keep secrets out of both declarations. Anyone with the binary could recover the text. <Source file="internal/resources/rootfile.go" />
+
+<Check>
+
+From the root of `personal`, format the three Go files and print your simulated plan.
+
+```bash where="computer"
+export GOWORK=off
+go fmt ./machines/dev
+go test -mod=readonly -count=1 -v -run '^TestPantryPlan$' ./machines/dev
+```
+
+After the workspace rows, look for `pantry/apt-packages`, `pantry/root-file:/etc/pantry.conf`, `pantry/dev-dir:projects/pantry` and `pantry/config`. The last row proposes installing a check. It can’t yet tell you whether the file is readable.
+
+If you see only the workspace, check that `pantry` is in `extras` and that you ran the test in `./machines/dev`.
+
+</Check>
+
+<Recap>
+
+- A component lists resources in the order you want Outpost to apply them.
+- Use a create-only file for defaults you intend to edit.
+- The test expects exit 10 for pending work and fails if the plan attempts a write.
+
+</Recap>
+
+To see how a job can run after the directory exists, [follow the webapp example’s setup script](/handbook/scripts-and-operations/).

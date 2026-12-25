@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96" width="256" height="256" role="img">
+  <title>Starbay</title>
+  <desc>A large sun low over a bay, between a long low shore and a taller headland.</desc>
+  <path fill="#ffab73" d="M14 72L49 68 82 72 60 73H34Z"/>
+  <path fill="#ffab73" d="M9 39A31 31 0 0 1 71 39L50 42H10Z"/>
+  <path fill="#e7a0af" d="M9 39A31 31 0 0 1 71 39C62 8 18 8 9 39Z"/>
+  <path fill="#fff1d8" d="M94 22L85 29 76 41 46 50 66 52 91 51ZM2 45L19 49 33 54 75 62 25 64 4 60Z"/>
+  <path fill="#80c1b2" d="M94 22L85 29 76 41 46 50 80 45ZM2 45L19 49 33 54 75 62 23 58Z"/>
+  <path fill="#ffab73" d="M19 80L68 78 77 81 37 84ZM36 89L61 87 47 94Z"/>
+</svg>

@@ -1,0 +1,118 @@
+---
+sources:
+  - internal/cli/interactive.go
+  - internal/cli/compose.go
+  - internal/engine/plan.go
+  - internal/resources/script.go
+  - internal/cli/configured.go
+  - internal/cli/json.go
+terms:
+  - id: status
+    term: Status
+    definition: A comparison of the machine with its configuration. You can inspect everything, one component or one compiled script without applying changes.
+  - id: attention
+    term: Attention
+    definition: A status row for a script that needs investigation even though Outpost has no change pending for it. A previous failed attempt can be the only reason.
+---
+
+<Lede>
+
+You come back to a server you set up a month ago. You want to see what’s missing before you decide whether to put anything back.
+
+</Lede>
+
+<Before>
+
+Open a terminal on the server with [Outpost and its configuration](/handbook/your-first-plan/) in place. Use root for a full view. A developer login gives a limited view, particularly of SSH settings.
+
+</Before>
+
+## Start with the whole machine
+
+<Steps>
+
+1. Ask for <Term id="status">status</Term> from any directory.
+
+   ```bash where="root"
+   starbay-outpost status
+   ```
+
+   Each heading groups related things Outpost looks after. Read the message beside each row. For example, on this simulated server, Outpost found a tool it installed and a configuration it leaves to you.
+
+   <Transcript name="status-clean" lines="6-7,15" />
+
+2. Look at the workbench alone if you’re missing a command.
+
+   ```bash where="root"
+   starbay-outpost status workbench
+   ```
+
+   Use the exact <Term id="component">component</Term> name from the full report. For a managed installation, the `workbench/tool:mise` row tells you where the <Term id="launcher">launcher</Term> points. To see which copy your own shell runs, [check the path as the developer](/handbook/your-account-and-tools/).
+
+3. Browse the machine in a terminal.
+
+   ```bash where="root"
+   starbay-outpost status -i
+   ```
+
+   Type a number and press <Kbd>Enter</Kbd> to open a component, then do the same for a row. Enter on its own takes you back one level. In this example, choosing 3 and then 4 leads to Rex.
+
+   <Transcript name="status-interactive" lines="3-11,19-24,40-41" />
+
+   Try `/rex` to search, `f` for findings or `a` for all rows. Findings include skipped and preserved entries, even when the row says `present`. Press Enter after each command. You’re browsing a snapshot. Only `r` checks the machine again, and `q` quits. <Source file="internal/cli/interactive.go" />
+
+</Steps>
+
+## Decide what needs doing
+
+**<Term id="pending">Pending</Term>** means Outpost has a change to propose. If you deleted your mise configuration, for instance, Outpost can put back the starter file. Read the [plan](/handbook/your-first-plan/#read-a-row) before approving anything. Recreating the starter won’t recover your edits.
+
+**<Term id="attention">Attention</Term>** means a script in a [custom build](/handbook/scripts-and-operations/) needs a look. There’s no pending change for that row. A check might be unavailable, or an operation might have failed last night. Read `check=` for current health and `last=` for the most recent attempt when shown. If the row says `history only`, the completed failure is the sole reason it’s flagged. Investigate before repeating the operation. <Source file="internal/resources/script.go" />
+
+**<Term id="waiting">Waiting</Term>** means something else must happen first. For example, Outpost may be unable to confirm the SSH ports for the firewall. Read the reason and [check your access](/handbook/ssh-and-firewall/) before changing anything.
+
+**Present** means Outpost has no work scheduled for that row. It can also mean it has preserved your own installation. Use `--compact` for a quick check once you know what’s there. It hides ordinary present rows, including preserved entries, but keeps SSH key warnings. <Source file="internal/engine/plan.go" />
+
+## Use the result in a script
+
+```bash where="root"
+starbay-outpost status workbench --exit-code --json
+```
+
+By default, a completed inspection returns 0 even with work pending. With `--exit-code` it returns 10 for pending work or attention, including history alone. A waiting row or SSH key warning by itself still returns 0. Handle [other exit codes](/handbook/exit-codes/) separately. <Source file="internal/cli/configured.go" />
+
+That result covers only the selected component. Omit `workbench` to cover the machine. In the [JSON report](/handbook/json-reports/), check `complete` before relying on the counts. Read `summary.pending` for proposed changes, `summary.current_attention` for current problems and `summary.history_only` for past failures flagged on their own. The [examples with jq](/handbook/json-reports/#examples-with-jq) show how to read them safely. <Source file="internal/cli/json.go" />
+
+<DeepDive title="Which rows you can select directly">
+
+For a single script in a custom build, copy its exact `component/name` from a row with `script_kind`. An ordinary row ID such as `workbench/tool:mise` isn’t a valid selector. A component with no configured rows, such as Docker when it’s off, also gives exit code 2. <Source file="internal/cli/compose.go" />
+
+A custom build can run its own checks during inspection. Review [what those checks do](/handbook/read-only-inspection/) before trusting them with root access.
+
+</DeepDive>
+
+If you want an agent to read the report, you can limit the request to inspection.
+
+<Prompt id="inspect-machine" />
+
+<Check>
+
+```bash where="root"
+starbay-outpost status --compact
+```
+
+With no pending work, attention, waiting rows or SSH key warnings, the simulated server gives this short answer.
+
+<Transcript name="status-clean-compact" />
+
+To check for problems outside the configuration, such as low disk space or failed services, [read the doctor report](/handbook/doctor/).
+
+</Check>
+
+<Recap>
+
+- Read the message to see what Outpost would change and what it left alone.
+- Refresh the interactive view after a change.
+- Treat exit code 10 as a request to review the report.
+
+</Recap>

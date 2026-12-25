@@ -1,0 +1,114 @@
+---
+sources:
+  - cmd/starbay-outpost/main.go
+  - outpost.go
+  - internal/cli/configured.go
+  - internal/engine/plan.go
+  - internal/engine/apply.go
+  - internal/resources/symlink.go
+  - internal/system/system.go
+---
+
+<Lede>
+
+You log in as `dev` and type `fd` to find a file. The command works even though the Ubuntu package calls it `fdfind`. Who gave it the shorter name, and what keeps it working tomorrow?
+
+</Lede>
+
+<Learn>
+
+- Follow one change from the root terminal to the filesystem.
+- See where inspection ends and permission to write begins.
+- Know what stays on the server when Outpost exits.
+
+</Learn>
+
+## One command runs one program
+
+When you run `starbay-outpost` on the server, your shell starts a Go program there. That program reads its arguments, does the work of one command and returns an [exit code](/handbook/exit-codes/) to the shell. There’s no Outpost service waiting for the next request. <Source file="outpost.go" />
+
+The standard build starts here. The call passes no extra components.
+
+```go title="cmd/starbay-outpost/main.go" source
+func main() {
+	outpost.Main()
+}
+```
+
+Suppose the server already has the `fd-find` package. Its executable is in `/usr/bin/fdfind`. To give you the shorter command, Outpost can put a symbolic link at `/usr/local/bin/fd`. The link points at the executable, so there’s just one copy of the program to update. <Source file="internal/components/core.go" /> <Source file="internal/distro/ubuntu.go" />
+
+Imagine that this link is the only thing missing. Everything else in the [configuration](/handbook/configuration/) is already in place. Watch which parts of the command can discover the missing link and which part can create it.
+
+<Figure wide caption="One apply on the server. The same path is checked on both sides of your decision.">
+
+<Walkthrough id="one-link" title="From a missing name to a working command" lanes={[
+  { id: 'you', label: 'Root shell', layer: 'root' },
+  { id: 'cli', label: 'Command', layer: 'outpost' },
+  { id: 'engine', label: 'Engine', layer: 'outpost' },
+  { id: 'disk', label: 'Files', layer: 'store' }
+]} steps={[
+  { from: 'you', to: 'cli', label: 'apply', title: 'The shell starts Outpost', body: 'The command runs on the server as root. Its arguments select `apply`. The shell waits for it to finish.' },
+  { from: 'cli', to: 'disk', label: 'Read', title: 'The command checks its inputs', body: 'Outpost checks the platform and the paths to the running program and configuration. It reads the settings and puts the resources in order.' },
+  { from: 'cli', to: 'engine', label: 'Apply', title: 'The engine takes over', body: 'The command hands the engine the ordered resources and a function to call when it needs your approval.' },
+  { from: 'engine', to: 'disk', label: 'Lock', title: 'Only one writer gets the lock', body: 'The engine creates the state directory and lock file if needed. It takes an exclusive lock on `/var/lib/outpost/lock` before inspecting the resources. A second apply would stop here.' },
+  { from: 'engine', to: 'disk', label: 'Inspect', title: 'The link is missing', body: 'The link resource checks the parent directory and looks for `/usr/local/bin/fd`. The engine includes its proposed destination and target in the plan.' },
+  { from: 'engine', to: 'cli', label: 'Plan', title: 'The engine hands back the pending rows', body: 'The engine has finished printing the plan. It calls the approval function with just one pending change. There is still no `fd` link.' },
+  { from: 'cli', to: 'you', label: 'Review', title: 'The command asks for a decision', body: 'The command checks that input and output are both terminals, then asks whether to apply the changes.' },
+  { from: 'you', to: 'cli', label: 'Yes', kind: 'reply', title: 'You approve the link', body: 'You type `y` and press Enter. The command checks its inputs again. If the parsed settings have changed, it stops before opening the command log.' },
+  { from: 'cli', to: 'engine', label: 'Approved', kind: 'reply', title: 'The engine can go ahead', body: 'The approval function returns successfully. The engine still holds the lock.' },
+  { from: 'engine', to: 'disk', label: 'Recheck', title: 'The engine opens the log and checks again', body: 'The engine asks whether the link is still missing. Before writing, the link resource checks the path once more and looks for `/usr/bin/fdfind`.' },
+  { from: 'engine', to: 'disk', label: 'Link', kind: 'store', title: 'Linux creates the directory entry', body: 'The system call creates `/usr/local/bin/fd`. If another entry has just taken the name, the call fails without replacing it.' },
+  { from: 'cli', to: 'you', label: 'Exit', kind: 'reply', title: 'The shell gets control back', body: 'The engine closes the log and releases the lock. Outpost prints its next steps and exits. Linux can now follow the link on its own.' }
+]} />
+
+</Figure>
+
+## The command decides what to ask for
+
+The command line code handles questions common to the whole run. Is this a supported server? Is the caller allowed to apply changes? Can root trust the executable and the file that supplies the settings? An unsafe configuration path stops apply here, before the first check for `fd`. <Source file="internal/cli/configured.go" />
+
+Once it has the settings, Outpost assembles an ordered list. The `core` <Term id="component">component</Term> groups the Ubuntu packages and the link. Each item in that group is a <Term id="resource">resource</Term> that knows how to recognize its own work. The package resource understands Ubuntu’s package database. The link resource knows how to read a link. <Source file="internal/components/core.go" />
+
+The command also sets limits on the external commands that resources can use through Outpost. Those permissions last for this invocation. Adding a component can change the list, which is one reason to review the source of a [custom build](/handbook/compiled-extensions/). <Source file="internal/cli/compose.go" />
+
+## The engine decides when to ask
+
+The engine walks the list in order. It asks each resource what it finds, prints a row and keeps the ones that need work. A standalone <Term id="plan">plan</Term> can finish here. Running <Term id="apply">apply</Term> later starts another process that makes its own plan while holding a lock. <Source file="internal/engine/plan.go" /> <Source file="internal/engine/apply.go" />
+
+Why take the lock before asking you? You might spend ten minutes reading the plan. During those ten minutes a second apply, an approved upgrade or a named operation can’t get the same lock. An ordinary editor or another package manager can still change the machine. <Source file="internal/engine/run.go" /> <Source file="internal/cli/configured.go" /> <Source file="internal/system/write_linux.go" />
+
+That’s why the engine goes back to the link resource after [approval](/handbook/approval/). Suppose someone created `fd` while you were reading. Even if it points somewhere else, Outpost leaves the entry alone. If the name is free but the target has disappeared, creation fails. The resource makes that distinction right where it can act on it. <Source file="internal/resources/symlink.go" />
+
+There’s one last chance for a collision between checking the path and creating the link. Linux has the final say. If another process takes the name in that gap, the attempt to create the link fails and the other entry survives. <Source file="internal/system/write_linux.go" />
+
+<DeepDive title="How the same engine runs in a test">
+
+The Go interface `Facts` supplies observations. For example, `Lstat` looks at the entry itself, `Readlink` reads its target and `Stat` follows a link. The inspection code gets a [read-only view](/handbook/read-only-inspection/) of the system. Its interface has no method for creating a link.
+
+`System` adds the write methods. The resource’s `Apply` method can call `SymlinkAtomic` through it. On Linux the implementation checks the paths and asks the operating system to make the link without replacing an existing entry. <Source file="internal/system/system.go" /> <Source file="internal/system/write_linux.go" />
+
+A test can supply a [simulated server](/handbook/test-with-a-fake-system/) that implements the same interfaces in memory. That lets a test inspect the link after an apply and count writes on a second run. The test can’t tell you which command your own login shell will find first. <Source file="testsupport/fake.go" />
+
+</DeepDive>
+
+## The machine keeps the result
+
+Tomorrow, your shell can find `fd` in `/usr/local/bin` and Linux follows the link. Outpost takes no part in either step. If the link disappears, it stays missing until someone puts it back. A new plan can spot the empty path. <Source file="internal/resources/symlink.go" />
+
+The machine also keeps the [command logs](/handbook/files-and-directories/#state). They record external commands. Creating this link takes a system call, so the log for this run can be empty. Outpost won’t undo earlier changes if a later one fails. [Recovery](/handbook/recovery/) starts with another look at the machine. <Source file="internal/engine/apply.go" /> <Source file="internal/system/write_linux.go" />
+
+Once the last change finishes, a normal full apply prints next steps. There’s no automatic second plan. <Source file="internal/cli/configured.go" /> For a fresh look at the whole result, [check the server](/handbook/check-your-server/). For the reason the package comes before the link, follow the [components and resources](/handbook/components-and-resources/) in a full plan.
+
+<Recap>
+
+- Outpost runs on demand and exits. The files and packages stay on the machine.
+- The command selects the work. The engine checks each item in order and each resource knows how to make its change.
+- Approval starts a round of rechecks. A fresh plan shows what remains afterward.
+
+</Recap>
+
+<Quiz questions={[
+  { q: 'You remove the fd link after Outpost exits. What happens overnight?', options: ['A timer recreates it', 'It stays missing until someone acts', 'The package is removed too'], answer: 1, why: 'Outpost leaves no watcher behind. The next plan checks the path again.' },
+  { q: 'Someone puts a different program at the empty path while you read the plan. What will the link resource do at recheck?', options: ['Leave that entry in place', 'Move it into the command log', 'Replace it with the approved link'], answer: 0, why: 'The resource can create a link at a free path. It preserves an occupied destination.' },
+  { q: 'A colleague starts another apply during your confirmation prompt. What happens to the second one?', options: ['It shares your answer', 'It waits for the first run to finish', 'It stops because the lock is held'], answer: 2, why: 'Apply takes a nonblocking lock before inspection and holds it through the decision and the work.' }
+]} />

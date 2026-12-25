@@ -1,0 +1,13 @@
+---
+const labels = {
+  key: 'Key idea', plain: 'In plain words', gotcha: 'Watch out',
+  try: 'Try it', history: 'Why it is this way', note: 'Note'
+};
+interface Props { type: keyof typeof labels; title?: string }
+const { type, title } = Astro.props;
+---
+<aside class="callout" data-note={type}>
+  <p class="label">{labels[type]}</p>
+  {title && <strong class="heading">{title}</strong>}
+  <slot />
+</aside>

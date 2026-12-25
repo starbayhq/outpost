@@ -1,0 +1,108 @@
+---
+sources:
+  - internal/components/registry.go
+  - internal/resources/resource.go
+  - internal/engine/plan.go
+  - internal/cli/compose.go
+  - internal/components/docker.go
+  - stock_ids_test.go
+terms:
+  - id: component
+    term: Component
+    definition: A named group of resources in the order Outpost inspects them and applies pending work.
+  - id: resource
+    term: Resource
+    definition: One item in a component. It has a stable name, checks its own state and knows how to make the change it proposes.
+---
+
+<Lede>
+
+You count eight missing packages on a single line of the plan. The very next line is just for a link. Why does Outpost count those as two changes?
+
+</Lede>
+
+<Learn>
+
+- Read a row as one decision about the machine.
+- Trace the order from the developer account to Docker.
+- See what a component can rely on when it comes last.
+
+</Learn>
+
+## One row, one decision
+
+Here’s the `core` part of the [first plan](/handbook/your-first-plan/#read-a-row) on the <Term id="simulated-server">simulated server</Term>.
+
+<Transcript name="plan" lines="3-5" />
+
+The heading names a <Term id="component">component</Term>, a group of related work. Each row under it describes a <Term id="resource">resource</Term>. Outpost asks each resource the same question. Given what’s on this machine, is there work for you to do? <Source file="internal/resources/resource.go" />
+
+The first resource checks one list of [packages](/handbook/tool-versions/). It asks for the missing names together so apt can resolve their dependencies. Some packages from the full list, including Git, are already on this machine. They don’t appear in the request. <Source file="internal/resources/packages.go" /> <Source file="internal/distro/ubuntu.go" />
+
+The second resource checks a path. Installing `fd-find` supplies `/usr/bin/fdfind`, but that tells you nothing about the name `/usr/local/bin/fd`. Someone may have taken it for a different program. The link deserves its own decision because it has its own rule for leaving an existing entry alone. <Source file="internal/resources/symlink.go" />
+
+Read the part before the first slash as the group. The rest identifies the item within it. In `core/symlink:/usr/local/bin/fd` the extra slashes belong to a path. The same name appears during apply and can help you find the row again after a failure. <Source file="stock_ids_test.go" /> <Source file="internal/engine/apply.go" />
+
+## Five groups in a fixed order
+
+The order comes from the program. Moving a table higher in [the configuration](/handbook/configuration/) won’t bring it forward in the plan. The built-in groups appear in the order returned by `All`. <Source file="internal/components/registry.go" />
+
+| Component | Pending | What it checks |
+| --- | ---: | --- |
+| `account` | 1 | The developer account and initial access |
+| `core` | 2 | Ubuntu packages and the short name for `fd` |
+| `workbench` | 12 | Downloaded tools, directories and starter files |
+| `baseline` | 4 | SSH, the firewall, swap and kernel settings |
+| `docker` | 7 | Preparation for rootless Docker |
+
+The <Term id="starter-configuration">starter configuration</Term> on this simulated machine gives **27 rows**, with 26 changes pending. The two firewall rows explain the difference. On a real machine, [check console access and keep a root session open](/handbook/ssh-and-firewall/) before approving any change to the firewall. <Source file="internal/components/baseline.go" />
+
+<Transcript name="plan" lines="41,44-45,56" />
+
+Ubuntu’s firewall package is already installed here. Activating the firewall is a separate question. On another server the package might be missing too, or the firewall might already be on.
+
+## Order matters inside a group too
+
+Consider [rootless Docker](/handbook/rootless-docker/). The goal is for the developer to run a daemon of their own. Installing packages first could let a system service start as root. So the first three resources mask the system units by linking their names to `/dev/null`. <Source file="internal/components/docker.go" />
+
+Next come the kernel module configuration and the source for apt. The package resource checks all three masks again before it lets apt install the packages. Last comes the file for <Term id="lingering">lingering</Term>, which lets the developer’s services keep running after logout. <Source file="internal/components/docker.go" />
+
+Here’s that group on its own after a successful run. Notice that the order is still visible even though there’s nothing left for Outpost to change.
+
+<Transcript name="status-component" />
+
+This [status report](/handbook/check-your-server/) answers a narrow question about preparation. It doesn’t tell you whether the developer has finished setting up Docker or whether a container can start. For those answers you need the checks in the developer’s own login session.
+
+## A group can be empty
+
+The [configuration switches](/handbook/change-the-configuration/) select which resources go into the groups. With Codex off, the workbench loses both the tool and its starter instructions. With Tailscale on, the baseline gains a package source, an update setting and a package request. <Source file="internal/components/workbench.go" /> <Source file="internal/components/baseline.go" />
+
+With `docker.rootless` off, the Docker group has no resources. The text report omits its heading. Anything a previous run installed stays put. There’s no removal step hiding in an empty group. <Source file="internal/engine/plan.go" /> <Source file="internal/components/docker.go" />
+
+This matters if you add a component of your own. It can ask to come after Docker. That guarantees a place in the list, even if Docker contributed no work. To rely on a particular file, the new component still has to check for it. <Source file="outpost.go" />
+
+<DeepDive title="What Requires promises an extension">
+
+[Compiled extensions](/handbook/compiled-extensions/) follow the built-ins in the order given to `outpost.Main`. The `Requires` field checks that the names it lists occur earlier. Outpost rejects the wrong order. It doesn’t rearrange your components for you. <Source file="internal/cli/compose.go" />
+
+Requiring `docker` succeeds even when its group is empty. Check `cfg.DockerRootless` to see whether the operator wants it. A separate guard such as `DockerConflict` can tell you why the built-in resources would leave another installation alone. Neither test proves that a developer daemon is running. <Source file="outpost.go" />
+
+A custom resource supplies `ID`, `Inspect` and `Apply`. Outpost prefixes its local ID with the component name. It also checks for conflicting file declarations, even behind guards, because a guard can give a different answer at the next inspection. <Source file="internal/resources/resource.go" />
+
+</DeepDive>
+
+Order tells you which change could happen first. The plan still has to describe a home directory before the account exists. [How a plan is made](/handbook/planning/) explains how Outpost handles what it can’t yet see.
+
+<Recap>
+
+- Count resources to understand the change count. One resource can request several packages.
+- Both groups and the resources inside them have a fixed order.
+- A component’s name tells you where a check belongs. Read the row to learn what it established.
+
+</Recap>
+
+<Quiz questions={[
+  { q: 'All core packages are installed, but the short name for fd is free. What can still be pending in core?', options: ['The entire package list', 'Nothing until the package changes', 'The link alone'], answer: 2, why: 'The link and the package list have independent inspections. A satisfied package request leaves the link resource free to act.' },
+  { q: 'You move the Docker table above the baseline table in the starter configuration. Where do the Docker rows appear?', options: ['Before the account', 'After the baseline rows', 'Wherever apt first needs Docker'], answer: 1, why: 'The registry supplies the order. The configuration selects the resources inside the groups.' },
+  { q: 'Your component requires docker, but the operator has turned rootless Docker off. What does the requirement tell you?', options: ['The group occurs earlier', 'Docker packages are installed', 'The developer daemon is ready'], answer: 0, why: 'An empty built-in group still satisfies the order check. Inspect the actual prerequisite before using it.' }
+]} />

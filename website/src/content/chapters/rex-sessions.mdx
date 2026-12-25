@@ -1,0 +1,155 @@
+---
+sources:
+  - docs/operations.md
+  - internal/components/workbench.go
+  - internal/components/pins.go
+  - internal/components/docker.go
+  - internal/components/pinned_tool.go
+terms:
+  - id: rex
+    term: Rex
+    definition: Superlogical’s terminal software. Its server runs your shells and keeps their screens available when you disconnect.
+  - id: rex-session
+    term: Rex session
+    definition: A group of tabs and panes on a Rex server. You can give it a name and return to the same running shells from a client.
+  - id: rex-client
+    term: Rex client
+    definition: A desktop app that connects to a Rex server, shows its terminals and sends your keystrokes to them.
+  - id: lingering
+    term: Lingering
+    definition: A systemd setting that starts an account’s service manager at boot and keeps it running after the last logout.
+---
+
+<Lede>
+
+Your train leaves in ten minutes. The tests take an hour. Start them in a Rex session now and you can read the results in the same shell when you’re back online.
+
+</Lede>
+
+<Before>
+
+Finish [applying the plan and checking the login](/handbook/apply-and-verify/). Start in a fresh SSH login as `dev`. You’ll also need a <Term id="wayland">Wayland</Term> desktop or a Mac for the interactive part.
+
+</Before>
+
+## Where the shell lives
+
+Your shell runs on the Ubuntu machine, inside a terminal managed by the <Term id="rex">Rex</Term> server. That server is a program running as `dev`. Starbay Outpost installs the executable for both the server and its command line tools. You decide when to start it. <Source file="internal/components/workbench.go" />
+
+A <Term id="rex-session">Rex session</Term> groups the terminals for a piece of work. You might keep an editor in one pane and tests in another. A <Term id="rex-client">Rex client</Term> on your computer [connects over SSH](https://www.superlogical.com/rex/docs/linux/remote-access#ssh) and shows you those panes. You don’t need another open port.
+
+An ordinary SSH login gives you a separate shell. You can manage sessions from there, but the Linux `rex` command has no interactive attach. To type in a running shell, open it in the client. <Source file="docs/operations.md" />
+
+## Lingering keeps the server alive
+
+Your personal Rex server listens on a socket in the account’s runtime directory. After the last login as `dev` ends, systemd can remove that directory. [Losing the socket can end every Rex session](https://www.superlogical.com/rex/docs/linux/remote-access#ssh).
+
+With <Term id="lingering">lingering</Term>, systemd keeps the account’s service manager and runtime directory around after logout. Rex can then keep your shells running with no client connected. Lingering alone doesn’t start Rex at boot.
+
+Check the installed command and the setting in your SSH shell.
+
+```bash where="dev"
+command -v rex
+rex version
+loginctl show-user "$USER" -p Linger
+```
+
+With the starter configuration, look for `/usr/local/bin/rex`, version **1.0.1** and `Linger=yes`. Outpost pins that version. The [online command reference](https://www.superlogical.com/rex/docs/reference/cli) also describes newer previews. If the path or version differs, [check the installed tools](/handbook/your-account-and-tools/) before continuing. <Source file="internal/components/pins.go" />
+
+`rex version` reports the installed command’s version. After an [upgrade](/handbook/upgrades/), a running server can still be on the earlier version. <Source file="docs/operations.md" />
+
+Rex is proprietary. Downloading it means accepting [Superlogical’s terms](https://www.superlogical.com/terms). On amd64 it [requires SSE4.2](https://www.superlogical.com/rex/docs/linux/installation#system-requirements). If the program fails with an illegal instruction, [check the processor](/handbook/choose-a-server/) first.
+
+The standard build enables lingering only as part of [rootless Docker preparation](/handbook/rootless-docker/). If `docker.rootless` is off or Outpost skips that preparation, lingering may still be off. <Source file="internal/components/docker.go" />
+
+If you see `Linger=no` and want services for `dev` to run while you’re logged out, have the operator [enable lingering](https://manpages.ubuntu.com/manpages/resolute/man1/loginctl.1.html) in a separate root login.
+
+```bash where="root" changes
+loginctl enable-linger dev
+```
+
+Repeat the check as `dev`. If you still see `Linger=no`, keep the login open and [check your setup](/handbook/troubleshooting/) before relying on a session.
+
+## Give the session a name
+
+<Steps>
+
+1. List the sessions in your SSH shell. Even this command can [start a personal Rex server](https://www.superlogical.com/rex/docs/linux/server-modes#personal-server). A server started this way can stop once its last session and last connection are gone.
+
+   ```bash where="dev" changes
+   rex ls
+   ```
+
+2. If there’s no session called `work`, create one in the projects folder Outpost made for you.
+
+   ```bash where="dev" changes
+   rex new work --cwd "$HOME/projects"
+   ```
+
+   Rex starts a shell in `~/projects`, prints the session ID and returns you to the original SSH prompt. Running the command again can create a second session with the same [label](https://www.superlogical.com/rex/docs/automate/cli).
+
+3. Open `work` on your computer with [Little Arms on Linux](/handbook/little-arms/) or [Rex for Mac](/handbook/rex-for-mac/). Follow the connection steps there, then return here with a free shell prompt in `work`.
+
+</Steps>
+
+## Leave something running
+
+In the client, save the shell’s process number in an environment variable. Print the number and folder, then ask the shell to print the time twice, 30 seconds apart.
+
+```bash where="dev" changes
+export PANTRY_SHELL=$$
+echo "$PANTRY_SHELL"
+pwd
+date && sleep 30 && date
+```
+
+Once the first time appears, close the Little Arms application window or choose **Disconnect Host…** in Rex for Mac. Leave the pane open. Wait a minute, reconnect to the same host and select the same pane in `work`.
+
+<Figure caption="While the laptop is away, the shell can still write to its terminal. Both live on the Ubuntu machine." wide>
+
+<Walkthrough id="leave-and-return" title="A timer in a disconnected session"
+  lanes={[
+    { id: 'client', label: 'Client', sub: 'Laptop', layer: 'laptop' },
+    { id: 'rex', label: 'Rex server', sub: 'Ubuntu', layer: 'rex' },
+    { id: 'shell', label: 'Shell', sub: 'Ubuntu', layer: 'dev' }
+  ]}
+  steps={[
+    { from: 'client', to: 'rex', label: 'Open work', title: 'You choose a running session', body: 'Your client connects over SSH as `dev`. The session already has a shell.' },
+    { from: 'rex', to: 'shell', label: 'Input', title: 'Your keystrokes reach the shell', body: 'The shell runs the first `date` and starts the wait. The clock it reads belongs to the Ubuntu machine.' },
+    { from: 'client', to: 'rex', label: 'Disconnect', kind: 'event', title: 'The client leaves', body: 'The client disconnects from Rex. With lingering enabled, the terminal can keep running even after the last login as `dev` ends.' },
+    { from: 'shell', to: 'rex', label: 'Output', kind: 'event', title: 'The second time appears', body: 'After 30 seconds, the shell runs `date` again. Rex keeps the updated screen with nobody watching.' },
+    { from: 'client', to: 'rex', label: 'Reopen work', title: 'You select the same pane', body: 'The new connection reaches the same personal server. It doesn’t need to start another shell.' },
+    { from: 'rex', to: 'client', label: 'Screen', kind: 'reply', title: 'You see both times', body: 'The prompt is ready. Try reading `PANTRY_SHELL` to see what the shell remembers.' }
+  ]} />
+
+</Figure>
+
+<Check>
+
+Look for the two times, about 30 seconds apart. At the prompt in that pane, compare the saved number with the current shell’s number.
+
+```bash where="dev"
+echo "$PANTRY_SHELL"
+echo $$
+pwd
+```
+
+Both numbers should match the one you saw before leaving. The folder should be the same too. If the first line is empty, check the host, session and pane before starting the job again.
+
+This checks that you can reconnect. If your original SSH login is still open, you haven’t tested the last logout. Check `Linger=yes` before leaving work unattended.
+
+</Check>
+
+## What ends a session
+
+Typing `exit` ends that shell. Closing a pane can end the program in it. Stopping or restarting the Rex server ends the running shells, as does rebooting Ubuntu. Rex may [restore the layout](https://www.superlogical.com/rex/docs/features/session-restore), so seeing the name `work` again doesn’t prove that the old processes survived.
+
+Before planned downtime, [save your work and check what starts at boot](/handbook/reboots/).
+
+<Recap>
+
+- Start the job inside a Rex pane if you want to come back to it.
+- Check lingering before you leave the last login.
+- Disconnect the client and leave the pane open. Return to the same host, session and pane.
+
+</Recap>

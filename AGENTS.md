@@ -10,6 +10,7 @@ Use only read-only product commands on the development host and real servers whi
 - **Inspect an installed machine.** Use its operator instructions or the [starbay-outpost skill](.agents/skills/starbay-outpost/SKILL.md). Verify the target and login, then check the installed binary’s `version --json` and expected extra components. Use only the relevant read-only reports. Discover with `operations` or `run --help`. Even an operation described as read-only records an attempt when run.
 - **Install or change a machine.** Follow the owner’s separate [operator instructions](examples/personal/AGENTS.md) in their private workspace. Check the authorized scope and session. A request for a proposal ends before installation. Never infer permission to apply from approval to install.
 - **Change Outpost itself.** Check `git status -sb` for concurrent work. Use the [code tour and focused checks](docs/code-tour.md#focused-checks) to find the relevant packages. For a routine server question consult just the operator instructions and any relevant [CLI](docs/cli.md) or [operations](docs/operations.md) section.
+- **Change the website or handbook.** Follow the [website’s agent guide](website/AGENTS.md) and run its checks from `website/`. The site describes one published commit of Outpost, builds separately and stays out of the Go module and release archives.
 
 ## Engineering guides
 
@@ -19,7 +20,7 @@ Run `bash tests/check.sh` for the [offline checks](CONTRIBUTING.md#run-the-check
 
 ## Working in this repository
 
-- **This repository is public. No personal data.** No real names, email addresses, IP addresses, private hostnames or domains, SSH key fingerprints, account or vault item names, or personal usernames. In examples, use `dev` for the developer account, `example.com` for a domain and addresses from `203.0.113.0/24`. The one exception is the copyright line in `LICENSE`, which the owner set. Do not repeat that name anywhere else.
+- **This repository is public. No personal data.** No real names, email addresses, IP addresses, private hostnames or domains, SSH key fingerprints, account or vault item names, or personal usernames. In examples, use `dev` for the developer account, `example.com` for a domain and addresses from `203.0.113.0/24`. The owner’s name appears only in the copyright line in `LICENSE` and in the existing public website credits. Do not repeat it anywhere else.
 - The repository is `starbayhq/outpost`. Use `starbay-outpost` for the checkout directory, stock command and operator skill. The public Go package is `outpost`.
 - **Never commit, push or tag.** The owner creates commits. Leave your work in the working tree and report what you changed.
 - **Stay in your assigned scope.** Several agents work in this tree at once. Edit only the files your assignment names. If you need a change elsewhere, say so in your report.

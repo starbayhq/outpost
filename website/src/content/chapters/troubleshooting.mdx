@@ -1,0 +1,144 @@
+---
+sources:
+  - internal/cli/configured.go
+  - internal/cli/confirmation.go
+  - internal/engine/apply.go
+  - internal/resources/account.go
+  - internal/components/pinned_tool.go
+  - internal/platform/platform.go
+  - docs/operations.md
+---
+
+<Lede>
+
+Keep the first error on screen and look for its words below. If a change had already started, [recover the interrupted apply](/handbook/recovery/) before you try again.
+
+</Lede>
+
+<Before>
+
+Use the server terminal where you saw the problem. If you selected a configuration with `--config`, use the same path in each check. The examples show messages from Outpost on a <Term id="simulated-server">simulated server</Term>. **Don’t replay the failed commands.** Some would change a working server. The checks you can run yourself are in separate blocks.
+
+</Before>
+
+## A new login fails
+
+Keep any working root session open. If the server’s <Term id="host-key">host key</Term> changed, stop and [verify its identity independently](/handbook/prepare-ssh/). If the connection times out, use the [console and network checks](/handbook/recovery/#if-you-lost-the-connection).
+
+If SSH refuses a key, check the account name and the key you selected on your computer. From the root shell, check whether the account exists and which key source the server expects. For a root login, substitute `root` for `dev` in both commands.
+
+```bash where="root"
+getent passwd dev
+sshd -T -C user=dev
+```
+
+If `dev` is missing, check the account row in your plan first. Otherwise, look for `authorizedkeysfile` and `authorizedkeyscommand`. For conditional rules, [include the actual connection details](https://man.openbsd.org/sshd.8) such as the client address and host. If only root fails after a policy change, [check the SSH drop-in](/handbook/ssh-and-firewall/#undo-the-ssh-change). <Source file="docs/operations.md" />
+
+<Transcript name="existing-account" lines="1" />
+
+Here Outpost found an existing developer account. It checks the size of the default key file. A nonempty file could still lack your key. Outpost adds keys only when it creates the account. <Source file="internal/resources/account.go" />
+
+<Access>
+
+If you’re authorized to restore developer access, [add only the intended public key](/handbook/apply-and-verify/#if-a-login-fails) to the confirmed source. Preserve existing entries and restrictions. For a managed source, use its enrollment process. [Test both logins](/handbook/apply-and-verify/#test-both-logins) before closing root. <Source file="docs/operations.md" />
+
+</Access>
+
+## Outpost can’t read the configuration
+
+<Transcript name="plan-without-config" />
+
+Check the path and read permissions in the account that ran the command. If this is a new machine with no file, follow [the first plan](/handbook/your-first-plan/). If you selected another file, check the path you passed to `--config`. A relative path starts in your current directory.
+
+<Transcript name="missing-config" />
+
+The doctor can skip a missing default file. When you name a file explicitly, it expects to find it. <Source file="internal/doctor/doctor.go" />
+
+## A setting is unknown
+
+<Transcript name="invalid-config" />
+
+Here the file says `shh` where Outpost expects `ssh`. Outpost suggests a spelling and rejects the file. Check the section as well as the name against the [configuration reference](/handbook/configuration/). A valid setting under the wrong heading is still an unknown key. <Source file="internal/config/schema.go" />
+
+## The platform is unsupported
+
+<Transcript name="unsupported-plan" />
+
+Check [the platform requirements](/handbook/platform-requirements/) on the server. The experimental flag only opts in to arm64 on the target release. It won’t make another distribution work. Changes also require systemd as process 1. <Source file="internal/platform/platform.go" />
+
+## The plan worked but apply refuses
+
+<Transcript name="developer-apply" />
+
+A developer with a readable configuration can request a plan. Apply checks for effective user ID 0. Use the root administration session. If the refusal names a file instead, [check ownership all the way up the path](/handbook/change-the-configuration/). A readable configuration can still be unsafe for root to use. <Source file="internal/cli/configured.go" />
+
+<Transcript name="apply-without-terminal" />
+
+Interactive confirmation needs a terminal for both input and output. Open a root SSH shell without a pipe or redirection. For automation, [review a plan ID](/handbook/approval/#the-plan-id) before approving the work. Adding `--yes` grants approval. <Source file="internal/cli/confirmation.go" />
+
+<Transcript name="apply-stale-plan" />
+
+The supplied ID doesn’t match the current proposal. The example uses an all-zero ID. Get a fresh <Term id="json-report">JSON report</Term> as root and compare the pending rows, configuration and build. Look for a complete report and a plan ID. An untrusted executable or configuration can leave the ID out even with pending work. If nothing is pending there’s no new ID to approve. <Source file="internal/cli/configured.go" />
+
+```bash where="root"
+starbay-outpost plan --json
+```
+
+<Transcript name="apply-locked" />
+
+Another run holds the Outpost lock. [Identify the holder](/handbook/recovery/#find-the-lock-holder) and wait. The lock file stays on disk even after a successful run. <Source file="internal/engine/apply.go" />
+
+## A command is missing
+
+If the shell can’t find `starbay-outpost` itself, check [the installation](/handbook/install-from-source/). For a tool, compare the path in Outpost’s report with the one your shell uses. This example checks Codex.
+
+<Steps>
+
+1. Check the installed tools as `dev`. If only root can read your configuration, run the status command in the root session. Keep the shell lookup in the developer session.
+
+   ```bash where="dev"
+   starbay-outpost status workbench
+   ```
+
+   ```bash where="dev"
+   command -v codex
+   ```
+
+2. Look for `workbench/tool:codex`. If the full workbench report completed without that row, the setting is off in this configuration. A pending row means there’s still work to approve. If the row points to an installed copy but your shell picks another, open a fresh login and [check your search path](/handbook/your-account-and-tools/).
+
+</Steps>
+
+<Transcript name="upgrade-unknown" />
+
+Neovim comes from apt. [Tool upgrades](/handbook/upgrades/) cover `gh`, `mise`, `rex`, `tree-sitter` and Codex when enabled. They require an existing launcher and executable that match Outpost’s layout and permission checks. <Source file="internal/system/upgrade.go" />
+
+## A session disappeared
+
+Plain SSH opens a separate shell. In your <Term id="rex-client">Rex client</Term>, check the host, account and session name. If you lost `work` after the last logout, check whether the developer’s services stay up.
+
+```bash where="dev"
+loginctl show-user "$USER" -p Linger
+```
+
+With `Linger=no`, the last logout can end your personal Rex server. A reboot or Rex server restart ends running shells even with <Term id="lingering">lingering</Term> enabled. [Check what ends a session](/handbook/rex-sessions/#what-ends-a-session) before restarting anything. <Source file="docs/operations.md" />
+
+<Check>
+
+Repeat the read-only check for the problem you found. If you were setting up the server, run these from the root shell.
+
+```bash where="root"
+starbay-outpost doctor
+starbay-outpost plan
+```
+
+Look for the specific failure to be gone and read the remaining warnings. A login problem needs a fresh login test. If the program still refuses to run, [look up its exit code](/handbook/exit-codes/).
+
+</Check>
+
+<Recap>
+
+- Diagnose the first failure before retrying a change.
+- Apply checks both the account you use and the files root would trust.
+- Test a login or a shell where you actually use it.
+
+</Recap>

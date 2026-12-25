@@ -1,0 +1,9 @@
+---
+/** What the doctor looks at. The names come from Outpost, the words from src/data/findings.ts. */
+import facts from '../../data/outpost/facts.json';
+import { findings } from '../../data/findings';
+---
+<div class="scroll" tabindex="0" role="region" aria-label="Findings"><table>
+  <thead><tr><th>Finding</th><th>What it looks at</th><th>When it isn’t a pass</th></tr></thead>
+  <tbody>{facts.findings.map(title => <tr><td>{title}</td><td>{findings[title]?.looks}</td><td>{findings[title]?.act}</td></tr>)}</tbody>
+</table></div>

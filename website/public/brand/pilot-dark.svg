@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96" width="256" height="256" role="img">
+  <title>Starbay Pilot</title>
+  <desc>A rocket lifts off in front of the rising sun, over water.</desc>
+  <path fill="#fff1d8" d="M14 72L49 68 82 72 60 73H34Z"/>
+  <path fill="#ffab73" d="M36 19Q16 26 13.5 46Q12 55 15 64Q24 59 37 60V52L29 54V39L36 29ZM60 19Q80 26 82.5 46Q84 55 81 64Q72 59 59 60V52L67 54V39L60 29Z"/>
+  <path fill="#e7a0af" d="M36 19Q16 26 13.5 46Q19 30 36 26ZM60 19Q80 26 82.5 46Q77 30 60 26Z"/>
+  <path fill="#fff1d8" fill-rule="evenodd" d="M48 2Q41.5 11 41.5 21V30L35 41V46L44 44H52L61 46V41L54.5 30V21Q54.5 11 48 2ZM45.5 19H50.5V29H45.5Z"/>
+  <path fill="#80c1b2" d="M48 2Q52 11 52 21V44L61 46V41L54.5 30V21Q54.5 11 48 2Z"/>
+  <path fill="#fff1d8" d="M44 50H52V66H72L94 72H2L24 66H44Z"/>
+  <path fill="#ffab73" d="M19 80L68 78 77 81 37 84ZM36 89L61 87 47 94Z"/>
+</svg>

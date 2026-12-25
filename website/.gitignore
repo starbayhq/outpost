@@ -1,0 +1,13 @@
+.DS_Store
+node_modules/
+dist/
+.astro/
+.source/
+.source-sync-*/
+.wrangler/
+shots/
+test-results/
+tests/.results/
+playwright-report/
+*.tsbuildinfo
+.env

@@ -1,0 +1,88 @@
+---
+sources:
+  - AGENTS.md
+  - examples/personal/AGENTS.md
+  - examples/personal/README.md
+  - examples/personal/coding-box.toml
+  - examples/personal/machines_test.go
+  - .agents/skills/starbay-outpost/SKILL.md
+terms:
+  - id: coding-agent
+    term: Coding agent
+    definition: A program such as Codex or Claude Code that can read a project, edit files and run commands on your behalf.
+  - id: skill
+    term: Skill
+    definition: Instructions a coding agent can load for a particular job. Outpost’s operator skill describes how to check an installed machine and act on approved changes.
+---
+
+<Lede>
+
+You can ask your agent to prepare a server before you have an address for one. The first request ends with files on your own computer that you can open and read.
+
+</Lede>
+
+<Before>
+
+On your computer, [get the source](/handbook/try-it-locally/#get-the-source) with Git and review it. Open that folder in a <Term id="coding-agent">coding agent</Term> such as Codex or Claude Code. Use Linux or macOS with Go 1.27 or later and `shasum` for checksums. On Windows, use the Linux tools inside WSL. You don’t need a login on a server for this part.
+
+</Before>
+
+## Ask for a proposal
+
+The prompt asks for a new [private repository for your machine](/handbook/machine-repository/). The public checkout supplies the program and examples. If you already have a machine repository, replace the instruction to copy the starter with one to use that repository and keep your other settings. <Source file="AGENTS.md" />
+
+<Prompt id="new-server" />
+
+The agent should stop after building and testing locally. It doesn’t need SSH access. If it asks for a password, a private key or a sign-in link, keep those out of the conversation.
+
+## Read what comes back
+
+<Steps>
+
+1. **Find the build the agent chose.** In the personal starter, `dev` can mean your login name or the name of a build. Both example builds can create the login `dev`. The `dev` build adds a scratch directory and a way to check free space. The `server` build adds those too, checks which machine it’s on and sets up the developer’s services to run after logout. Check the choice in your private `AGENTS.md`. <Source file="examples/personal/README.md" />
+
+2. **Check the settings.** Look for the new account, Codex and the lines that let Bash find your tools. The example `coding-box.toml` leaves SSH policy and the firewall alone. It also leaves Docker off. Ask about any other changes in your copy. <Source file="examples/personal/coding-box.toml" />
+
+3. **Ask which file the tests used.** The example test, `TestCodingBox`, exercises `coding-box.toml` on a <Term id="simulated-server">simulated server</Term>. A separate test, `TestLocalConfig`, validates your actual `config.toml`. If your settings differ from the example, ask the agent to [test those choices in memory](/handbook/test-with-a-fake-system/) too. <Source file="examples/personal/machines_test.go" />
+
+</Steps>
+
+## Decide whether to install
+
+You can stop with the proposal. To go further, first [choose a server](/handbook/choose-a-server/) and [verify your SSH connection](/handbook/prepare-ssh/). Keep keys, credentials and the server’s machine ID out of Git and chat. <Source file="examples/personal/README.md" />
+
+<Access />
+
+Switch the agent to your private workspace. Review the program, configuration and installer. Then decide whether to authorize the connection and [installation of that custom build](/handbook/install-a-custom-build/) on the verified machine.
+
+The sample inventory starts with no addresses. Once you authorize the connection, record the verified SSH alias in the private copy’s `AGENTS.md`. The agent should follow that file’s instructions and stop if the machine’s identity or installed files differ from what you expected. <Source file="examples/personal/AGENTS.md" />
+
+## Decide whether to apply
+
+Have the agent match the installed build and extra components to your inventory with `version --json`. Ask for the doctor report and [the full plan](/handbook/your-first-plan/#check-the-server) from that program as root. Resolve failed checks first. Check the real key counts and every proposed change to access. If the plan includes Rex, [check the processor](/handbook/choose-a-server/#check-the-machine-you-received) and confirm you accept [Superlogical’s terms](https://www.superlogical.com/terms) before approval. Downloading Rex counts as acceptance.
+
+If there’s nothing pending, skip the apply. Otherwise, have the agent keep the original <Term id="plan-id">plan ID</Term> from root’s complete `plan --exit-code --json` report and wait. **Only if you approve the whole plan** should it run `apply --yes --expect-plan ID` as root with that ID. If the ID is missing or Outpost refuses it, stop for [a new review](/handbook/approval/#the-plan-id). <Source file="examples/personal/AGENTS.md" />
+
+<Check>
+
+If you stopped at the proposal, open a terminal in the private copy on your computer and read the settings.
+
+```bash where="computer"
+cat config.toml
+```
+
+For the requested setup, expect `dev` as the developer and `create_developer`, `codex` and `path_block` set to `true`. Check any other enabled switch against your request.
+
+If you approved a live plan too, ask for the follow-up plan and status. If apply failed, keep the root session open and [find where it stopped](/handbook/recovery/) before anyone retries. [Test fresh logins](/handbook/apply-and-verify/#test-both-logins) yourself and check the requested tools and `~/projects/scratch` as `dev` before closing root. Handle personal sign-ins at your own terminal.
+
+</Check>
+
+For later questions about an installed machine, use the operator <Term id="skill">skill</Term> in the Outpost checkout. Invoke `$starbay-outpost` in Codex or `/starbay-outpost` in Claude Code. A request to [check the server](/handbook/check-your-server/) gives no permission to change it. <Source file=".agents/skills/starbay-outpost/SKILL.md" />
+
+<Recap>
+
+- The prompt ends with a local proposal.
+- Approve installation on one verified machine.
+- Review that machine’s plan separately before authorizing changes.
+
+</Recap>

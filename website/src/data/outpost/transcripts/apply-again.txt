@@ -1,0 +1,3 @@
+Nothing to change.
+Command log: /var/lib/outpost/logs/apply-20270115T080000Z-<run-id>.log
+Test a new SSH login from a second terminal before you close this session.

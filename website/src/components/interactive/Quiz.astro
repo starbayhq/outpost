@@ -1,0 +1,6 @@
+---
+import { ahead } from '../../lib/islands';
+import Island from './Quiz.svelte';
+import type { QuizProps as Props } from './types';
+---
+<Island client:visible={ahead} {...Astro.props} />

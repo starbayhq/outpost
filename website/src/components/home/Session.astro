@@ -1,0 +1,44 @@
+---
+import Session from './Session.svelte';
+import { ahead } from '../../lib/islands';
+import { command, files, project } from '../../lib/session';
+import { pagePath } from '../../data/handbook';
+import { upstream } from '../../data/site';
+---
+<section id="session" class="wrap" aria-labelledby="session-title">
+  <header>
+    <h2 id="session-title">What happens on the server when you leave</h2>
+    <p>Outpost installs Rex on a fresh Ubuntu server you provide. Your Rex client connects over SSH. Try closing your laptop during a test run.</p>
+  </header>
+  <p class="label">A simulation. Nothing on this page connects to a server.</p>
+  <Session client:visible={ahead}>
+    <ol>
+      <li>On your laptop, open the Rex session <code>work</code> over SSH. On the server, <code>bash</code> is process 4127 in <code>{project}</code>.</li>
+      <li>Run <code>{command}</code> there as <code>dev</code>. The project has {files.length} test files.</li>
+      <li>Close your laptop. The connection drops. The tests keep running on the server.</li>
+      <li>On another computer, open your Rex client and connect to the same account over SSH.</li>
+      <li>Choose <code>work</code>. You’re back in process 4127, in the same folder. You can read the results that came in while you were away.</li>
+    </ol>
+    <p>With plain SSH, the shell and its foreground test run end when the connection drops in this example. Logging in again gives you a new shell in your home folder.</p>
+  </Session>
+  <div class="notes">
+    <p>On each computer you need a Rex client. Use <a href={pagePath('little-arms')}>Little Arms</a>, an independent app for Linux with Wayland, or <a href={pagePath('rex-for-mac')}>Rex for Mac</a> on macOS. Rex is <a href={upstream.rexTerms}>proprietary software</a>.</p>
+    <p>Restarting the Rex server or rebooting the machine ends the shell. Without <a href={pagePath('rex-sessions') + '#lingering-keeps-the-server-alive'}>lingering</a>, your last logout can end it too.</p>
+  </div>
+</section>
+<style>
+  h2 { max-width: 20ch; }
+  header { margin-block-end: 1.75rem; }
+  header p { max-width: var(--measure); margin-block: 1.25rem 0; }
+  @media (width >= 58rem) {
+    header { display: grid; grid-template-columns: 1.15fr 1fr; gap: 3rem; align-items: center; }
+    header p { margin: 0; }
+  }
+  .label { margin: 0; }
+  ol, ol + p { max-width: var(--measure); }
+  li + li { margin-block-start: 0.625rem; }
+  li::marker { color: var(--starbay-accent); }
+  .notes { display: grid; gap: 1rem 3rem; margin-block-start: 1.5rem; font-size: 1rem; line-height: 1.6; }
+  .notes p { margin: 0; }
+  @media (width >= 48rem) { .notes { grid-template-columns: 1fr 1fr; } }
+</style>

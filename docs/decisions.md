@@ -15,6 +15,7 @@ Starbay Outpost follows the engineering decisions below. **Owner** marks a produ
 | Use `starbay-outpost` for the CLI | Owner | The skill, release archive prefix and signature namespace use the same name. The repository is `starbayhq/outpost`, the Go module is `github.com/starbayhq/outpost` and the public package is `outpost`. The intended site is `outpost.starbayhq.com`. |
 | Keep host paths independent of the executable name | Owner | Stock and custom builds share `/etc/outpost`, `/var/lib/outpost` and `/opt/outpost`. A different command name does not isolate the [files on a host](architecture.md#host-footprint). |
 | Start on a fresh machine | Owner | Outpost has no migration step or compatibility aliases. Configuration, installation receipts and SSH drop-ins can coexist with another tool’s files. Do not infer ownership, migrate data or remove those files. Check the [effective SSH policy](baseline.md#ssh) before changing access. |
+| Build the website from this repository | Owner | The homepage and handbook live in [website](../website/README.md) with their own lockfile and build. A separate `go.mod` there keeps them out of `./...` and the module that custom builds download. The handbook stays on one published commit until someone reviews a newer one. |
 | Verify every release and custom build | Adopted | A stock release includes the notices. A custom installation requires a complete target report and a consistent receipt. Publish the backup and receipt before the command so a retry can recognize an interrupted update. |
 
 ## Core and Workbench

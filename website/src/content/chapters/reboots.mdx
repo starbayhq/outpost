@@ -1,0 +1,115 @@
+---
+sources:
+  - internal/doctor/health.go
+  - internal/paths/paths.go
+  - internal/components/baseline.go
+  - internal/components/docker.go
+  - docs/operations.md
+  - docs/workbench.md
+---
+
+<Lede>
+
+Ubuntu has asked for a restart. Before you pick a time, look at the terminals you left running yesterday. An empty desktop can hide a busy server.
+
+</Lede>
+
+<Before>
+
+At your computer, make sure you can [open fresh SSH logins](/handbook/apply-and-verify/#test-both-logins) as root and as `dev`. Open your <Term id="provider-console">provider’s console</Term> and check that you can use it if SSH doesn’t come back. A reboot disconnects every login.
+
+</Before>
+
+## Read the request
+
+In the root login, check [the doctor report](/handbook/doctor/) and record the identifier of the current boot.
+
+```bash where="root"
+starbay-outpost doctor
+systemctl --failed
+systemd-id128 boot-id
+```
+
+The **Reboot** <Term id="finding">finding</Term> checks for `/run/reboot-required`. A warning means the machine has requested a reboot. An unknown result means Outpost couldn’t check. Neither result schedules anything. <Source file="internal/doctor/health.go" />
+
+Note any failed units now so you can tell which failures are new afterward. The [boot ID](https://manpages.ubuntu.com/manpages/resolute/man1/systemd-id128.1.html) gives you a way to tell whether the machine actually restarted.
+
+## What starts again
+
+Ubuntu starts services according to their systemd units. Starbay Outpost has no background service that runs your plan again at boot. Check the services you depend on before taking the machine down.
+
+| On the machine | What to expect after a normal reboot |
+| --- | --- |
+| A shell in [Rex](/handbook/rex-sessions/#what-ends-a-session) | The old process ends. Your next connection can start a personal server. A restored tab can contain a fresh shell. |
+| A test, editor or agent started in that shell | The process ends too. Save its progress. A program with its own resume support may be able to start again. |
+| Your projects and other saved files | They stay on the server’s disk. Unsaved changes in an editor are lost with its process. |
+| A <Term id="user-service">user service</Term> enabled for the account’s [default target](https://manpages.ubuntu.com/manpages/resolute/man7/systemd.special.7.html) | With [lingering](/handbook/rex-sessions/#lingering-keeps-the-server-alive), the service manager for `dev` starts at boot and tries to start the service. Without it, expect to wait for a login as `dev`. |
+| Outpost’s swap file | If Outpost created and enabled `swapfile.swap`, systemd activates it at boot. <Source file="internal/components/baseline.go" /> |
+
+Rex can [restore a layout](https://www.superlogical.com/rex/docs/features/session-restore) when it starts. Outpost doesn’t install a Rex boot service. For a job that must start before you reconnect, arrange a systemd service and verify that it runs without a terminal. <Source file="docs/operations.md" />
+
+## Prepare for the interruption
+
+<Steps>
+
+1. Check the account’s services in a direct SSH login as `dev`. Look for `Linger=yes` and review which services are enabled.
+
+   ```bash where="dev"
+   loginctl show-user "$USER" -p Linger
+   systemctl list-unit-files --user --type=service --state=enabled
+   ```
+
+   If you use [rootless Docker](/handbook/rootless-docker/), look for `docker.service` here. Outpost prepares the machine, then you finish setting up the [user service](https://docs.docker.com/engine/security/rootless/). Each container’s [restart policy](https://docs.docker.com/engine/containers/start-containers-automatically/) determines whether it starts with the daemon. <Source file="internal/components/docker.go" />
+
+2. Visit each active session in your Rex client. Save your editor buffers and check for background jobs. Finish agent tasks or save enough to resume them later. Make sure you have [a backup](/handbook/backups/) of anything you can’t afford to lose.
+
+3. Pick a time when nobody needs the machine. Wait for package installations, Outpost changes and other writes to finish. Confirm the host from the root login before you interrupt it.
+
+   ```bash where="root"
+   hostname
+   ```
+
+4. Only when you’re ready to end all sessions, [request the reboot](https://manpages.ubuntu.com/manpages/resolute/man1/systemctl.1.html).
+
+   ```bash where="root" changes
+   systemctl reboot
+   ```
+
+   Follow startup in the console. If SSH stays unavailable, check the boot messages and network there before trying another restart.
+
+</Steps>
+
+<Check>
+
+Once the machine is up, connect again as root. Stop if SSH reports a changed <Term id="host-key">host key</Term>. Verify the machine’s identity through the console before trusting a different key.
+
+```bash where="root"
+systemd-id128 boot-id
+starbay-outpost doctor
+systemctl --failed
+```
+
+Expect a different boot ID. Check the reboot finding again and investigate any failed units. A clear reboot finding alone tells you nothing about your applications.
+
+If an application must start before you log in, try reaching it before any client reconnects as `dev`. Logging in can start the service you’re trying to check.
+
+Then open a fresh SSH login as `dev` and check the user services too.
+
+```bash where="dev"
+systemctl list-units --user --failed
+systemctl list-units --user --type=service --state=running
+```
+
+Look for the long-running services you expect. Try the applications themselves before resuming work.
+
+</Check>
+
+Reconnect your Rex client and check what actually resumed before you start a second copy of a job. If a service or login is missing, [start with the symptom](/handbook/troubleshooting/).
+
+<Recap>
+
+- The doctor reports a reboot request. You choose when to act.
+- A reboot ends running shells even when the same tabs reappear.
+- Compare boot IDs, then check system services, user services and your work.
+
+</Recap>

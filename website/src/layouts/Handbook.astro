@@ -1,0 +1,23 @@
+---
+import Page from './Page.astro';
+import '../styles/handbook.css';
+import Search from '../components/handbook/Search.astro';
+import { handbook } from '../data/handbook';
+
+interface Props { title?: string; description?: string; chapter?: boolean; picture?: boolean; noindex?: boolean }
+const { title, description = handbook.description, chapter, picture, noindex } = Astro.props;
+---
+<Page
+  title={title ? `${title} · ${handbook.title}` : `${handbook.title} · Starbay Outpost`}
+  {description} {noindex} {picture} handbook type={chapter ? 'article' : 'website'}
+>
+  <script is:inline slot="first">
+    // Open or close the deep dives before the first paint.
+    try { document.documentElement.dataset.depth = localStorage.getItem('outpost.depth') === 'deep' ? 'deep' : 'tour'; } catch {}
+  </script>
+  <slot />
+  <Search />
+</Page>
+<script>
+  import '../lib/reader';
+</script>

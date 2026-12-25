@@ -1,0 +1,4 @@
+Starbay Outpost  doctor
+  fail     Platform                Unsupported platform. Use Ubuntu Server 26.04 on amd64. Arm64 requires --allow-experimental-platform.
+
+Summary  0 pass  0 warn  1 fail  0 unknown  0 skip

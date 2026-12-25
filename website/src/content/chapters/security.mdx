@@ -1,0 +1,101 @@
+---
+sources:
+  - docs/security.md
+  - internal/trust/trust.go
+  - internal/cli/configured.go
+  - internal/resources/account.go
+  - internal/system/developer_linux.go
+  - internal/cli/secret.go
+  - SECURITY.md
+terms:
+  - id: trust-boundary
+    term: Trust boundary
+    definition: A separation between parts of a system that trust different people or programs. The developer’s account and root’s account are one example.
+---
+
+<Lede>
+
+You’re about to let a coding agent work in `~/projects/pantry`. Can it read your other projects? Can it change the server’s SSH settings? Start with the account that runs it.
+
+</Lede>
+
+<Learn>
+
+- Which permissions the developer and the administrator have.
+- What Outpost checks before accepting instructions for root.
+- Which decisions stay with you even after every check passes.
+
+</Learn>
+
+## One developer account shares one set of permissions
+
+Outpost assumes a single trusted operator. A <Term id="coding-agent">coding agent</Term> running as `dev` can have access to anything `dev` can read or change, including other repositories and saved credentials. Starting it in one project doesn’t restrict it to that folder. Any further restrictions depend on how you run the agent. <Source file="docs/security.md" />
+
+The separation between `dev` and root is a <Term id="trust-boundary">trust boundary</Term>. You may trust an agent to edit your code while reserving changes to the rest of the machine for yourself. That separation depends on what `dev` is allowed to do.
+
+When Outpost creates `dev`, it gives the account its own primary group, a locked password and no extra groups. It grants no sudo access. It also leaves an existing account’s privileges alone. Check the developer sudo finding in [the doctor report](/handbook/doctor/) even for a new account. Existing system policy can grant access independently. <Source file="internal/resources/account.go" />
+
+The separation changes how Outpost works too. When root asks Outpost to put a starter file in the developer’s home, the file operation runs as the developer. A link in that directory can’t give the writer permission to change a file that only root may write. <Source file="internal/system/developer_linux.go" />
+
+## Who can give instructions to root?
+
+As `dev`, you can [preview a proposed configuration](/handbook/configuration/#check-a-candidate) you wrote. It would be risky to let the same account change that file whenever an administrator runs apply. A different developer name alone could change which home receives the next set of files.
+
+Outpost checks the running program and the configuration before `apply`, a confirmed tool upgrade, `run` or `secret` can change the machine. Both must resolve to regular files owned by root. Root must own the directories leading to them too. Group and other users must have no write permission along either resolved path. <Source file="internal/trust/trust.go" />
+
+Use a trusted path when you start the program. It’s already running by the time it can check its own file. Outpost also checks that the named executable still matches the running file. <Source file="internal/system/real_linux.go" />
+
+These checks help keep an unprivileged account from changing what root runs. They can’t tell you who wrote a file or what they put in it. Review the source and verify the build before [installing it](/handbook/install-from-source/). Approving the installation and [approving a plan](/handbook/approval/) are separate decisions.
+
+After approval, Outpost checks the executable and parsed configuration again. It rechecks each pending row before working on it. <Source file="internal/cli/configured.go" />
+
+A competing apply can’t enter while the first holds the lock. Other administrators and package managers can still change the server. <Source file="internal/engine/apply.go" />
+
+If someone compromised your build machine, they could change the program that prints the plan too. Outpost assumes you trust that computer, the server provider, the console and anyone with root access. <Source file="docs/security.md" />
+
+<DeepDive title="What a machine name can catch">
+
+A [machine claim](/handbook/install-a-custom-build/) can catch a build intended for another server. A build bound to a machine compares the name and system ID in `/etc/outpost-machine` with its compiled name and the contents of `/etc/machine-id`. It remembers the ID during the command. <Source file="internal/cli/machine.go" />
+
+A disk clone can carry both files. Root can change them. Verify the server’s <Term id="host-key">host key</Term> independently before transferring a secret or build. Even a correct version report doesn’t prove where you connected. Version and operation discovery bypass the machine check. <Source file="internal/cli/cli.go" />
+
+</DeepDive>
+
+## Which software gets to run?
+
+For a pinned tool, [download verification](/handbook/downloads/) checks that you got the expected bytes. A malicious release can pass that check if those were the bytes selected in the first place. The stock program installs these tools without running them. Think about which files they can reach when you start them as `dev`. <Source file="internal/system/download_linux.go" />
+
+System packages have a different reach. Apt checks repository signatures. Package installation scripts can run as root. Adding a vendor repository means extending that trust to another publisher. [Rootless Docker](/handbook/rootless-docker/) still needs system packages installed by root. <Source file="docs/security.md" />
+
+A [custom build](/handbook/compiled-extensions/) includes its author’s Go code. Even `version` can call code that assembles the components. A request for status can run a custom check with root privileges when root asks. <Source file="internal/cli/cli.go" />
+
+Review the implementation and what it calls before relying on [read-only inspection](/handbook/read-only-inspection/). A plan can’t tell you whether the program that produced it is trustworthy.
+
+## Where a credential can escape
+
+When you [store a secret](/handbook/secrets/), Outpost writes the bytes it receives to a file under `/etc/outpost/secrets/` with the name you choose. The file belongs to root with mode `0600`. The protection comes from file permissions. Anyone who can read the underlying disk or an unprotected backup can read the value. A new secrets directory has mode `0755`, so other accounts can see names if they can reach it. Keep sensitive information out of the name too. <Source file="internal/cli/secret.go" />
+
+Outpost filters recognized credentials from its own messages and command logs. It can miss an unfamiliar format. A custom setup or operation can write directly to your terminal without that filter. Keep credentials out of command arguments and review output before sharing it. <Source file="internal/output/redact.go" /> <Source file="internal/system/command_linux.go" />
+
+## What to verify from outside
+
+A firewall can deny incoming traffic by default and still allow traffic to a particular port. The doctor’s live policy check looks at the default decisions for IPv4 and IPv6. It cannot tell you which services a stranger can reach. <Source file="internal/doctor/firewall.go" />
+
+[Test access](/handbook/ssh-and-firewall/) from outside the server. Include any ports published by containers. For a development service meant only for you, use a [private preview](/handbook/private-previews/).
+
+You’re responsible for updates and [recoverable backups](/handbook/backups/). Outpost is pre-release. Its security policy lists no supported versions or private reporting channel yet. Keep exploit details out of public issues. <Source file="SECURITY.md" />
+
+<Recap>
+
+- Give an agent only an account whose access you’re willing to share.
+- Check the source of the program as well as who can change it.
+- A matching download can still contain unsafe code.
+- Test what’s reachable and protect copies of the disk.
+
+</Recap>
+
+<Quiz id="security-questions" questions={[
+  { q: 'You want an agent to work on one project. What can keep another project private?', options: ['Putting the projects in separate folders', 'Opening each project in a different terminal', 'Using a separate account denied access to the other project'], answer: 2, why: 'A working directory doesn’t change permissions. Both projects can be readable by the same account.' },
+  { q: 'A proposed configuration belongs to root, but dev can write to its parent directory. Why does apply refuse it?', options: ['The directory could let dev replace the file', 'All configuration files must be unreadable by dev', 'The developer has to own every parent directory'], answer: 0, why: 'Control of a directory can give someone control over the entry at a trusted filename. Outpost checks the parent directories too.' },
+  { q: 'The doctor confirms both default input policies drop traffic. Is a database port private?', options: ['Yes, the defaults override every rule', 'You still need to check the rules and test from outside', 'Only if the database runs in a container'], answer: 1, why: 'A specific allowance can let traffic through. The default describes what happens to traffic that reaches it.' }
+]} />

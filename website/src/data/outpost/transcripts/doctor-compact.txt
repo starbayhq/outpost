@@ -1,0 +1,6 @@
+Starbay Outpost  doctor
+  skip     Developer sudo          Requires an existing developer account.
+  warn     Firewall                UFW is configured as disabled. Review inbound access and allow SSH before enabling it.
+  unknown  Security updates        Periodic unattended upgrades are enabled. Verify the allowed origins cover security updates.
+
+Summary  11 pass  1 warn  0 fail  1 unknown  1 skip

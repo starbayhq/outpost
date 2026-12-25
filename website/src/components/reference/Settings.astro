@@ -1,0 +1,27 @@
+---
+/** Every setting in config.toml. The types and defaults come from Outpost, the words from settings.ts. */
+import facts from '../../data/outpost/facts.json';
+import { chapterBySlug, pagePath } from '../../data/handbook';
+import { settings } from '../../lib/settings';
+
+const required = facts.settings.filter(setting => setting.type !== 'boolean');
+const kinds: Record<string, string> = {
+  'schema_version': 'The version of the file’s format. It must be 1.',
+  'machine.developer': 'The account for daily work, such as dev. Never root.'
+};
+---
+<div class="scroll" tabindex="0" role="region" aria-label="Settings"><table>
+  <thead><tr><th>Setting</th><th>Type</th><th>If it is missing</th><th>In the starter</th><th>What it does</th></tr></thead>
+  <tbody>
+    {required.map(setting => <tr>
+      <td><code>{setting.path}</code></td><td>{setting.type}</td><td>An error</td><td><code>{JSON.stringify(setting.starter)}</code></td><td>{kinds[setting.path]}</td>
+    </tr>)}
+    {settings.map(setting => {
+      const fact = facts.settings.find(entry => entry.path === setting.path)!;
+      return <tr id={setting.path.replaceAll(/[._]/g, '-')}>
+        <td><code>{setting.path}</code></td><td>{fact.type}</td><td><code>false</code></td><td><code>{String(fact.starter)}</code></td>
+        <td><p><strong>On:</strong> {setting.on} {setting.note}</p><p><strong>Off:</strong> {setting.off}</p>{setting.chapter !== 'configuration' && <p><a href={pagePath(setting.chapter)}>{chapterBySlug(setting.chapter)!.title}</a></p>}</td>
+      </tr>;
+    })}
+  </tbody>
+</table></div>

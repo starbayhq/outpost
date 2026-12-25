@@ -1,0 +1,59 @@
+---
+/**
+ * Switches between light and dark. It starts with the setting of the device. A choice that
+ * matches the device again is forgotten, so the page goes back to following the device.
+ */
+import Icon from './Icon.astro';
+---
+<button type="button" class="theme" data-theme-switch aria-label="Switch between light and dark">
+  <span class="for-light"><Icon name="moon" size={20} /></span>
+  <span class="for-dark"><Icon name="sun" size={20} /></span>
+</button>
+<script>
+  const key = 'outpost.theme';
+  const root = document.documentElement;
+  const device = matchMedia('(prefers-color-scheme: dark)');
+  const button = document.querySelector<HTMLButtonElement>('[data-theme-switch]')!;
+  const colors = document.querySelectorAll<HTMLMetaElement>('meta[name="theme-color"]');
+  const preferred = () => device.matches ? 'dark' : 'light';
+  const saved = () => { try { return localStorage.getItem(key); } catch { return null; } };
+
+  function apply(choice: string | null) {
+    const chosen = choice === 'light' || choice === 'dark' ? choice : undefined;
+    if (chosen) root.dataset.theme = chosen;
+    else delete root.dataset.theme;
+    button.setAttribute('aria-label', `Switch to the ${(chosen ?? preferred()) === 'dark' ? 'light' : 'dark'} theme`);
+    // The browser's own bars follow the page.
+    for (const color of colors) {
+      const scheme = color.dataset.scheme;
+      color.media = chosen ? (scheme === chosen ? 'all' : 'not all') : `(prefers-color-scheme: ${scheme})`;
+    }
+  }
+
+  apply(saved());
+  button.addEventListener('click', () => {
+    const next = (root.dataset.theme ?? preferred()) === 'dark' ? 'light' : 'dark';
+    const choice = next === preferred() ? null : next;
+    apply(choice);
+    try {
+      if (choice) localStorage.setItem(key, choice);
+      else localStorage.removeItem(key);
+    } catch { /* The choice still holds for this page. */ }
+  });
+  addEventListener('storage', event => { if (!event.key || event.key === key) apply(saved()); });
+  device.addEventListener('change', () => apply(saved()));
+</script>
+<style>
+  .theme {
+    display: inline-grid;
+    flex: none;
+    place-items: center;
+    width: var(--control);
+    height: var(--control);
+    padding: 0;
+    border-radius: var(--corner-small);
+    color: var(--starbay-text);
+  }
+  .theme:hover { color: var(--starbay-accent); }
+  .theme span { line-height: 0; }
+</style>

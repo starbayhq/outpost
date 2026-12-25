@@ -1,0 +1,149 @@
+---
+sources:
+  - internal/components/baseline.go
+  - internal/resources/keys.go
+  - internal/ufw/config.go
+  - internal/doctor/firewall.go
+  - docs/operations.md
+terms:
+  - id: drop-in
+    term: Drop-in
+    definition: A separate file that a program reads alongside its main configuration. After a reload, settings from other files can take its place.
+  - id: ufw
+    term: UFW
+    definition: Ubuntu’s Uncomplicated Firewall. It manages rules for which network connections the machine accepts.
+---
+
+<Lede>
+
+Keep your root shell open. Before you change how anyone gets in, prove you can get back in yourself.
+
+</Lede>
+
+<Before>
+
+At your computer, [verify the server](/handbook/prepare-ssh/) and repeat the first interactive login in a second terminal with the key you intend to use. Omit the final `id -un` from a one-off test so the shell stays open. Leave both sessions open. Have your <Term id="provider-console">provider’s console</Term> ready.
+
+</Before>
+
+<Access>
+
+[Enabling UFW can drop both connections](https://manpages.ubuntu.com/manpages/resolute/man8/ufw.8.html). Have a root shell available through the console on the running server. If you only have a rescue system, learn how to reach the installed disk first. The commands below assume the installed system is running.
+
+Before applying, record the listening ports and whether the SSH file below already exists. Keep the undo command and the [firewall recovery steps](/handbook/recovery/#if-you-lost-the-connection) within reach.
+
+</Access>
+
+```bash where="root"
+ss -lntp
+ls -ld /etc/ssh/sshd_config.d/10-outpost.conf
+```
+
+On a fresh server, expect the file to be absent. Resolve any other error first.
+
+## Undo the SSH change
+
+**For recovery only.** If SSH refuses a new login after a policy change, [check that apply has stopped](/handbook/recovery/#find-the-lock-holder). Inspect the file it added. This extra configuration file is called a <Term id="drop-in">drop-in</Term>.
+
+```bash where="root"
+cat /etc/ssh/sshd_config.d/10-outpost.conf
+```
+
+Look for `PermitRootLogin prohibit-password`, `PasswordAuthentication no`, `KbdInteractiveAuthentication no` and `X11Forwarding no`. **Only remove it if this run created it and it’s unchanged.** A plan shows intent. If the file was already there or you’re unsure, leave it alone. The plan’s undo command removes the file at that path without checking its contents. It has no backup to restore. Removing the file can allow password logins again. <Source file="internal/components/baseline.go" />
+
+```bash where="root" changes
+rm /etc/ssh/sshd_config.d/10-outpost.conf && systemctl try-reload-or-restart ssh
+```
+
+After a successful removal, [systemd](https://manpages.ubuntu.com/manpages/resolute/man1/systemctl.1.html) reloads the active service or restarts it if reload isn’t supported. It leaves an inactive service stopped. If that step fails, the file is already gone. Check the error before doing anything else.
+
+The command leaves other SSH files and all firewall rules in place. [Turn off the SSH setting](/handbook/change-the-configuration/) before the next apply if you want the file to stay gone.
+
+```bash where="root"
+sshd -T -C user=root
+```
+
+[`sshd -T`](https://man.openbsd.org/sshd.8) reads the configuration on disk. Check the root settings and test a new key login. If the connection times out, [check the listener and both firewalls](/handbook/recovery/#if-you-lost-the-connection). Removing a login policy cannot open a blocked port.
+
+## What the plan proposes
+
+Read the full <Term id="plan">plan</Term> as root. Under `[baseline]`, `ssh` controls how you log in. The separate `firewall` switch controls which connections can reach the server.
+
+```bash where="root"
+starbay-outpost plan
+```
+
+Here are the relevant rows on a fresh <Term id="simulated-server">simulated server</Term>.
+
+<Transcript name="plan" lines="41-45" />
+
+**SSH.** With `baseline.ssh` on, Outpost looks for settings that permit key access for root and a supported plain public key in root’s authorized files. Without both, it leaves SSH alone, even if `dev` can log in. A key with restrictions such as `from=` doesn’t count. Keep those restrictions. Investigate the login policy before going further. <Source file="internal/resources/keys.go" />
+
+The file requests key access for root and turns off passwords, keyboard-interactive authentication and X11 forwarding. Other SSH rules can affect the result. Outpost checks that the proposed settings still allow public key authentication for root. It creates the file, asks systemd to reload or restart SSH, then checks the settings on disk for root. It never replaces an existing file at that path. <Source file="internal/components/baseline.go" />
+
+A normal [SSH reload](https://man.openbsd.org/sshd.8) leaves established sessions running. Only a new connection tests your login. Review any [rules that depend on the client address or require a second authentication method](https://man.openbsd.org/sshd_config.5) before approving.
+
+**Firewall.** With `baseline.firewall` on, Outpost can install and enable Ubuntu’s firewall, <Term id="ufw">UFW</Term>. It takes the ports from `sshd -T -C user=root`. If the reported `ListenAddress` ports disagree, it waits. It adds the server port from `SSH_CONNECTION` when that’s different. After a port change this can mean **both the old and new ports**. Check every proposed port against the listeners above. <Source file="internal/components/baseline.go" />
+
+Before enabling UFW, Outpost checks for `IPV6=yes` and a default incoming policy of `DROP`. It allows TCP from **any address** on each reviewed port and checks that the rules were saved for both IPv4 and IPv6. If you need a narrower rule, leave `baseline.firewall` off and manage UFW yourself. <Source file="internal/ufw/config.go" />
+
+If UFW is already configured as enabled, Outpost leaves the rules alone. It won’t open a new SSH port for you. Allow and test the new port through UFW and your provider’s firewall before retiring the old one. Here’s how the plan reports an enabled UFW on another simulated server.
+
+<Transcript name="firewall-enabled" lines="25-27" />
+
+A disabled firewall with custom rules can show <Term id="waiting">waiting</Term>, even with exit code zero. Outpost checks the defaults, saved rules and hooks before enabling it. Even a rule that limits SSH to one source address calls for review. Don’t reset your firewall to clear the message. <Source file="internal/ufw/config.go" />
+
+Before you approve anything, check whether the proposed rules would block another service you need. Resolve its access first. If you [apply the reviewed changes](/handbook/apply-and-verify/), test both logins immediately.
+
+## Open a port for a public service
+
+For a [private web app](/handbook/private-previews/), use <Term id="ssh-forwarding">SSH forwarding</Term>. For a public HTTPS service that you administer, you can add a rule yourself. This example allows TCP port 443 from **any address**. It doesn’t start a web server or change a provider firewall.
+
+<Steps>
+
+1. Check that UFW is active, that SSH uses an allowed port other than 443 and that neither address family already has the rule below. Stop if another tool owns this policy.
+
+   ```bash where="root"
+   ufw status numbered
+   ```
+
+2. If you mean to make the service public, add the rule. Repeat `ufw status numbered` and test the service from outside.
+
+   ```bash where="root" changes
+   ufw allow 443/tcp
+   ```
+
+3. When you no longer want that rule, remove the exact one you added. With IPv6 enabled, [this removes both rules](https://manpages.ubuntu.com/manpages/resolute/man8/ufw.8.html). Check for any other rule that still permits the traffic.
+
+   ```bash where="root" changes
+   ufw delete allow 443/tcp
+   ```
+
+</Steps>
+
+[Ubuntu’s firewall guide](https://ubuntu.com/server/docs/how-to/security/firewalls/) also shows how to restrict a rule to one address.
+
+<Check>
+
+From another terminal on your computer, test fresh logins as root and as `dev`. Substitute your verified address and add `-p` with your port if needed. Replace the key path in both commands with the one you tested. [OpenSSH’s `-S none`](https://man.openbsd.org/ssh.1) prevents reuse of an existing connection.
+
+```bash where="computer"
+ssh -S none -o PreferredAuthentications=publickey \
+  -o IdentitiesOnly=yes -i ~/.ssh/id_ed25519 root@203.0.113.10 id -un
+ssh -S none -o PreferredAuthentications=publickey \
+  -o IdentitiesOnly=yes -i ~/.ssh/id_ed25519 dev@203.0.113.10 id -un
+```
+
+Look for `root` and `dev` in that order. The doctor can check default input policies, but individual rules can still let traffic through. <Source file="internal/doctor/firewall.go" />
+
+Test public and private services from outside over IPv4 and IPv6 wherever you use them. If either login fails, keep root open and [check the cause](/handbook/troubleshooting/).
+
+</Check>
+
+<Recap>
+
+- Keep independent access until both new logins work.
+- Without a qualifying root key, Outpost leaves the SSH policy alone.
+- An enabled UFW keeps its rules. Check what gets through from outside.
+
+</Recap>

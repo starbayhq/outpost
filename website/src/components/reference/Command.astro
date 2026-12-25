@@ -1,0 +1,12 @@
+---
+/** The help text of one command, as the program prints it. Without a name: the list of commands. */
+import facts from '../../data/outpost/facts.json';
+
+interface Props { name?: keyof typeof facts.help }
+const { name = '' } = Astro.props;
+const help = facts.help[name];
+if (!help) throw new Error(`${Astro.url.pathname}: Outpost ${facts.version} has no command "${name}"`);
+// Every command shares the same three options. The page explains them once.
+const text = name ? help.replace(/\n+Shared options\n[\s\S]*$/, '') : help;
+---
+<pre class="help"><code>{text.trim()}</code></pre>

@@ -1,0 +1,133 @@
+---
+sources:
+  - internal/resources/account.go
+  - internal/resources/keys.go
+  - internal/components/workbench.go
+  - internal/components/home.go
+  - internal/components/bashrc.go
+  - internal/components/pinned_tool.go
+  - internal/distro/ubuntu.go
+terms:
+  - id: developer-account
+    term: Developer account
+    definition: The Linux account you use for projects and everyday tools on the server. Outpost can create it with a locked password and no sudo access.
+  - id: path-block
+    term: PATH block
+    definition: A few lines at the top of the developer’s Bash startup file that add missing search paths for personal commands and mise shims.
+---
+
+<Lede>
+
+You have two terminals open on the server. One belongs to root. The other is where you’ll spend most of your time.
+
+</Lede>
+
+<Learn>
+
+- Which login to use for a project and which to use for administration.
+- What Outpost puts in your home directory and what happens to your edits.
+- How to tell which copy of a tool your shell will run.
+
+</Learn>
+
+## Which account am I using?
+
+Run these checks in the [second login you tested after applying the plan](/handbook/apply-and-verify/).
+
+```bash where="dev"
+id
+printf '%s\n' "$HOME"
+ls -la ~
+```
+
+For the new account, look for `dev` in the first line and `/home/dev` in the second. An existing account can have a different home. In this shell, `~` is shorthand for that home directory. In your original root shell the same shorthand usually takes you to `/root`. A project you start there can be out of reach when you come back as `dev`.
+
+Use the <Term id="developer-account">developer account</Term> for everyday work, including everything that runs code from a project. A test you start as `dev` has the same access to your files that you do. That includes other projects you keep under this account. Choose what to run with that in mind.
+
+On a fresh machine, Outpost gives the new account Bash, a private group also called `dev` and no extra groups. Its password is locked and Outpost grants no sudo access. There’s no initial password to look up. Use your <Term id="ssh-key">SSH key</Term> for daily work and use a separate root login for administration. <Source file="internal/resources/account.go" />
+
+### How the first key gets there
+
+When Outpost creates the account, it can copy qualifying public keys from root’s authorized keys. A key with restrictions in front of it, such as a command it’s allowed to run, is left out. Copying just the key would lose those restrictions. <Source file="internal/resources/keys.go" />
+
+That copy happens once. A key added to root later won’t appear in your account. Removing a key from root’s file won’t revoke the developer’s copy either. If you lose access, [check the account’s own keys](/handbook/troubleshooting/#a-new-login-fails) while you still have a root session.
+
+If you chose an existing account, it keeps its shell, groups, password and keys. Even sudo access stays as it was. The [doctor report](/handbook/doctor/) can help you check what that account is allowed to do.
+
+## A place for your projects
+
+Outpost creates an empty `~/projects` if it’s missing. You choose which repositories to put there. A checkout called `pantry` would live at `~/projects/pantry` on the server. There’s no corresponding folder to set up on your laptop.
+
+<Figure caption="A new home with the starter settings. Select a name to see what you can change and what Outpost will do next time.">
+
+<FileTree id="developer-home" title="Inside /home/dev" root={[
+  { name: 'projects/', kind: 'dir', layer: 'dev', note: 'Your checkouts', body: 'Outpost can replace an absent directory with an empty one. Back up the projects inside it yourself.' },
+  { name: '.local/bin/', kind: 'dir', layer: 'dev', note: 'Your commands', body: 'Put your own executables here. A command with the same name as a shared tool can take precedence over it.' },
+  { name: '.config/', open: true, layer: 'dev', note: 'Tool settings', children: [
+    { name: 'mise/config.toml', layer: 'dev', note: 'Node version', body: 'An existing file wins. [Install the selected runtime](/handbook/node-and-mise/) as the developer.' },
+    { name: 'nvim/', kind: 'dir', layer: 'dev', note: 'Editor setup', body: 'Outpost copies a starter only when the directory is missing. You can [customize Neovim](/handbook/neovim/) without losing your edits on the next apply.' }
+  ] },
+  { name: '.codex/AGENTS.md', layer: 'dev', note: 'When Codex is on', body: 'Edit the instructions for [your coding agent](/handbook/coding-agents/). Outpost leaves an existing file alone.' },
+  { name: '.ssh/authorized_keys', layer: 'dev', note: 'If initial keys qualified', body: 'This file lists public keys for the account. Outpost can write it when creating the account. Later changes to root’s keys are independent.' },
+  { name: '.bashrc', layer: 'dev', note: 'Bash startup', body: 'With `shell.path_block` on, Outpost can add a marked block above the lines already here. Keep your own settings below it.' }
+]} />
+
+</Figure>
+
+Outpost writes the starter files as the developer. For the editor it checks the directory as a whole. If you remove a single file inside `~/.config/nvim`, the next plan still sees the directory and leaves it alone. If you move the entire directory away, the next plan can offer a fresh starter. Keep a [backup](/handbook/backups/) of the parts you’ve made your own. <Source file="internal/components/home.go" />
+
+## Which tools are shared?
+
+Ubuntu supplies the core packages through apt. These include Git, Neovim, the C and C++ compilers, Make and search tools such as ripgrep. Use `rg` to search file contents. For file names, Ubuntu calls its program `fdfind`. Outpost links `/usr/local/bin/fd` to `/usr/bin/fdfind` when the shorter name is free. <Source file="internal/components/core.go" />
+
+On a fresh machine, the workbench adds <Term id="mise">mise</Term>, the Tree-sitter CLI, GitHub CLI (`gh`), <Term id="rex">Rex</Term> and, with `agents.codex` on, <Term id="codex">Codex</Term>. Outpost keeps each downloaded version in its own folder under `/opt/outpost`. A link in `/usr/local/bin` gives you a short command. Outpost calls that link a <Term id="launcher">launcher</Term>. The program is shared, but you sign in to services under your own account. <Source file="internal/components/workbench.go" />
+
+Compare the path Bash finds with the target of the shared link.
+
+```bash where="dev"
+command -v mise
+readlink /usr/local/bin/mise
+```
+
+On a fresh installation the first points to `/usr/local/bin/mise`. The second names the executable inside the [versioned folder](/handbook/tool-versions/). If the first points somewhere in your home, [upgrading the shared copy](/handbook/upgrades/) may make no difference to the command you run.
+
+## How Bash finds a command
+
+Bash searches a list of directories called `PATH`. With `shell.path_block = true`, Outpost puts a <Term id="path-block">PATH block</Term> at the top of a suitable `~/.bashrc`. Look in a fresh developer login to see what the shell actually uses.
+
+```bash where="dev"
+printf '%s\n' "$PATH" | tr ':' '\n'
+type -a mise
+```
+
+The block puts `~/.local/bin` at the front if it’s missing, then does the same for `~/.local/share/mise/shims`. A shim is a small command that lets [mise choose a version](/handbook/node-and-mise/) for the directory you’re in. If both paths were missing, the shims come first. The block leaves existing entries in place. Later startup commands can change the order, so check the printed list. <Source file="internal/components/bashrc.go" />
+
+<DeepDive title="When Bash needs a manual edit">
+
+Outpost can create a missing `.bashrc` or prepend the block to an existing regular file you own. For an edit, it checks the file again before replacing it and sets the new copy’s permissions to `0600`.
+
+If the login shell isn’t Bash, the file is a link or the markers are unexpected, read the full workbench row. Outpost leaves the file alone and shows the block for review. Turning the setting off later leaves an existing block in place. <Source file="internal/components/bashrc.go" />
+
+</DeepDive>
+
+Your files live on the server even when you disconnect. To come back to the very same shell, [start a session with Rex](/handbook/rex-sessions/).
+
+<Recap>
+
+- Use the developer login for your projects and the root login for administration.
+- You own the starter files in your home. Outpost can recreate a missing starter, but it can’t recover your work.
+- Check which executable your shell finds before changing a shared installation.
+
+</Recap>
+
+<Quiz id="daily-tools" questions={[
+  { q: 'You remove a public key from root’s file. What happens to the copy already in the developer’s file?',
+    options: ['It disappears on the next apply', 'It stays in place', 'It expires when you log out'],
+    answer: 1, why: 'Outpost copies eligible keys only at account creation. Review each account separately when revoking access.' },
+  { q: 'You delete your projects directory. What can another apply put back?',
+    options: ['An empty directory', 'Your most recent checkout', 'Your uncommitted work'],
+    answer: 0, why: 'Outpost knows the name of the folder. It has no copy of what was in it.' },
+  { q: 'The shared tool was upgraded, but Bash still runs the old version. What should you check first?',
+    options: ['The developer’s sudo permissions', 'The SSH key file', 'Which executable Bash finds'],
+    answer: 2, why: 'A personal copy earlier on `PATH` can hide a new release in `/opt/outpost`. Use `type -a` with the tool name to find other copies.' }
+]} />

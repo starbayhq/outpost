@@ -1,0 +1,226 @@
+---
+sources:
+  - examples/discourse/README.md
+  - examples/discourse/main.go
+  - examples/discourse/main_test.go
+  - recipes/usermanager/scripts/enable
+  - recipes/rootlessdocker/scripts/setup
+  - recipes/discoursedev/scripts/dv
+  - recipes/discoursedev/scripts/update-dv
+---
+
+<Lede>
+
+You want to work on Discourse in containers. The example leaves you at a developer prompt with a running <Term id="rootless-docker">rootless Docker</Term> engine and the `dv` command. You choose which repository and images to use for your first site.
+
+</Lede>
+
+<Before>
+
+Start on your computer with Go 1.27 or later and `shasum` in a [reviewed Outpost checkout](/handbook/try-it-locally/). For the live steps, use a disposable [Ubuntu Server 26.04 amd64 machine](/handbook/choose-a-server/) with [verified root access](/handbook/prepare-ssh/). The container sizing estimate is 4 vCPUs, 8 to 16 GB of memory and 80 to 160 GB of disk. <Source file="docs/operations.md" />
+
+</Before>
+
+<Callout type="gotcha">
+
+The tests simulate a failed Docker setup, a retry and a `dv` update. They don’t establish that the downloads, first login, recovery or startup after reboot work on a real machine. The project lists live testing as open work. <Source file="docs/roadmap.md" />
+
+</Callout>
+
+## Build a local proposal
+
+You can ask an agent to stop after the local checks.
+
+<Prompt id="discourse" />
+
+For the same work by hand, read the three [recipes](/handbook/recipes/) and their embedded scripts. The example uses `Main`, so there’s no <Term id="machine-claim">machine claim</Term>. The program’s compiled command name will be `discourse-outpost`. <Source file="examples/discourse/main.go" />
+
+<Steps>
+
+1. Test the example and build in a new directory outside the checkout. Keep the terminal open. Stop if any command fails.
+
+   ```bash where="computer"
+   export GOWORK=off
+   work=$(mktemp -d) &&
+     go -C examples/discourse vet -mod=readonly ./... &&
+     go -C examples/discourse test -mod=readonly -count=1 ./... &&
+     CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go -C examples/discourse build \
+       -mod=readonly -trimpath \
+       -ldflags '-X github.com/starbayhq/outpost/internal/paths.Command=discourse-outpost' \
+       -o "$work/discourse-outpost" . &&
+     cp examples/discourse/config.toml packaging/install-custom.sh "$work/" &&
+     cd "$work"
+   ```
+
+2. Review the copy of `config.toml` in that directory.
+
+   ```toml title="examples/discourse/config.toml" source
+   schema_version = 1
+
+   [machine]
+   developer = "dev"
+
+   [docker]
+   rootless = true
+   ```
+
+   This expects an existing local `dev` with a login shell, a home it owns and a user ID of at least 1000. If the account is absent, review the [initial key requirements](/handbook/prepare-ssh/) and add `create_developer = true` under `[machine]` to permit account creation and initial key copying. Keep the Docker setting on. The tests exercise both account choices with fixtures. They don’t read later edits to this copy. <Source file="examples/discourse/README.md" />
+
+3. Save all three checksums on your computer. If you edited the configuration, use this final copy when comparing files on the server.
+
+   ```bash where="computer"
+   shasum -a 256 discourse-outpost config.toml install-custom.sh
+   ```
+
+</Steps>
+
+## Install the command
+
+<Access />
+
+Verify the SSH host key and system ID independently as in [Install your build](/handbook/install-a-custom-build/#claim-the-server). Follow step 1 there and skip the claim. Replace `203.0.113.10` with the verified address. Check that `/usr/local/bin/discourse-outpost` and `/etc/outpost` are vacant, including dangling links. Stop if either path is occupied.
+
+The `dv` scripts need Linux support for exclusive renames and Python 3.11 or later at `/usr/bin/python3`. Check the Python version before proceeding. <Source file="examples/discourse/README.md" />
+
+```bash where="root"
+/usr/bin/python3 --version
+```
+
+If you approve transferring and installing this build and configuration, copy them from your local build directory. Use the [key and port you verified](/handbook/prepare-ssh/#open-the-first-terminal). Stop on any error.
+
+```bash where="computer" changes
+ssh -o IdentitiesOnly=yes -i ~/.ssh/id_ed25519 root@203.0.113.10 \
+  'mkdir -m 0700 /root/discourse-install' &&
+  scp -o IdentitiesOnly=yes -i ~/.ssh/id_ed25519 \
+    discourse-outpost config.toml install-custom.sh \
+    root@203.0.113.10:/root/discourse-install/
+```
+
+As root, compare every value with the local record. Stop on any difference.
+
+```bash where="root"
+cd /root/discourse-install &&
+  sha256sum discourse-outpost config.toml install-custom.sh
+```
+
+Replace `DIGEST` with the binary’s local SHA-256. Stay in the verified directory. The installer runs the binary as root to inspect its version.
+
+```bash where="root" changes
+bash ./install-custom.sh discourse-outpost DIGEST < ./discourse-outpost &&
+  mkdir -m 0755 /etc/outpost &&
+  install -o root -g root -m 0644 config.toml /etc/outpost/config.toml
+```
+
+## Read the live plan
+
+Run each check separately. Verify the installed hashes and that `discourse-outpost` resolves to `/usr/local/bin/discourse-outpost`. Look for that command name in the usage line and for `user-manager`, `rootless-docker` and `discourse-dev` in that order in the version report. Stop on any mismatch. Resolve doctor failures before continuing.
+
+```bash where="root"
+sha256sum /usr/local/bin/discourse-outpost /etc/outpost/config.toml
+command -v discourse-outpost
+discourse-outpost --help
+discourse-outpost version --json
+discourse-outpost doctor
+discourse-outpost plan --exit-code
+```
+
+Expect exit 10 for <Term id="pending">pending</Term> work. Review the account and tools first. If Outpost will create `dev`, check how many keys it can copy. An account with no eligible key will need another way to log in. <Source file="internal/resources/account.go" />
+
+Built-in [Docker preparation](/handbook/rootless-docker/) masks the system units, prepares `nf_tables`, adds Docker’s apt source, installs packages and seeds lingering. The `rootless-docker` setup stops inspection on a conflict that would make the built-in skip Docker. <Source file="internal/components/docker.go" /> <Source file="recipes/rootlessdocker/rootlessdocker.go" />
+
+| Additional row | What to approve |
+| --- | --- |
+| `user-manager/enable` | Root enables lingering if needed and starts the developer’s systemd manager. |
+| `rootless-docker/setup` | As `dev`, run Docker’s packaged installer if needed, enable and start the user service and select the `rootless` context. |
+| `rootless-docker/cgroup-driver` | Install a status check for the systemd driver. |
+| `rootless-docker/cgroup-v2` | Install a status check for version 2 of Linux control groups. |
+| `discourse-dev/dv` | As `dev`, use mise to install the CLI and record the selection in `~/.config/mise/conf.d/dv.toml`. |
+| `discourse-dev/update-dv` | Install an operation for a later update. |
+
+With no existing pin, setup uses the reviewed <Term id="mise">mise</Term> 2026.12.6 to fetch `dv_1.0.116_linux_amd64.tar.gz` from the [dv 1.0.116 release](https://github.com/discourse/dv/releases/tag/v1.0.116) with the expected SHA-256. It runs the downloaded executable’s version command and checks which file mise selects. A later apply keeps a newer managed pin. <Source file="recipes/discoursedev/scripts/action.py" /> <Source file="recipes/discoursedev/scripts/common.py" />
+
+Docker runs as the developer’s `docker.service` and listens on a Unix socket. These recipes don’t clone Discourse, pull an image, start a site or publish a web port. <Source file="recipes/rootlessdocker/scripts/setup" /> <Source file="examples/discourse/README.md" />
+
+Keep the workbench Node settings. Another mise release, extra configuration or a second `dv` in `~/.local/bin` can prevent setup. Check these before replacing a tool by hand. <Source file="recipes/discoursedev/scripts/common.py" />
+
+## Apply only after review
+
+The built-ins also include Rex. [Check SSE4.2](/handbook/choose-a-server/#check-the-machine-you-received) and read [Superlogical’s terms](https://www.superlogical.com/terms). Downloading Rex means accepting them. If you approve the whole plan, run apply as root and confirm the plan it prints.
+
+```bash where="root" changes
+discourse-outpost apply
+```
+
+If setup fails, earlier changes stay in place. Read the failed row and [recover from that point](/handbook/recovery/). When Docker setup succeeded, skip the conditional installer reminder at the end of apply.
+
+<DeepDive title="A Docker setup that stops halfway">
+
+The recipe needs at least 65,536 subordinate user IDs and as many group IDs for the developer. A probe result of 3 calls for manual review of `/etc/subuid` and `/etc/subgid`. Outpost reports the failed inspection with exit 1.
+
+With a recognized user unit, another approved apply can finish enabling the service or selecting its context. The probe expects the exact unit bytes reviewed against Docker 29.10.2. A different unit or an existing context without the unit can stop setup. Inspect the conflict before trying again. Avoid forcing a second installation. <Source file="recipes/rootlessdocker/scripts/probe" />
+
+</DeepDive>
+
+<Check>
+
+Run plan and status as root. Expect exit 0 from each when the machine is ready. A developer’s status can still return 10 because the user manager check needs root. A failed cgroup check also calls for attention, even when Docker setup has nothing left to do. <Source file="examples/discourse/main_test.go" />
+
+```bash where="root"
+discourse-outpost plan --exit-code
+discourse-outpost status --exit-code
+```
+
+Keep the root session open and [test a fresh login](/handbook/apply-and-verify/#test-both-logins) as `dev`. The sample leaves shell startup alone, so set your search path for this Bash session. Check for Docker overrides before contacting any engine.
+
+```bash where="dev"
+export PATH="$HOME/.local/share/mise/shims:$HOME/.local/bin:$PATH"
+command -v docker
+command -v dv
+compgen -e DOCKER_
+docker context inspect --format '{{.Name}}|{{.Endpoints.docker.Host}}'
+```
+
+Look for `/usr/bin/docker`, the `dv` shim under `~/.local/share/mise/shims` and context `rootless` at `unix://$XDG_RUNTIME_DIR/docker.sock` with the runtime directory expanded. No matching environment names is fine. Resolve any overrides or endpoint mismatch first.
+
+```bash where="dev"
+docker info
+```
+
+Look for rootless mode. Read the version in `~/.config/mise/conf.d/dv.toml`. The next two commands go through mise, which can write tracking data.
+
+```bash where="dev" changes
+mise which dv
+DV_SKIP_UPDATE_CHECK=1 dv version
+```
+
+Expect `~/.local/share/mise/installs/github-discourse-dv/VERSION/dv` with the pinned version in place of `VERSION`. Compare it with the version the program reports. The setup probe runs that executable directly with update checks off, bypassing mise and the shim. <Source file="docs/recipes.md" />
+
+</Check>
+
+## When you want a newer dv
+
+Inspect the one available operation first.
+
+```bash where="root"
+discourse-outpost operations discourse-dev/update-dv --json
+```
+
+The updater asks GitHub for the latest stable release and trusts the digest published there. For a newer version it downloads the archive through mise, runs the version check and verifies resolution before switching the pin. An identical release leaves the pin alone. A downgrade or a changed digest for the same version fails. <Source file="recipes/discoursedev/scripts/update-dv" />
+
+Only request the update after setup succeeds and you approve the change. It runs immediately as the developer. Avoid `dv upgrade`, which can replace the executable outside the managed pin. <Source file="docs/recipes.md" />
+
+```bash where="root" changes
+discourse-outpost run discourse-dev/update-dv
+```
+
+Repeat the checks above after an update. If the operation fails, inspect the active pin and status before deciding to retry. A later apply leaves the failed attempt visible. Only another run replaces it. <Source file="internal/engine/run.go" />
+
+<Recap>
+
+- The build prepares a user service, a rootless engine and a CLI.
+- You own repository access, images, containers and sign-ins.
+- Apply leaves `dv` updates for a separate request.
+
+</Recap>
+
+Use the [dv documentation for this version](https://github.com/discourse/dv/tree/v1.0.116) for your first site. Review what it copies into the container before signing in. When the site is listening on loopback, [forward its port over SSH](/handbook/private-previews/).

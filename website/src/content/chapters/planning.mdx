@@ -1,0 +1,110 @@
+---
+sources:
+  - internal/engine/plan.go
+  - internal/engine/apply.go
+  - internal/components/home.go
+  - internal/components/baseline.go
+  - internal/resources/resource.go
+  - internal/resources/script.go
+  - internal/resources/packages.go
+terms:
+  - id: idempotent
+    term: Idempotent
+    definition: Safe to repeat in the same conditions. Once the requested state is in place, another apply leaves that state alone.
+  - id: waiting
+    term: Waiting
+    definition: A row with an unmet prerequisite. Outpost shows the reason and leaves the item out of the work for this plan.
+---
+
+<Lede>
+
+The first plan proposes a new account and a file in that account’s home. The home doesn’t exist yet. How can Outpost know what belongs in it?
+
+</Lede>
+
+<Learn>
+
+- Tell a proposed change from a check that has to wait.
+- See why apply checks some rows several times and others only once.
+- Read a second plan after a successful or interrupted run.
+
+</Learn>
+
+## A plan starts with what exists
+
+Each <Term id="plan">plan</Term> begins with the [configuration](/handbook/configuration/) and a fresh look at the server. Outpost puts the selected [components and resources](/handbook/components-and-resources/) in order. It asks each <Term id="resource">resource</Term> to inspect the machine as it is now. Planning doesn’t install the first item to see how the second turns out. <Source file="internal/engine/plan.go" />
+
+Some answers are already available. Ubuntu can tell Outpost which packages are installed. A look at the filesystem can establish whether the name `fd` is free. The plan can propose a link even though the package that supplies its target is still missing. Outpost checks that the target exists when it’s time to create the link. <Source file="internal/resources/symlink.go" />
+
+An inspection error stops the report. For example, if the developer account is missing and creation is off, the account row fails. A report that ends there tells you nothing about the tools that would have come next. Check `complete` before relying on a [JSON report](/handbook/json-reports/). <Source file="internal/resources/account.go" /> <Source file="internal/cli/json.go" />
+
+## Pending can mean “check again after creation”
+
+These rows come from a simulated server where the first change will create `dev`. Read the end of each description.
+
+<Transcript name="plan" lines="23,26-29" />
+
+Outpost knows the requested names and the rule for each path. It can propose to create `~/projects` if the name is free. It can’t inspect that path as the developer until the account exists. So it marks the row <Term id="pending">pending</Term> and describes the condition. <Source file="internal/components/home.go" />
+
+Creating an account can itself supply a `.bashrc` from `/etc/skel`. The proposal allows for this. Once the account exists, Outpost looks again as `dev`. Depending on what it finds, it can create the file, prepend the [PATH block](/handbook/file-ownership/), or leave an unsuitable file alone with instructions. <Source file="internal/components/bashrc.go" />
+
+For a firewall change, first [check console access and keep a root session open](/handbook/ssh-and-firewall/). A plan can propose installing UFW and enabling it. Only after installation can Outpost inspect the installed defaults and rule files. If those checks block activation after the ports were reviewed, apply stops. The package can already be on disk. <Source file="internal/components/baseline.go" />
+
+## Waiting stays out of the work
+
+A <Term id="waiting">waiting</Term> row is outside the proposal. Outpost can name a missing prerequisite, but it won’t schedule that row. For example, it can’t safely propose enabling a disabled firewall if it can’t establish which SSH ports to keep open. Read the reason and [check access](/handbook/ssh-and-firewall/) before deciding what to change. <Source file="internal/components/baseline.go" />
+
+In a [custom build](/handbook/compiled-extensions/), the GitHub App recipe can wait for the developer’s credentials before checking out a repository. Installing the operation that puts those credentials in place doesn’t run it. Once the prerequisite is met, a **new plan** can consider the checkout. <Source file="recipes/githubapp/githubapp.go" />
+
+| What the initial plan found | What this apply can do |
+| --- | --- |
+| Pending | Recheck the item and act if the work is still needed and allowed |
+| Waiting | Report the reason and leave the row out |
+| Present | Leave it alone, including entries deliberately skipped or preserved |
+| Inspection error | Stop before asking for approval |
+
+A waiting row stays visible in compact output. Waiting alone doesn’t cause `plan --exit-code` to return 10. A script checking that [exit code](/handbook/exit-codes/) alone could miss an unresolved firewall question. <Source file="internal/engine/plan.go" /> <Source file="internal/cli/configured.go" />
+
+## The work can shrink
+
+An <Term id="apply">apply</Term> makes its own plan under the lock. After [approval](/handbook/approval/), it goes back through just that plan’s pending rows. By then, an earlier change may have done some of the work. An item that has become present needs no action.
+
+A custom prerequisite check, called a `WaitFor` guard, can change its answer too. If it now reports a missing prerequisite, the row switches to waiting and apply passes it by. <Source file="internal/engine/apply.go" />
+
+Suppose two components ask for the same package. Both can see it missing at planning time. Once the first one installs it, the second can leave it out. If an additional package from the second list has gone missing in the meantime, Outpost refuses to expand the reviewed request. <Source file="internal/resources/packages.go" />
+
+<DeepDive title="When a setup check becomes available">
+
+A compiled setup can have two files in one row, the action and its check. If the check file is missing, the plan can describe publishing both files but can’t yet say whether setup needs to run.
+
+During a standard apply, Outpost publishes the files and evaluates the check. A healthy result skips the action. An unmet condition lets setup run. If setup exits successfully, Outpost checks again. A failed final check still fails the apply. <Source file="internal/resources/script.go" />
+
+An author has to make the check describe the real result. A check that always reports an unmet condition can cause repeated work. See [scripts and operations](/handbook/scripts-and-operations/) for how to pair the two.
+
+</DeepDive>
+
+## What the second run proves
+
+On the same simulated server, here are the home rows after apply. The last line is the summary for the whole server.
+
+<Transcript name="clean-plan" lines="12,15-18,33" />
+
+Once the requested state is in place, repeating the operation under the same conditions leaves that state alone. An operation like this is <Term id="idempotent">idempotent</Term>. It’s the state of the managed items that counts here. Even an apply with no pending changes opens a new command log. <Source file="internal/engine/apply.go" />
+
+A clean plan has limits. The Neovim row checks whether the destination is occupied. It won’t check every starter file inside the directory. If an earlier run stopped halfway through copying the starter, the directory alone can satisfy that row. <Source file="internal/components/home.go" />
+
+After an interruption, keep the log and [check where the run stopped](/handbook/recovery/). Outpost leaves completed changes in place. Review a fresh plan for the remaining work and check the affected service or files yourself.
+
+<Recap>
+
+- A plan compares the requested state with the live machine.
+- A pending item can depend on an earlier change. A waiting item needs another plan.
+- A second run can skip completed work only to the extent that the resources can recognize it.
+
+</Recap>
+
+<Quiz questions={[
+  { q: 'Account creation supplies a .bashrc before the pending home row runs. What happens next?', options: ['Outpost inspects the new file as the developer', 'Outpost replaces it with an empty file', 'Account creation is undone'], answer: 0, why: 'The proposal allows for a file supplied by account creation. The new inspection determines whether the PATH edit is suitable.' },
+  { q: 'A prerequisite becomes available halfway through apply. Its dependent row was waiting at review. When can that row first be scheduled?', options: ['Immediately, ahead of pending rows', 'At the end of this apply', 'In a new plan'], answer: 2, why: 'Only rows selected as pending during the initial inspection go through the apply loop.' },
+  { q: 'A second apply produces a new log but reports no pending work. What does that tell you?', options: ['Outpost reinstalled the tools', 'No resource proposed a change', 'Every installed program passed a functional test'], answer: 1, why: 'Even a run with nothing pending opens a log. A resource can be waiting for a prerequisite or preserving a file that differs from the starter.' }
+]} />

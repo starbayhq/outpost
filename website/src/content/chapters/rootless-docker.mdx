@@ -1,0 +1,169 @@
+---
+sources:
+  - internal/components/docker.go
+  - internal/distro/ubuntu.go
+  - internal/resources/packages.go
+  - internal/cli/configured.go
+  - docs/baseline.md
+  - docs/operations.md
+  - recipes/rootlessdocker/scripts/probe
+terms:
+  - id: rootless-docker
+    term: Rootless Docker
+    definition: Docker with both the daemon and the containers running under an ordinary account on the host.
+  - id: user-service
+    term: User service
+    definition: A service managed by one account’s own systemd instance. Use systemctl with the --user option in that account to inspect it.
+---
+
+<Lede>
+
+The Docker rows can all be present and your first container can still be a step away. Outpost prepares the server. You start Docker under your own login.
+
+</Lede>
+
+<Before>
+
+Use the standard build after [applying a plan](/handbook/apply-and-verify/) with `docker.rootless = true`. Have a root terminal for the first check and a fresh SSH login as `dev` for the rest. If your build includes the [rootless Docker recipe](/handbook/recipes/), it may already have finished the setup.
+
+</Before>
+
+## Check what root prepared
+
+```bash where="root"
+starbay-outpost status docker
+```
+
+Read all seven rows. Look for three links to `/dev/null` and a message confirming the requested packages are installed. If any work is pending, return to the [plan](/handbook/your-first-plan/). If Docker is off, [review the configuration](/handbook/change-the-configuration/) first.
+
+The whole group can say `present` because Outpost found an existing installation or a conflicting apt source. Stop if it skipped preparation or left an occupied path alone. Review that setup before continuing. <Source file="internal/components/docker.go" />
+
+<Transcript name="status-component" lines="1-4,7-9" />
+
+This example comes from the simulated server. Linking a systemd unit to `/dev/null` is called *masking* it. Outpost masks `docker.service`, `docker.socket` and `containerd.service` before installing packages. That keeps the system services from starting as root, including through the Docker socket. Outpost checks the masks again before requesting the packages. <Source file="internal/components/docker.go" />
+
+On a fresh machine, Outpost sets the `nf_tables` kernel module to load at boot and loads it immediately. It adds Docker’s signed apt source and installs the [packages for Docker](/handbook/tool-versions/), including Compose, Buildx and the rootless setup tool. <Source file="internal/distro/ubuntu.go" />
+
+Outpost creates `/var/lib/systemd/linger/dev` for [lingering](/handbook/rex-sessions/#lingering-keeps-the-server-alive). This lets systemd start your service manager at boot and keep it running after your last logout. Docker still needs an [enabled user service](https://docs.docker.com/engine/security/rootless/tips/) to start with it. <Source file="internal/components/docker.go" />
+
+## Two services with the same name
+
+The background program that runs containers is called a daemon. With <Term id="rootless-docker">rootless Docker</Term>, your daemon runs as `dev`. It’s a <Term id="user-service">user service</Term>, so it has its own copy of `docker.service`. The system mask stays in place.
+
+<Figure caption="After setup, the developer’s Docker client can reach the user service while the system service stays masked." wide>
+
+<Explorer id="docker-services" title="Which Docker service?" start="personal" root={{
+  id: 'server', label: 'Your server', kind: 'machine',
+  body: 'The same service name can appear under two systemd managers. Look at the account and the `--user` option to tell them apart.',
+  children: [
+    { id: 'system', label: 'System manager', layer: 'root', kind: 'service',
+      body: 'Outpost prepares the machine as root. It gives the developer no membership in the Docker group.',
+      children: [
+        { id: 'masked', label: 'docker.service', tag: 'Masked', kind: 'service', layer: 'root',
+          body: 'The link under `/etc/systemd/system/` points to `/dev/null`. Keep it in place along with the masks for `docker.socket` and `containerd.service`.' }
+      ] },
+    { id: 'developer', label: 'Developer account', layer: 'dev', kind: 'person',
+      body: 'Log in directly as `dev`. Your account has a separate service manager and a private runtime directory.',
+      children: [
+        { id: 'client', label: 'Docker client', kind: 'process', layer: 'dev',
+          body: 'The `rootless` context tells the client which daemon to contact. Check the socket location before starting a container.' },
+        { id: 'personal', label: 'docker.service', tag: 'Running as dev', kind: 'service', layer: 'dev',
+          body: 'Docker’s setup tool creates this service under `~/.config/systemd/user/`. Check it with `systemctl is-active --user docker.service` as the developer.' }
+      ] }
+  ]
+}} relations={[{ from: 'client', to: 'personal', label: 'Through the developer’s socket' }]} />
+
+</Figure>
+
+## Finish the setup as dev
+
+<Steps>
+
+1. Log in over SSH directly as `dev`. [Switching users in a root shell](https://docs.docker.com/engine/security/rootless/troubleshoot/) can leave Docker unable to reach the user service manager. Check the session before running the installer.
+
+   ```bash where="dev"
+   id -un
+   loginctl show-user "$USER" -p Linger
+   systemctl show --user --property=Version
+   command -v docker dockerd-rootless-setuptool.sh
+   ```
+
+   Look for `dev`, `Linger=yes`, a systemd version and both commands in `/usr/bin`. If the manager is unreachable or lingering is off, resolve that first.
+
+   Check for an existing Docker connection (a *context*) or service.
+
+   ```bash where="dev"
+   docker context ls
+   systemctl list-unit-files --user --type=service --no-pager
+   ```
+
+   If either command fails, investigate before installing. If you already have a `rootless` context or a `docker.service` user unit, skip to step 3 to inspect that setup.
+
+2. On a prepared machine that still needs setup, run [Docker’s installer](https://docs.docker.com/engine/security/rootless/) as the developer.
+
+   ```bash where="dev" changes
+   dockerd-rootless-setuptool.sh install
+   ```
+
+   The installer creates, starts and enables the user service and selects the `rootless` context. If it gives you instructions for manual startup instead, stop and check the login and service manager again.
+
+3. Verify the connection before running an image.
+
+   ```bash where="dev"
+   systemctl is-active --user docker.service
+   printf 'unix://%s/docker.sock\n' "$XDG_RUNTIME_DIR"
+   docker context ls
+   ```
+
+   Expect an active service and a socket under `/run/user/` for your user ID. The asterisk should mark `rootless` as the selected [context](https://docs.docker.com/engine/manage-resources/contexts/), with the same socket address the second command printed. If anything differs, stop. Check whether `DOCKER_HOST` or `DOCKER_CONTEXT` is overriding the connection.
+
+   Now ask that daemon how it’s running.
+
+   ```bash where="dev"
+   docker info
+   ```
+
+   Continue only if you see `rootless` under the server’s security options. A context name alone doesn’t prove which daemon answered.
+
+4. Run Docker’s test image once.
+
+   ```bash where="dev" changes
+   docker run --rm hello-world
+   ```
+
+   Docker downloads the image if needed. Look for a greeting and a return to the shell. [The `--rm` option](https://docs.docker.com/reference/cli/docker/container/run/) removes the container when it exits. The image stays on disk.
+
+</Steps>
+
+<DeepDive title="If Docker reports missing user or group IDs">
+
+Docker needs at least 65,536 subordinate user IDs and as many group IDs. These let it map identities inside containers to IDs on the host. Ubuntu normally allocates them when creating a new account. An older account can lack them.
+
+```bash where="dev"
+grep -E "^(dev|$(id -u)):" /etc/subuid /etc/subgid
+```
+
+Entries can use the account name or its numeric user ID. The last number on each line is the size of that range. <Source file="recipes/rootlessdocker/scripts/probe" /> If either allocation is missing or too small, have the administrator check [Docker’s prerequisites](https://docs.docker.com/engine/security/rootless/#prerequisites) before retrying. Don’t copy another account’s ranges. <Source file="docs/baseline.md" />
+
+</DeepDive>
+
+<Check>
+
+From a new SSH login as `dev`, repeat the context check in step 3. Once the socket matches, check that the service is enabled and the client still reaches the rootless daemon.
+
+```bash where="dev"
+systemctl is-enabled --user docker.service
+docker info
+```
+
+Look for `enabled` and the same rootless security option. If Docker can’t connect, check the user service and context again before trying to run a project.
+
+</Check>
+
+<Recap>
+
+- Leave the system units masked. The developer runs a separate Docker service.
+- Check the daemon with `docker info` even when Outpost reports no work left.
+- For a web app, [preview it privately](/handbook/private-previews/) through SSH.
+
+</Recap>

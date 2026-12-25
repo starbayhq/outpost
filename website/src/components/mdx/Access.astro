@@ -1,0 +1,15 @@
+---
+/**
+ * What to do before anything that can lock you out. Every page with an SSH or firewall change
+ * shows the same box before the first such step. The slot can add what is special about the page.
+ */
+---
+<section class="access">
+  <p class="label">Keep a way back in</p>
+  <ol>
+    <li><strong>Leave the root session open</strong> until a new login has worked.</li>
+    <li><strong>Open your provider’s console once.</strong> Make sure that you can log in there without SSH.</li>
+    <li><strong>Test from a second terminal.</strong> A session that is already open proves nothing about the next one.</li>
+  </ol>
+  <slot />
+</section>

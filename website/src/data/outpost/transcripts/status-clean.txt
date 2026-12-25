@@ -1,0 +1,33 @@
+account
+  present  account/user-account:dev  Preserve the existing developer account dev.
+core
+  present  core/apt-packages:tools  All requested packages are installed.
+  present  core/symlink:/usr/local/bin/fd  /usr/local/bin/fd already points to /usr/bin/fdfind.
+workbench
+  present  workbench/tool:mise  /usr/local/bin/mise points to /opt/outpost/mise-2026.12.6/mise.
+  present  workbench/tool:tree-sitter  /usr/local/bin/tree-sitter points to /opt/outpost/tree-sitter-0.27.2/tree-sitter.
+  present  workbench/tool:gh  /usr/local/bin/gh points to /opt/outpost/gh-2.106.1/gh_2.106.1_linux_amd64/bin/gh.
+  present  workbench/tool:rex  /usr/local/bin/rex points to /opt/outpost/rex-1.0.1/rex.
+  present  workbench/tool:codex  /usr/local/bin/codex points to /opt/outpost/codex-0.175.0/bin/codex.
+  present  workbench/home:projects  ~/projects is present; left unchanged.
+  present  workbench/home:.local/bin  ~/.local/bin is present; left unchanged.
+  present  workbench/home:.config  ~/.config is present; left unchanged.
+  present  workbench/home:.config/mise/config.toml  ~/.config/mise/config.toml is present; left unchanged.
+  present  workbench/home:.config/nvim  ~/.config/nvim is present; left unchanged.
+  present  workbench/home:.codex/AGENTS.md  ~/.codex/AGENTS.md is present; left unchanged.
+  present  workbench/home:.bashrc  PATH block is present at the top of ~/.bashrc.
+baseline
+  present  baseline/ssh  /etc/ssh/sshd_config.d/10-outpost.conf is present.
+  present  baseline/apt-packages:ufw  All requested packages are installed.
+  present  baseline/firewall  UFW is configured as enabled. Rules left unchanged. Verify live filtering separately.
+  present  baseline/swap  Swap is already active.
+  present  baseline/sysctl  /etc/sysctl.d/60-outpost.conf is present.
+docker
+  present  docker/mask:docker.service  /etc/systemd/system/docker.service already points to /dev/null.
+  present  docker/mask:docker.socket  /etc/systemd/system/docker.socket already points to /dev/null.
+  present  docker/mask:containerd.service  /etc/systemd/system/containerd.service already points to /dev/null.
+  present  docker/modules  /etc/modules-load.d/outpost-docker.conf is present.
+  present  docker/apt-source  /etc/apt/sources.list.d/outpost-docker.sources is present.
+  present  docker/apt-packages  All requested packages are installed.
+  present  docker/linger:dev  /var/lib/systemd/linger/dev is present.
+Nothing to change.

@@ -1,0 +1,61 @@
+---
+sources:
+  - internal/components/pins.go
+  - internal/components/pinned_tool.go
+  - internal/components/workbench.go
+  - internal/system/download_linux.go
+  - internal/distro/ubuntu.go
+  - internal/resources/packages.go
+---
+
+import facts from '../../data/outpost/facts.json';
+
+<Lede>
+
+When a plan offers to install a tool, find the tool below and use the table for your server’s processor. A version can have two downloads with different checksums.
+
+</Lede>
+
+## Downloads built into Outpost
+
+A <Term id="pin">pin</Term> fixes the release that this build of Outpost offers for a new installation. Each architecture has a download address and an expected SHA-256 <Term id="digest">digest</Term>, a checksum of the downloaded bytes. A mismatch stops the installation. [How downloads are verified](/handbook/downloads/) explains what a match proves. <Source file="internal/components/pins.go" /> <Source file="internal/system/download_linux.go" />
+
+In the two download tables, each name links directly to the file. **Downloading Rex means accepting [Superlogical’s terms](https://www.superlogical.com/terms).** Check the [processor requirements](/handbook/platform-requirements/) first. <Source file="internal/components/pinned_tool.go" />
+
+<Tools />
+
+## The version on your machine
+
+The version above can differ from the one in use. A normal `apply` leaves a recognized installation in place, even when its version differs from the pin. It also leaves a command supplied by somebody else alone. A broken link into Outpost’s own installation tree can stop the plan. <Source file="internal/components/pinned_tool.go" />
+
+For a managed tool, `status workbench --json` reports `installed_version` from the target path of the <Term id="launcher">launcher</Term>. Outpost doesn’t run the tool to get this number. <Source file="docs/workbench.md" />
+
+[Preview an upgrade](/handbook/upgrades/) to compare the current target with the proposed one. By default the target comes from the pin. With `--latest`, Outpost asks the publisher for release information on each invocation. It refuses to switch to an older version. <Source file="internal/system/release.go" /> <Source file="internal/system/upgrade.go" />
+
+## Node and the editor
+
+The starter for `~/.config/mise/config.toml` selects **Node {facts.node}**. Outpost writes the file if it’s missing. The developer installs Node with [mise](/handbook/node-and-mise/). An existing file keeps its own settings. <Source file="internal/components/workbench.go" />
+
+Neovim comes from Ubuntu. The [LazyVim starter](/handbook/neovim/) ships inside Outpost and goes into `~/.config/nvim` only when that path is free. The separate Tree-sitter command has its own pin above. <Source file="internal/components/home.go" />
+
+## Packages from apt
+
+**Ubuntu packages are unpinned.** Outpost asks apt for missing packages by name. The configured repositories determine the available versions and apt resolves dependencies. The request forbids removals and leaves out recommended packages. Two fresh installations on different days can therefore get different versions from the same build of Outpost. <Source file="internal/resources/packages.go" /> <Source file="internal/system/apt.go" />
+
+### Core
+
+<Packages list="core" />
+
+The `fd-find` package provides `/usr/bin/fdfind`. A separate row offers to link `/usr/local/bin/fd` to it. <Source file="internal/components/core.go" />
+
+### Baseline
+
+The firewall setting adds `ufw`. The Tailscale setting adds a signed vendor source and requests `tailscale`, subject to checks for an existing installation. <Source file="internal/components/baseline.go" />
+
+### Docker
+
+With `docker.rootless` on, Outpost checks for conflicts before adding Docker’s signed source and requesting these packages, including dependencies from Ubuntu. <Source file="internal/components/docker.go" /> <Source file="internal/distro/ubuntu.go" />
+
+<Packages list="docker" />
+
+The package list covers the server preparation. The developer finishes [rootless Docker setup](/handbook/rootless-docker/) in a separate login.

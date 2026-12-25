@@ -1,0 +1,79 @@
+  Checking status…
+
+  Starbay Outpost  /  whole machine  ·  root  08:00:00 UTC
+  27 resources    present
+
+    #  Component           Rows   Status
+    1  account                1   present
+    2  core                   2   present
+    3  workbench             12   present
+    4  baseline               5   present
+    5  docker                 7   present
+
+  number  open    f  findings    a  all    o  operations    /text  search
+  r  refresh machine    q  quit    ·    read-only
+  Command + Enter › 
+  Starbay Outpost  /  whole machine  ·  root  08:00:00 UTC
+  27 resources    present
+
+  workbench  ·  12
+    #  State      Resource
+    1  present    workbench/tool:mise
+    2  present    workbench/tool:tree-sitter
+    3  present    workbench/tool:gh
+    4  present    workbench/tool:rex
+    5  present    workbench/tool:codex
+    6  present    workbench/home:projects
+    7  present    workbench/home:.local/bin
+    8  present    workbench/home:.config
+    9  present    workbench/home:.config/mise/config.toml
+   10  present    workbench/home:.config/nvim
+   11  present    workbench/home:.codex/AGENTS.md
+   12  present    workbench/home:.bashrc
+
+  number  open    f  findings    a  all    o  operations    /text  search
+  Enter  back    r  refresh machine    q  quit    ·    read-only
+  Command + Enter › 
+  Starbay Outpost  /  whole machine  ·  root  08:00:00 UTC
+  27 resources    present
+
+  present  workbench/tool:rex
+    /usr/local/bin/rex points to /opt/outpost/rex-1.0.1/rex.
+
+  f  findings    a  all    o  operations    /text  search
+  Enter  back    r  refresh machine    q  quit    ·    read-only
+  Command + Enter › 
+  Starbay Outpost  /  whole machine  ·  root  08:00:00 UTC
+  27 resources    present
+
+  workbench  ·  12
+    #  State      Resource
+    1  present    workbench/tool:mise
+    2  present    workbench/tool:tree-sitter
+    3  present    workbench/tool:gh
+    4  present    workbench/tool:rex
+    5  present    workbench/tool:codex
+    6  present    workbench/home:projects
+    7  present    workbench/home:.local/bin
+    8  present    workbench/home:.config
+    9  present    workbench/home:.config/mise/config.toml
+   10  present    workbench/home:.config/nvim
+   11  present    workbench/home:.codex/AGENTS.md
+   12  present    workbench/home:.bashrc
+
+  number  open    f  findings    a  all    o  operations    /text  search
+  Enter  back    r  refresh machine    q  quit    ·    read-only
+  Command + Enter › 
+  Starbay Outpost  /  whole machine  ·  root  08:00:00 UTC
+  27 resources    present
+
+    #  Component           Rows   Status
+    1  account                1   present
+    2  core                   2   present
+    3  workbench             12   present
+    4  baseline               5   present
+    5  docker                 7   present
+
+  number  open    f  findings    a  all    o  operations    /text  search
+  r  refresh machine    q  quit    ·    read-only
+  Command + Enter › 

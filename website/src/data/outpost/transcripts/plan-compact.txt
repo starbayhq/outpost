@@ -1,0 +1,50 @@
+  pending  account/user-account:dev  Create dev with a private primary group, a locked password and /bin/bash. Copy plain root SSH keys into the new developer's default authorized_keys (1 ssh-ed25519). Test a second SSH login.
+  pending  core/apt-packages:tools  Refresh apt lists and request missing packages: jq, ripgrep, fd-find, fzf, neovim, gcc, g++, make. Apt resolves dependencies and refuses any package removal.
+  pending  core/symlink:/usr/local/bin/fd  Link /usr/local/bin/fd to /usr/bin/fdfind.
+  pending  workbench/tool:mise  Install mise 2026.12.6 (amd64) in /opt/outpost/mise-2026.12.6 and link /usr/local/bin/mise.
+           https://github.com/jdx/mise/releases/download/v2026.12.6/mise-v2026.12.6-linux-x64
+           SHA-256 78c52668fc94bc7e4b82a902f9a192f80296edd7a04990c4ff4da47d174ccdef
+  pending  workbench/tool:tree-sitter  Install tree-sitter 0.27.2 (amd64) in /opt/outpost/tree-sitter-0.27.2 and link /usr/local/bin/tree-sitter.
+           https://github.com/tree-sitter/tree-sitter/releases/download/v0.27.2/tree-sitter-linux-x64.gz
+           SHA-256 7ed56d152c52437397b9fcaa43cf341f49933cecc1ca291843f0d347c6e2cb3a
+  pending  workbench/tool:gh  Install gh 2.106.1 (amd64) in /opt/outpost/gh-2.106.1 and link /usr/local/bin/gh.
+           https://github.com/cli/cli/releases/download/v2.106.1/gh_2.106.1_linux_amd64.tar.gz
+           SHA-256 1bbab1a7006c882dcfb729ea48dd592958b0a681b38da26692018f941955266d
+  pending  workbench/tool:rex  Install rex 1.0.1 (amd64) in /opt/outpost/rex-1.0.1 and link /usr/local/bin/rex.
+           https://blob.superlogical.com/download/rex/stable/fd6318a2a8b1aeb29f554dc25d55aaaa8febbdb0/rex-linux-amd64.tar.gz
+           SHA-256 5edbd023e837b88cc376b547ac0c8408091930ba61cb941e5b429da1e22a19ac
+           Downloading Rex indicates acceptance of https://www.superlogical.com/terms.
+  pending  workbench/tool:codex  Install codex 0.175.0 (amd64) in /opt/outpost/codex-0.175.0 and link /usr/local/bin/codex.
+           https://github.com/openai/codex/releases/download/rust-v0.175.0/codex-package-x86_64-unknown-linux-musl.tar.gz
+           SHA-256 b9ee41b79c26c8317001828fc6dd4ea30b38c8b191ec53ae8d56bf3148672281
+  pending  workbench/home:projects  Create ~/projects after the developer account exists.
+  pending  workbench/home:.local/bin  Create ~/.local/bin after the developer account exists.
+  pending  workbench/home:.config  Create ~/.config after the developer account exists.
+  pending  workbench/home:.config/mise/config.toml  Create ~/.config/mise/config.toml with Node 26.15.0 after the developer account exists.
+  pending  workbench/home:.config/nvim  Create ~/.config/nvim with the LazyVim starter after the developer account exists.
+  pending  workbench/home:.codex/AGENTS.md  Create ~/.codex/AGENTS.md after the developer account exists.
+  pending  workbench/home:.bashrc  Add the PATH block to ~/.bashrc after the developer account exists. An existing file is rewritten with mode 0600.
+           # >>> outpost PATH >>>
+           case ":${PATH-}:" in
+             *":$HOME/.local/bin:"*) ;;
+             *) PATH="$HOME/.local/bin${PATH:+:$PATH}" ;;
+           esac
+           case ":${PATH-}:" in
+             *":$HOME/.local/share/mise/shims:"*) ;;
+             *) PATH="$HOME/.local/share/mise/shims${PATH:+:$PATH}" ;;
+           esac
+           export PATH
+           # <<< outpost PATH <<<
+  pending  baseline/ssh  Create /etc/ssh/sshd_config.d/10-outpost.conf (root:root 0644). Root will log in by key only. Password logins and X11 forwarding will be turned off. Keep this session open and test a new login from a second terminal.
+             Undo: rm /etc/ssh/sshd_config.d/10-outpost.conf && systemctl try-reload-or-restart ssh
+  pending  baseline/firewall  Allow SSH on TCP ports 22, then enable UFW with incoming traffic denied by default. Existing rules still apply. Keep this session open and test a new SSH login.
+  pending  baseline/swap  Create a 4 GiB /swapfile. Create /etc/systemd/system/swapfile.swap (root:root 0644), then run systemctl enable --now swapfile.swap.
+  pending  baseline/sysctl  Create /etc/sysctl.d/60-outpost.conf (root:root 0644), then run /usr/sbin/sysctl -e -p /etc/sysctl.d/60-outpost.conf.
+  pending  docker/mask:docker.service  Link /etc/systemd/system/docker.service to /dev/null.
+  pending  docker/mask:docker.socket  Link /etc/systemd/system/docker.socket to /dev/null.
+  pending  docker/mask:containerd.service  Link /etc/systemd/system/containerd.service to /dev/null.
+  pending  docker/modules  Create /etc/modules-load.d/outpost-docker.conf (root:root 0644), then run /usr/sbin/modprobe nf_tables.
+  pending  docker/apt-source  Create /etc/apt/sources.list.d/outpost-docker.sources (root:root 0644).
+  pending  docker/apt-packages  Refresh apt lists and request missing packages: docker-ce, docker-ce-cli, containerd.io, docker-buildx-plugin, docker-compose-plugin, docker-ce-rootless-extras, uidmap, slirp4netns. Apt resolves dependencies and refuses any package removal.
+  pending  docker/linger:dev  Create /var/lib/systemd/linger/dev (root:root 0644).
+26 pending.

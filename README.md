@@ -161,6 +161,7 @@ Import `github.com/starbayhq/outpost` in a Go program and pass your components t
 | Automate a reviewed change | [Plan IDs and file-only approval](docs/cli.md#apply) · [JSON reports](docs/cli.md#json-reports) · [Trust model](docs/security.md) |
 | Compile a custom build | [Extension API](docs/build-on-outpost.md) · [Recipes](docs/recipes.md) · [Custom installer](docs/build-on-outpost.md#install-a-custom-binary) |
 | Work on Outpost | [Code tour](docs/code-tour.md) · [Architecture](docs/architecture.md) · [Decisions](docs/decisions.md) · [Porting](docs/porting.md) |
+| Work on the website or handbook | [Build and test the site](website/README.md) · [Write a chapter](website/AUTHORING.md) |
 | Check release readiness | [Testing and release](docs/testing.md) · [Roadmap](docs/roadmap.md) · [Contributing](CONTRIBUTING.md) · [Security policy](SECURITY.md) |
 
 ## Starbay

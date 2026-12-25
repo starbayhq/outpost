@@ -1,0 +1,20 @@
+---
+/**
+ * A drawing that runs from edge to edge of the window. It is 5600 by 1000 units, and its subject
+ * stands at x = 2000, or 3.6 heights from the left edge. The parent sets two values: --height, and
+ * --subject, the place of the subject in the window.
+ */
+interface Props { drawing: string }
+---
+<div class="scene" set:html={Astro.props.drawing} />
+<style>
+  .scene { position: absolute; inset: auto 0 0; height: var(--height); overflow: clip; }
+  .scene :global(svg) {
+    position: absolute;
+    inset-block-end: 0;
+    inset-inline-start: calc(var(--subject) - 3.6 * var(--height));
+    width: calc(5.6 * var(--height));
+    max-width: none;
+    height: var(--height);
+  }
+</style>

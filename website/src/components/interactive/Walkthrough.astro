@@ -1,0 +1,15 @@
+---
+import { ahead } from '../../lib/islands';
+import Island from './Walkthrough.svelte';
+import type { WalkthroughProps as Props } from './types';
+import { sourceUrl, verifyExcerpt } from '../../lib/verify';
+
+const { id, steps = [], scenarios = [] } = Astro.props;
+const sources: Record<string, string> = {};
+for (const { code } of [...steps, ...scenarios.flatMap(scenario => scenario.steps)]) {
+  if (!code?.file) continue;
+  verifyExcerpt({ file: code.file, text: code.text }, `Walkthrough "${id}"`);
+  sources[code.file] = sourceUrl({ file: code.file });
+}
+---
+<Island client:visible={ahead} {...Astro.props} {sources} />

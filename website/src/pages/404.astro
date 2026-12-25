@@ -1,0 +1,15 @@
+---
+import Page from '../layouts/Page.astro';
+---
+<Page title="Page not found · Starbay Outpost" description="This address has no page. Look for the chapter in Outpost’s Handbook or return to the homepage." noindex>
+  <main id="main" class="wrap">
+    <p class="label">404</p>
+    <h1>This page doesn’t exist</h1>
+    <p>The address may have a typo, or the page has moved. The <a href="/handbook/">handbook</a> lists every chapter, and the <a href="/">homepage</a> tells you what Outpost is.</p>
+  </main>
+</Page>
+<style>
+  main { padding-block: 3rem 8rem; }
+  h1 { margin-block-end: 1rem; }
+  p { max-width: var(--measure); }
+</style>

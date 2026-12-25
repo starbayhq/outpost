@@ -1,0 +1,122 @@
+---
+sources:
+  - internal/components/baseline.go
+  - internal/config/config.go
+  - internal/distro/ubuntu/outpost-tailscale.sources
+  - internal/cli/configured.go
+  - docs/baseline.md
+  - docs/operations.md
+terms:
+  - id: tailnet
+    term: Tailnet
+    definition: A private network of devices joined through Tailscale. Its access rules determine which devices can reach each other.
+---
+
+<Lede>
+
+You’d like to reach your server at a private address when you’re away from home. You can keep using your usual SSH key over that connection and keep the public address for recovery.
+
+</Lede>
+
+<Before>
+
+Start from your computer with [working SSH access](/handbook/apply-and-verify/#test-both-logins) as root and as `dev`. Join your computer to [Tailscale](https://tailscale.com/docs/how-to/quickstart) first. You’ll need permission to add the server to the same private network, called a <Term id="tailnet">tailnet</Term>.
+
+</Before>
+
+<Access>
+
+Keep public SSH available even after the private connection works. If your computer loses its Tailscale login, you’ll still have a way in.
+
+</Access>
+
+## Install the package
+
+Starbay Outpost leaves Tailscale off in the <Term id="starter-configuration">starter configuration</Term>. Turning it on asks Outpost to install the software. You decide separately whether to join a network. <Source file="internal/config/config.go" />
+
+Tailscale’s service runs as root. By default it [adds its own firewall rules](https://tailscale.com/docs/reference/netfilter-modes), including a rule to accept traffic arriving through Tailscale. Review the [tailnet access rules](https://tailscale.com/docs/features/access-control/acls) and the services listening on your server. The default policy can allow every device to reach every other device. <Source file="docs/baseline.md" />
+
+<Steps>
+
+1. In the root session, [edit the configuration](/handbook/change-the-configuration/). Set `tailscale = true` under `[baseline]`. Add the section if needed and preserve the other settings.
+
+   ```bash where="root" changes
+   vi /etc/outpost/config.toml
+   ```
+
+2. Review the full <Term id="plan">plan</Term>.
+
+   ```bash where="root"
+   starbay-outpost plan
+   ```
+
+   On a fresh setup, look for `baseline/tailscale-source`, `baseline/tailscale-updates` and `baseline/apt-packages:tailscale`. These add the vendor’s signed apt source, allow unattended upgrades from that source when configured, and install the package. <Source file="internal/components/baseline.go" />
+
+   If Outpost recognizes a separate Tailscale installation, it can skip all three. Stop here and check who manages that setup and which network it uses. If the plan also changes SSH or the firewall, [review those changes](/handbook/ssh-and-firewall/) before applying.
+
+3. If you approve **all** the pending work, <Term id="apply">apply</Term> it. Review the plan again at the prompt. Press <Kbd>Enter</Kbd> to decline if anything is unexpected.
+
+   ```bash where="root" changes
+   starbay-outpost apply
+   ```
+
+4. After a successful apply, [test both SSH logins](/handbook/apply-and-verify/#test-both-logins) at the public address. In the original root session, check that the command is installed and the service is running.
+
+   ```bash where="root"
+   command -v tailscale
+   systemctl is-active tailscaled
+   tailscale status
+   ```
+
+   Look for an executable path and an active service. A new installation still needs a login. If the command is missing or the service is inactive, [check the setup](/handbook/troubleshooting/) first. If it’s already connected, stop here and review its current settings.
+
+</Steps>
+
+## Decide what the network can change
+
+Outpost suggests three choices for [the first connection](https://tailscale.com/docs/reference/tailscale-cli/up). <Source file="internal/cli/configured.go" />
+
+- `--accept-dns=false` keeps the server’s current name resolution. It won’t adopt the tailnet’s DNS settings.
+- `--accept-routes=false` declines routes to other networks advertised by devices on the tailnet. You can still reach permitted tailnet devices by address.
+- `--ssh=false` keeps [Tailscale SSH](https://tailscale.com/docs/features/tailscale-ssh) off. You can still use Ubuntu’s OpenSSH server over the tailnet with your usual SSH key.
+
+If those choices fit, run the command yourself in the root session. Open the sign-in link in your own browser and check the selected network. Keep the link private.
+
+```bash where="root" changes
+tailscale up --accept-dns=false \
+  --accept-routes=false --ssh=false
+```
+
+If your network requires [device approval](https://tailscale.com/docs/features/access-control/device-management/device-approval), wait for the administrator to approve this machine.
+
+<Check>
+
+Check the connection and get the server’s private IPv4 address.
+
+```bash where="root"
+tailscale status
+tailscale ip -4
+```
+
+Look for this machine in the [status list](https://tailscale.com/docs/reference/tailscale-cli) and a single IPv4 address from the second command. On your computer, substitute that address for `TAILSCALE_IP`. Use the same key path and SSH port as before. For this new address, verify the <Term id="host-key">host key</Term> against the same trusted fingerprint before accepting it.
+
+```bash where="computer"
+ssh -S none -o PreferredAuthentications=publickey \
+  -o IdentitiesOnly=yes \
+  -i ~/.ssh/id_ed25519 \
+  dev@TAILSCALE_IP hostname
+```
+
+Expect the Ubuntu machine’s name. If the connection times out, check both devices’ network status and the rules for the SSH port. If the key is refused, check your SSH login.
+
+</Check>
+
+Turning `baseline.tailscale` off later leaves both the package and any network membership in place. For a web app you want to see only on your computer, keep using [a private preview over SSH](/handbook/private-previews/).
+
+<Recap>
+
+- Outpost installs Tailscale. You choose the network and sign in.
+- Check the access policy and decide how to handle DNS, routes and SSH.
+- Test the private address from a second terminal and keep your public recovery path.
+
+</Recap>

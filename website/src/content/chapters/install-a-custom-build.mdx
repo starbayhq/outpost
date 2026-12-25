@@ -1,0 +1,217 @@
+---
+sources:
+  - packaging/install-custom.sh
+  - examples/personal/README.md
+  - internal/cli/machine.go
+  - internal/paths/paths.go
+  - docs/build-on-outpost.md
+  - tests/install_custom.py
+terms:
+  - id: machine-claim
+    term: Machine claim
+    definition: A root-owned file at /etc/outpost-machine that pairs the name expected by a bound build with the local system ID. You create it outside Outpost.
+---
+
+<Lede>
+
+You’ve tested a program on your computer. Before it runs as root, check two things independently. Are you on the intended server, and did the program you reviewed arrive intact?
+
+</Lede>
+
+<Before>
+
+Start in your [tested machine repository](/handbook/test-with-a-fake-system/) with Go 1.27 or later and `shasum`. This first installation assumes a [fresh Ubuntu Server 26.04 amd64 machine](/handbook/choose-a-server/). Use its [verified root login](/handbook/prepare-ssh/) and replace `203.0.113.10` with its address. Keep the root session and recovery access open.
+
+</Before>
+
+## Build one command locally
+
+Pick the target you tested. The command below builds `dev`, the unbound development box with Pantry. For the bound build, change the assignment to `machine=server`. That build has `workspace` and `user-manager` and leaves Pantry out. Review the Go code, embedded scripts and `config.toml` first. The starter expects an existing developer unless you chose account creation.
+
+```bash where="computer"
+export GOWORK=off
+machine=dev
+go test -mod=readonly -count=1 ./... &&
+  go run -mod=readonly "./machines/$machine" version --json &&
+  mkdir -p "build/$machine" &&
+  CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -mod=readonly -trimpath \
+    -o "build/$machine/starbay-outpost" "./machines/$machine" &&
+  outpost_dir=$(go list -m -f '{{.Dir}}' github.com/starbayhq/outpost) &&
+  shasum -a 256 "build/$machine/starbay-outpost" config.toml \
+    "$outpost_dir/packaging/install-custom.sh"
+```
+
+Compare `extra_components` with your inventory. For the development box, expect `workspace` and `pantry`. Save each SHA-256 <Term id="digest">digest</Term> with the exact sources of both projects. Keep this terminal open for the transfer. If anything changes, rebuild and record the new values. <Source file="examples/personal/README.md" />
+
+## Claim the server
+
+A build made with `MainForMachine` requires a <Term id="machine-claim">machine claim</Term>. The installer doesn’t make one. **With `Main`, including the `dev` build, skip step 2.** For either build, verify the destination and compare the system ID against your own protected record before transferring the program. A cloned disk can carry both identity files. <Source file="docs/security.md" />
+
+<Steps>
+
+1. Obtain the exact `/etc/machine-id` bytes independently through the provider console or a trusted provisioning record. Keep them out of chat, command arguments and Git.
+
+   With authorization, transfer that protected copy from your computer to a new root-only file. Replace `/path/to/verified-machine-id` with its local path. Use the [key and port you verified](/handbook/prepare-ssh/#open-the-first-terminal). Stop if the destination is occupied or the transfer fails.
+
+   ```bash where="computer" changes
+   ssh -o IdentitiesOnly=yes -i ~/.ssh/id_ed25519 root@203.0.113.10 \
+     'umask 077; set -C; file=/root/verified-machine-id
+      test ! -e "$file" && test ! -L "$file" && cat > "$file"' \
+     < /path/to/verified-machine-id
+   ```
+
+   In the root session, compare the independent copy with the installed ID.
+
+   ```bash where="root"
+   stat -c '%n %F %u:%g %a %h' / /etc /etc/machine-id
+   cmp -s /root/verified-machine-id /etc/machine-id &&
+     test "$(wc -c < /etc/machine-id)" -eq 33 &&
+     LC_ALL=C awk '
+       { valid = length($0)==32 && /^[0-9a-f]+$/ && /[1-9a-f]/ }
+       END { exit !(NR==1 && valid) }
+     ' /etc/machine-id && echo match
+   ```
+
+   Require `match` and check the metadata separately. Both directories must be root:root `0755`. The ID must be a regular root:root file with one link, mode `0444` or `0644`, containing 32 lowercase hexadecimal digits, at least one nonzero, and a single newline. Stop on any discrepancy. <Source file="internal/cli/machine.go" />
+
+2. For the bound build only, look for an existing claim. A valid claim is a regular root:root file with one link and mode `0644`. It contains the compiled name, one space and the exact ID file, including its newline. If you changed `server` in `MainForMachine`, use that new name in both commands below.
+
+   ```bash where="root"
+   if test -e /etc/outpost-machine || test -L /etc/outpost-machine; then
+     stat -c '%n %F %u:%g %a %h' /etc/outpost-machine
+     test -f /etc/outpost-machine && ! test -L /etc/outpost-machine &&
+       { printf 'server '; cat /etc/machine-id; } |
+       cmp -s - /etc/outpost-machine && echo match
+   else
+     echo unclaimed
+   fi
+   ```
+
+   If a claim exists, require both the right metadata and `match`. Leave it alone and skip creation. Stop on any discrepancy.
+
+   Only if you see `unclaimed`, authorize the claim before creating it. Stop if any command fails.
+
+   ```bash where="root" changes
+   (
+     set -eu
+     cmp -s /root/verified-machine-id /etc/machine-id
+     draft=$(mktemp /etc/.outpost-machine.XXXXXXXX)
+     trap 'unlink "$draft"' EXIT
+     { printf 'server '; cat /etc/machine-id; } > "$draft"
+     chown root:root "$draft"
+     chmod 0644 "$draft"
+     ln -T "$draft" /etc/outpost-machine
+   )
+   ```
+
+   The link fails if something already occupies the path. Removing the draft leaves one link. Repeat the claim check above. A missing, unsafe or mismatched claim stops host commands with exit 1, even before a JSON report. Verify the destination and build independently. Never switch to an unbound build to get past the refusal. <Source file="internal/cli/machine_test.go" />
+
+</Steps>
+
+## Approve installation
+
+The installer runs the new binary as root to check its version. Approve installation only after reviewing what you built. Keep Outpost idle during installation. This approval covers the transfer, program and configuration. Leave the live plan for a separate decision.
+
+<Steps>
+
+1. Check that `/usr/local/bin/starbay-outpost` and `/etc/outpost` are vacant, including dangling links. Stop on prior provisioning. The custom installer refuses the standard installer’s symlink. All builds share configuration and state even if they have different command names. <Source file="internal/paths/paths.go" />
+
+2. From `personal` on your computer, copy the three files into a new directory on the server. Use the same key and port you [tested](/handbook/prepare-ssh/#open-the-first-terminal). Stop on any error.
+
+   ```bash where="computer" changes
+   ssh -o IdentitiesOnly=yes -i ~/.ssh/id_ed25519 root@203.0.113.10 \
+     'mkdir -m 0700 /root/outpost-install' &&
+     scp -o IdentitiesOnly=yes -i ~/.ssh/id_ed25519 \
+       "build/$machine/starbay-outpost" config.toml \
+       "$outpost_dir/packaging/install-custom.sh" \
+       root@203.0.113.10:/root/outpost-install/
+   ```
+
+3. In the root session, compare all three hashes with the values on your computer. Stop if even one character differs.
+
+   ```bash where="root"
+   cd /root/outpost-install &&
+     sha256sum "./starbay-outpost" config.toml install-custom.sh
+   ```
+
+4. Stay there. Replace `DIGEST` with the binary’s 64 lowercase hexadecimal digits from **your computer**. The installer takes the command name and digest as arguments and reads the binary on standard input.
+
+   ```bash where="root" changes
+   bash ./install-custom.sh "starbay-outpost" DIGEST < ./starbay-outpost
+   ```
+
+   The installer checks Ubuntu 26.04, systemd as PID 1, the architecture, locks and the destination. It verifies the staged file’s digest and ELF architecture before running `version` and `version --json`. The report must describe the expected target. Neither version command checks the machine claim. <Source file="packaging/install-custom.sh" />
+
+5. After a successful installation, create the configuration directory and install the reviewed file. If the directory already exists, stop and inspect it.
+
+   ```bash where="root" changes
+   mkdir -m 0755 /etc/outpost &&
+     install -o root -g root -m 0644 config.toml /etc/outpost/config.toml
+   ```
+
+</Steps>
+
+In `install-custom.sh NAME DIGEST < binary`, use the command name compiled into the build. It selects a path under `/usr/local/bin`. The version report doesn’t verify the name. Here the executable is `/usr/local/bin/starbay-outpost`, owned by root at mode `0755`. <Source file="packaging/install-custom.sh" />
+
+<DeepDive title="Which names and files the installer refuses">
+
+Use 1 to 63 lowercase ASCII letters, digits or hyphens, starting with a letter or digit. Outpost reserves `fd`, `mise`, `gh`, `rex`, `tree-sitter` and `codex` for its launchers. A new command mustn’t hide an existing command on the installer’s search path.
+
+The only optional argument goes after the digest. Experimental arm64 needs `--allow-experimental-platform` and a binary built with `GOARCH=arm64`. Use the same flag on [commands that check the platform](/handbook/commands/#shared-options).
+
+The destination, backup and receipt must be regular root:root files with one link and the expected modes if they exist. An executable without a receipt can’t be adopted by supplying its hash. Stop and identify what installed it. <Source file="packaging/install-custom.sh" />
+
+</DeepDive>
+
+## Update or go back
+
+For an approved update, use a new staging directory and verify a fresh transfer. Repeat the installer with the same name and the new binary’s digest. Leave the configuration in place. Under `/usr/local/bin` the installer checks existing files against `.starbay-outpost.outpost.sha256`. It saves the old executable as `starbay-outpost.previous`, writes the receipt, then switches the command. Both the backup and receipt have mode `0600`. Reinstalling identical bytes preserves the backup. <Source file="packaging/install-custom.sh" />
+
+On a receipt mismatch, leave the files alone and investigate. Exit 4 means a lock is busy. After an interruption inspect all three files before retrying with the same input.
+
+<DeepDive title="Return to the previous executable">
+
+As root, compare the saved file with your independent record of the earlier build.
+
+```bash where="root"
+sha256sum /usr/local/bin/starbay-outpost.previous
+```
+
+If it matches and you approve the switch, use the verified installer from the staging directory. Replace `PREVIOUS_DIGEST` with that earlier digest.
+
+```bash where="root" changes
+bash ./install-custom.sh "starbay-outpost" PREVIOUS_DIGEST \
+  < /usr/local/bin/starbay-outpost.previous
+```
+
+This swaps the two executables. Only one earlier build is kept. Configuration, installed scripts and changes made by apply stay where they are. Check that the earlier program still understands them before you authorize further work. <Source file="docs/build-on-outpost.md" />
+
+</DeepDive>
+
+<Check>
+
+As root, verify the installed hashes, compiled name and components, then check the machine. Run these commands one at a time. Stop if anything differs.
+
+```bash where="root"
+sha256sum "/usr/local/bin/starbay-outpost" /etc/outpost/config.toml
+/usr/local/bin/starbay-outpost --help
+/usr/local/bin/starbay-outpost version --json
+/usr/local/bin/starbay-outpost doctor
+/usr/local/bin/starbay-outpost plan --exit-code
+```
+
+Expect your two local hashes, `starbay-outpost` in the usage line and the extra components from your inventory. For `server` those are `workspace` and `user-manager`. <Source file="internal/cli/args.go" />
+
+Resolve doctor failures first. A completed plan with exit 10 means there’s work to review. If the claim fails, keep the bound build in place while you verify the identity.
+
+</Check>
+
+<Recap>
+
+- The machine name belongs in the claim. The command name tells the installer where to put the binary.
+- Keep your build hashes independently of the server.
+- Going back replaces the executable alone.
+
+</Recap>
+
+Read [the plan](/handbook/your-first-plan/#read-a-row) against the configuration you already installed. Only then decide whether to [apply and verify](/handbook/apply-and-verify/).

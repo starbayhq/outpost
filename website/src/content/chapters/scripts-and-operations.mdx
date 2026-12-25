@@ -1,0 +1,144 @@
+---
+sources:
+  - examples/webapp/main.go
+  - examples/webapp/lifecycle_test.go
+  - internal/resources/script.go
+  - internal/engine/run.go
+  - internal/cli/configured.go
+terms:
+  - id: setup-script
+    term: Setup script
+    definition: An action that apply runs when its companion check reports work to do. The check must pass afterward.
+  - id: check-script
+    term: Check script
+    definition: A read-only test that status runs to report a condition. A failing check by itself schedules no repair.
+  - id: operation
+    term: Operation
+    definition: A compiled script you request by name with run. Apply installs its files. Running it requires root and records the attempt.
+---
+
+<Lede>
+
+You want to initialize a Git repository once, see whether a helper is executable whenever you check the server, and run a job only when you ask. Each needs a different kind of script.
+
+</Lede>
+
+<Before>
+
+On your computer, open the root of the [Outpost checkout](/handbook/try-it-locally/), outside your private repository. The `examples/webapp` module has all three scripts and a test that takes them through two versions of the program. You won’t need a server.
+
+</Before>
+
+## Follow the scripts in the example
+
+<Steps>
+
+1. Find `git-init` in `examples/webapp/main.go`. This <Term id="setup-script">setup script</Term> follows the resource that creates the project directory.
+
+   ```go title="examples/webapp/main.go" source
+   outpost.Script{
+       Kind:    "setup",
+       Name:    "git-init",
+       As:      "developer",
+       Timeout: time.Minute,
+       Summary: "Initialize the local webapp Git repository",
+       Body:    "#!/bin/sh\nexec /usr/bin/git init --quiet -- projects/webapp\n",
+       Check:   "#!/bin/sh\ntest -f projects/webapp/.git/HEAD\n",
+   },
+   ```
+
+   The companion check, also called a probe, looks for `.git/HEAD` relative to the developer’s home. Both scripts run as the developer. Once the check is installed and matches the build, it can run during plan, status and apply. <Source file="internal/system/developer.go" />
+
+   After publishing the scripts, a normal apply runs the body if the probe returns 1. If the body succeeds, apply checks again. A failed action or postcheck stops apply and leaves earlier changes in place. Another apply skips the action while `.git/HEAD` still exists. If it disappears, setup can run again. <Source file="internal/resources/script.go" />
+
+2. Find `health`. This <Term id="check-script">check script</Term> has just a body. The constant `helperPath` points to `/usr/local/lib/webapp/check`.
+
+   ```go title="examples/webapp/main.go" source
+   outpost.Script{
+       Kind:    "check",
+       Name:    "health",
+       As:      "root",
+       Timeout: time.Minute,
+       Summary: "Check that the webapp helper is executable",
+       Body: "#!/bin/sh\ntest -f " + helperPath +
+           " && test -x " + helperPath + "\n",
+   },
+   ```
+
+   Apply publishes the probe. A full root `status` runs it as root when its file matches and the program and configuration are trusted. Exit 1 calls for <Term id="attention">attention</Term>. It doesn’t start the helper or schedule a repair. The separate file resource can still propose replacing the helper if its bytes or permissions change. <Source file="internal/resources/script.go" />
+
+3. Inspect the <Term id="operation">operation</Term> named `webapp/echo`. You can ask even before the script files exist.
+
+   ```bash where="computer"
+   export GOWORK=off
+   go -C examples/webapp run -mod=readonly . operations webapp/echo --json
+   ```
+
+   Check the account, input and output. This operation would run as the developer and copy its input to the terminal. Use only public sample data. Even an operation described as read-only needs a root caller because Outpost takes the lock and records an attempt. <Source file="internal/engine/run.go" />
+
+</Steps>
+
+## Publish a job and run it separately
+
+To give your own component a named job, put a declaration like this one in its `Resources` list. Here `echoProgram` is `/usr/bin/cat` in the first build.
+
+```go title="examples/webapp/main.go" source
+outpost.Script{
+    Kind:          "operation",
+    Name:          "echo",
+    As:            "developer",
+    Timeout:       time.Minute,
+    Summary:       "Copy input bytes to output",
+    Body:          "#!/bin/sh\nexec " + echoProgram + "\n",
+    Effect:        "read-only",
+    Stdin:         "Public sample bytes until EOF.",
+    Output:        "The same bytes on stdout.",
+    Prerequisites: "Developer account.",
+    Verify:        "Compare stdout byte for byte with the input.",
+},
+```
+
+Apply installs the operation at `/var/lib/outpost/scripts/webapp/echo`. A separate `run webapp/echo` invokes it without a confirmation question. The example also installs an hourly timer whose service calls `run`. You decide whether to enable and start that timer. <Source file="examples/webapp/main.go" />
+
+If a new build expects a different script, `run` refuses to start it. That refusal can still replace the last attempt with exit 1. Applying the new script leaves the record in place. A later run replaces it. <Source file="examples/webapp/lifecycle_test.go" />
+
+<Callout type="gotcha">
+
+The notes in `operations` describe the job. They don’t restrict the script. Outpost passes action streams through without hiding sensitive data. Review the script and what it calls, even when `Effect` says `read-only`.
+
+</Callout>
+
+<DeepDive title="What the probe can report">
+
+Use an interpreter in `/bin` or `/usr/bin`, such as `#!/bin/sh`. Outpost rejects `env` and `gnuenv` here. Each probe gets closed standard input. Keep it silent and make sure its children only read. Exit 0 when the condition holds, 1 when you know it doesn’t. Another exit code stops inspection.
+
+If the program or configuration fails the [trust checks](/handbook/security/), plan and status can inspect files with probes disabled. A developer session can run its own probes but can’t run a root probe. An unavailable check supplies no evidence either way. <Source file="internal/cli/configured.go" /> <Source file="internal/system/developer.go" />
+
+An operation can have a companion `Check` too. Status reports its result alongside the last attempt. A healthy probe doesn’t prevent a requested run. Keep the script name stable so the attempt record still belongs to the same job. <Source file="internal/resources/script.go" />
+
+An [approval limited to files](/handbook/approval/#what-a-match-leaves-open) blocks setup actions. Publishing a new setup check can still run that probe. If it fails, apply stops and leaves the files it already wrote. <Source file="internal/cli/files_only_test.go" />
+
+</DeepDive>
+
+<Check>
+
+Run the lifecycle test from the checkout root.
+
+```bash where="computer"
+GOWORK=off go -C examples/webapp test -mod=readonly -count=1 -v \
+  -run '^TestWebappLifecycle$' .
+```
+
+Look for a passing test. It counts one Git setup across repeated applies, simulates an operation exiting 7 and checks that another apply leaves the failure visible. A successful run replaces that record. If the test fails, compare the named action with its simulated result in `lifecycle_test.go`. <Source file="examples/webapp/lifecycle_test.go" />
+
+</Check>
+
+<Recap>
+
+- A setup runs again if its check shows the work is needed again.
+- A status check can fail while the plan is clean.
+- Discover a job with `operations`. Running it is a separate decision.
+
+</Recap>
+
+To check those distinctions in your own build, [test with a simulated server](/handbook/test-with-a-fake-system/).

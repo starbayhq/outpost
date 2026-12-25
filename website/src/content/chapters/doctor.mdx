@@ -1,0 +1,148 @@
+---
+sources:
+  - internal/doctor/doctor.go
+  - internal/doctor/health.go
+  - internal/doctor/access.go
+  - internal/doctor/firewall.go
+  - internal/doctor/apt.go
+  - internal/cli/cli.go
+terms:
+  - id: finding
+    term: Finding
+    definition: The result of one check in the doctor report. Each row names the check, gives its outcome and explains what Outpost could tell.
+---
+
+<Lede>
+
+A build that usually takes a minute now takes ten. Before you restart anything, see whether the machine has room for the work you’re asking it to do.
+
+</Lede>
+
+<Before>
+
+Open a terminal on the server where you [installed Outpost](/handbook/install-from-source/). Use root for the fullest report. You can run the doctor before you have a configuration file. It skips a missing default file. If you name an unreadable or missing file with `--config`, the command exits with code 2 on a supported machine. <Source file="internal/doctor/doctor.go" />
+
+</Before>
+
+## Read the report
+
+<Steps>
+
+1. Run the everyday checks.
+
+   ```bash where="root"
+   starbay-outpost doctor
+   ```
+
+   Each row is a <Term id="finding">finding</Term>. A `pass` means the check succeeded. Read any `fail` first. A `warn` points to something worth investigating. With `unknown`, Outpost couldn’t establish the answer. A `skip` means a prerequisite was missing. For instance, Outpost skips the sudo check until the developer account exists. <Source file="internal/doctor/access.go" />
+
+2. Narrow the report to the rows that didn’t pass.
+
+   ```bash where="root"
+   starbay-outpost doctor --compact
+   ```
+
+   The summary still counts every check. Here’s a simulated server with a disk warning despite plenty of free space on `/`.
+
+   <Transcript name="doctor-attention" />
+
+   The file system at `/` has 80 GiB left, but it’s 91% full. Check how quickly it’s filling up. The reboot request is a separate decision. [Save your work and schedule it](/handbook/reboots/) when you can afford to lose running shells.
+
+3. Include the count of available package updates.
+
+   ```bash where="root"
+   starbay-outpost doctor --updates
+   ```
+
+   This adds a fifteenth finding to the usual fourteen. Outpost reads the package lists already on disk. Old lists can miss updates. The count includes all sources. The separate security check looks at the settings for automatic updates. <Source file="internal/doctor/apt.go" />
+
+</Steps>
+
+## What each finding covers
+
+If you ran the doctor as `dev`, check again as root before drawing conclusions about sudo, SSH or the firewall.
+
+<Findings />
+
+<DeepDive title="How to read the account and access checks">
+
+**Configuration.** A missing default file gives `skip`. An unreadable one gives `unknown`. Invalid contents fail. For a valid file, Outpost checks the resolved path. A trusted file passes, an untrusted one warns and an ownership check it can’t complete gives `unknown`. <Source file="internal/doctor/doctor.go" />
+
+**Developer account.** Without a valid configuration, both developer checks are skipped. A missing account passes only if `machine.create_developer` is on, `/home` is trusted and accessible and the proposed home path is free. Otherwise it fails. A pass here can mean the account still needs to be created. <Source file="internal/resources/account.go" />
+
+An existing account needs the configured name, a user ID of at least 1000 and a suitable login shell. The developer must own a home directory with a valid path and be able to enter it and write there. A failed requirement gives `fail`. An inconclusive lookup, shell or home check gives `unknown`. <Source file="internal/doctor/access.go" />
+
+**Developer sudo.** Outpost skips this until it finds an account with the expected name and a high enough user ID. Then it checks sudo even if the shell or home fails. Without root privileges or a clear policy result, the answer is `unknown`. <Source file="internal/doctor/access.go" />
+
+**Root SSH.** Without root privileges the result is `unknown`. As root, Outpost skips the check if the OpenSSH server package is absent. Otherwise, an unrecognized `PermitRootLogin` gives `unknown`.
+
+With a recognized root policy, `yes` on either setting warns. Even `PermitRootLogin no` can warn if `PasswordAuthentication` is `yes`. With root login restricted or disabled, password authentication set to `no` passes and an unclear password setting gives `unknown`. This check never attempts a login. <Source file="internal/doctor/access.go" />
+
+**Firewall.** Missing or disabled UFW and unexpected defaults such as IPv6 being off can raise warnings. If UFW is enabled with the expected defaults, Outpost tries to read both live policies as root. If it can confirm both policies, two `DROP` policies pass and either `ACCEPT` policy warns. An inconclusive package, settings or policy check gives `unknown`. <Source file="internal/doctor/firewall.go" />
+
+</DeepDive>
+
+<DeepDive title="What the package checks can establish">
+
+A failed attempt to run `dpkg --audit` gives `unknown`. A successful run with any nonblank output, including errors, gives `fail`. <Source file="internal/doctor/apt.go" />
+
+Missing or disabled unattended upgrades raise a warning. To pass, periodic upgrades must be enabled with a positive interval or `always`. At least one allowed origin or pattern must cover the whole security suite for Ubuntu 26.04. For example, `Ubuntu:resolute-security` qualifies. An entry for a different release doesn’t. <Source file="internal/doctor/apt.go" /> <Source file="internal/distro/ubuntu.go" />
+
+The doctor recognizes `*` and `?` wildcards. It skips patterns with brackets, backslashes or restrictions on the site or component. If the schedule is enabled but no entry establishes coverage, you’ll see `unknown`. You can also get `unknown` if the package check is inconclusive or the settings can’t be read or understood. A pass tells you how updates are configured. It can’t tell you when they last ran. <Source file="internal/doctor/apt.go" />
+
+For pending updates, zero passes. An unsuccessful query, error output, duplicate or unexpected rows, or a missing index entry for `apt` gives `unknown`. [Refreshing the lists](/handbook/upgrades/#ubuntu-packages-have-their-own-schedule) is a separate change. <Source file="internal/doctor/apt.go" />
+
+</DeepDive>
+
+## When a build slows down
+
+Read the two memory rows together. The first estimates how much memory is available now. The second tells you whether tasks have been waiting for memory. A build can finish and free its memory while the pressure averages still show recent stalls.
+
+<DeepDive title="When disk and memory warnings appear">
+
+Disk use reaches the warning threshold at 85% of space or inodes. Below 1 GiB available on either `/` or `/var`, the check fails. If neither fails but one can’t be measured, the result is `unknown` even if the other would warn. Check both counts on the server as root.
+
+```bash where="root"
+df -h / /var
+df -i / /var
+```
+
+For [memory pressure](https://docs.kernel.org/accounting/psi.html), the 60-second averages trigger a warning at 10% for `some` (at least one task stalled) or 1% for `full` (all active tasks stalled). Lower readings pass. Missing or invalid memory readings give `unknown` for the affected check. <Source file="internal/doctor/health.go" />
+
+</DeepDive>
+
+## What a successful run leaves open
+
+<DeepDive title="When systemd reports a problem">
+
+Systemd can be process 1 and still report a problem. A successful `running` result passes. Outpost warns for `degraded`, `initializing`, `starting`, `maintenance`, `stopping` and `offline`. An unidentified process 1 or an inconclusive manager response gives `unknown`. <Source file="internal/doctor/doctor.go" />
+
+The failed unit count is separate. It passes at zero and gives `unknown` if Outpost can’t confirm systemd as process 1 or get a reliable count. The reboot check can also be `unknown` if Outpost can’t inspect the request file. <Source file="internal/doctor/health.go" />
+
+</DeepDive>
+
+A completed report with warnings, unknowns or skips can still return 0. A failed check returns 1 on a supported platform. An unsupported platform ends the report after the first finding with code 3. On arm64, `--allow-experimental-platform` lets the checks continue with a platform warning. <Source file="internal/doctor/doctor.go" />
+
+For a script, read the findings in the [JSON report](/handbook/json-reports/). For a second opinion from a coding agent, ask for a read-only review.
+
+<Prompt id="check-health" />
+
+<Check>
+
+Run the short report again after investigating a problem.
+
+```bash where="root"
+starbay-outpost doctor --updates --compact
+```
+
+A check that now passes drops out of the list. If a row changes to `unknown`, you still need evidence. Even a passing firewall check leaves individual allow rules and outside access for you to [verify separately](/handbook/ssh-and-firewall/).
+
+</Check>
+
+<Recap>
+
+- Read the findings even when the command succeeds.
+- Check the age of the package lists before relying on the update count.
+- Use [status](/handbook/check-your-server/) to see how the machine compares with your configuration.
+
+</Recap>

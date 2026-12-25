@@ -1,0 +1,2 @@
+# Generated from Outpost's own output, where a prompt ends with a space.
+src/data/outpost/transcripts/*.txt -whitespace

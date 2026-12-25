@@ -1,0 +1,87 @@
+---
+sources:
+  - internal/apperr/errors.go
+  - internal/cli/cli.go
+  - internal/cli/configured.go
+  - internal/doctor/doctor.go
+  - internal/engine/run.go
+  - internal/system/command_linux.go
+terms:
+  - id: exit-code
+    term: Exit code
+    definition: The number a command returns to the program that started it. The shell keeps the last one in $? until another command runs.
+---
+
+<Lede>
+
+Your monitor got 10 from the server. Check the command before you raise an alarm. For a plan, that <Term id="exit-code">exit code</Term> means the inspection finished and found work to do.
+
+</Lede>
+
+<ExitCodes />
+
+## Which codes to expect
+
+Any command can succeed with 0, fail with 1 or reject arguments with 2. The table adds the results specific to each [command](/handbook/commands/). These are Outpost’s own codes. A script run through `run` can return the same numbers for its own reasons. <Source file="internal/apperr/errors.go" />
+
+| Command | Other possible results |
+| --- | --- |
+| Help, `version`, `operations`, `init --print` | None. These skip the platform check. |
+| `init`, `doctor`, `secret`, upgrade preview | 3 for an unsupported platform. |
+| `plan`, `status` | 3 for an unsupported platform, 10 with `--exit-code`. |
+| `apply`, `upgrade TOOL --yes` | 3 for an unsupported platform, 4 for a busy lock. |
+| `run` | 3 for an unsupported platform, 4 for a busy lock, or the result of the operation. |
+
+Host changes require systemd as process 1. A different process there gives 3 for a change, even if the Ubuntu release and architecture match. On the same machine, `doctor` reports a failed systemd check and exits 1. If it can’t identify process 1, that finding is unknown. <Source file="internal/platform/platform.go" /> <Source file="internal/doctor/doctor.go" />
+
+## When 0 still needs a look
+
+On a supported server, a successful `init` can mean the path already existed. A successful upgrade preview can show a proposed switch. A completed `doctor` can have warnings, skipped checks and unknowns. Look for the findings even when it exits 0. <Source file="internal/doctor/doctor.go" />
+
+<Transcript name="doctor-compact" />
+
+By default, `plan` and `status` return 0 for a finished inspection, even with pending changes. Add `--exit-code` to distinguish these cases. <Source file="internal/cli/configured.go" />
+
+| What the inspection found | `plan --exit-code` | `status --exit-code` |
+| --- | --- | --- |
+| At least one pending row | 10 | 10 |
+| No pending work, but status reports script attention | 0 | 10 |
+| Only present or waiting rows, including an SSH key warning | 0 | 0 |
+| A resource inspection fails | 1 | 1 |
+
+Status attention includes a completed failure that’s only history. A script can also need attention while it waits for a prerequisite. A skipped or preserved flag alone has no effect on the result. Check the [JSON counts](/handbook/json-reports/#status-counts) to tell these cases apart. <Source file="internal/resources/script.go" />
+
+## Keep the number in a shell
+
+Run the inspection directly on the server. In Bash, save the result before printing anything else. The `if` lets you handle 10 even when the shell would otherwise stop at a nonzero result.
+
+```bash where="root"
+if starbay-outpost plan --exit-code; then
+  result=0
+else
+  result=$?
+fi
+case "$result" in
+  0)  printf '%s\n' 'No pending work. Review any warnings.' ;;
+  10) printf '%s\n' 'Review pending changes.' ;;
+  *)  printf 'Inspection failed (%s).\n' "$result" >&2 ;;
+esac
+```
+
+The last command here prints a message. If a calling program needs the inspection result, end the script with `exit "$result"`. Piping the original command straight to a formatter can give you the formatter’s code instead.
+
+## Refused or failed
+
+An unreadable or invalid required configuration normally gives 2. For `doctor`, an unreadable `--config` path gives 2 and invalid contents give a failed finding and 1. A missing default file gives a skip. Other read failures at the default path give an unknown finding. An untrusted configuration can be readable yet still make a change fail with 1. <Source file="internal/doctor/doctor.go" /> <Source file="internal/cli/configured.go" />
+
+<Transcript name="invalid-config" />
+
+A malformed or repeated `--expect-plan` gives 2. A valid <Term id="plan-id">plan ID</Term> that no longer matches gives 1. Like a declined confirmation, a mismatch stops apply before it opens a [command log](/handbook/recovery/). A failure halfway through apply can also give 1. Read the diagnostic before deciding what to do. <Source file="internal/cli/args.go" /> <Source file="internal/cli/configured.go" /> <Source file="internal/engine/apply.go" />
+
+For code 4, wait for the holder to finish and leave the lock file in place. A custom installer can also hold the lock. <Source file="packaging/install-custom.sh" />
+
+## Whose exit code was it?
+
+After `run` starts an [operation](/handbook/scripts-and-operations/) and finishes recording the result, it returns the direct child’s code. A timeout or cancellation during execution gives 124. A foreground script killed by a signal can give 128 plus the signal number. A missing child result or failure to finish recording gives 1. <Source file="internal/system/command_linux.go" /> <Source file="internal/engine/run.go" />
+
+For example, 4 can mean the lock was busy or the script exited 4. A lock refusal leaves the previous attempt alone. A recorded failure has a start time and result. Compare the diagnostic with the latest [attempt in status](/handbook/json-reports/#checks-and-attempts) before repeating anything.

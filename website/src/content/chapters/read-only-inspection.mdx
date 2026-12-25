@@ -1,0 +1,117 @@
+---
+sources:
+  - internal/system/system.go
+  - internal/system/policy.go
+  - internal/cli/configured.go
+  - internal/cli/compose.go
+  - internal/resources/script.go
+  - internal/cli/workbench_test.go
+  - internal/system/boundary_test.go
+terms:
+  - id: inspection
+    term: Inspection
+    definition: Reading the machine to report what’s there or what needs work. The stock commands make no Outpost writes. System tools can have side effects, and custom checks rely on their authors to keep them read-only.
+---
+
+<Lede>
+
+You’ve been asked to find out why a package is missing. You have a root shell, but no permission to install anything. What can you find out without changing the server?
+
+</Lede>
+
+<Learn>
+
+- Which commands you can use to look around.
+- Why a report can leave a question unanswered.
+- What to check before you trust someone else’s build.
+
+</Learn>
+
+## What a question can do
+
+The stock program separates reading the machine, called <Term id="inspection">inspection</Term>, from making a change. Take the package list in this <Term id="plan">plan</Term> from a <Term id="simulated-server">simulated server</Term>.
+
+<Transcript name="plan" lines="3-5" />
+
+The words about refreshing the package lists describe future work. To produce this row, Outpost asked the installed package database which packages were missing. It can print the list without asking apt to contact any repository. It hasn’t installed a package or created the link for `fd`. <Source file="internal/resources/packages.go" />
+
+That distinction also applies to an empty plan. Running `plan` creates no state directory, lock or command log. If you run <Term id="apply">apply</Term> on the same machine, it takes the lock and can create a new log even with nothing pending. Use [the inspection commands](/handbook/check-your-server/) when all you want is an answer. <Source file="internal/engine/apply.go" />
+
+## Choose the narrowest question
+
+| You want to know | What the installed program reads |
+| --- | --- |
+| Which build is this? | `version` reports information compiled into the program. |
+| What jobs can I ask it to run? | `operations` lists the jobs compiled into this build. |
+| What would the starter file say? | `init --print` can query the host’s account databases on Linux. It prints the proposed file. |
+| What would change? | `plan` compares the configuration with the machine. |
+| What’s there now? | `status` can inspect everything configured or a single component or script. |
+| Is the host healthy? | `doctor` checks the host, including things outside the plan. |
+
+For instance, if you want to know whether a build offers a particular job, `operations` can answer without reading this server’s configuration. Learning what a job does and authorizing it to run are separate decisions. <Source file="internal/cli/cli.go" />
+
+In [interactive status](/handbook/check-your-server/), moving between rows reads the report you already have. Refresh checks the machine again. If you started with just the workbench, refreshing still leaves the other components out. <Source file="internal/cli/interactive.go" />
+
+## Reading can start another program
+
+Outpost asks Ubuntu questions using ordinary system programs. It can ask systemd how many units failed, or ask the SSH server to describe the settings for root. The stock program checks the command and its arguments. Asking systemd to start a service would fail that check. <Source file="internal/system/policy.go" />
+
+The operating system can still do work. On Linux, `getent` looks up accounts through the [system’s configured sources](https://man7.org/linux/man-pages/man5/nsswitch.conf.5.html). Even `init --print` can involve a network directory. <Source file="internal/system/real_linux.go" />
+
+When root runs `plan`, `status` or `doctor`, home checks can start [`runuser`](https://man7.org/linux/man-pages/man1/runuser.1.html) as part of switching to the developer account. Its session hooks can log activity and, depending on [system configuration](https://man7.org/linux/man-pages/man8/pam_systemd.8.html), start a user service manager. The doctor can also ask `sudo` to list privileges. <Source file="internal/system/developer.go" /> <Source file="internal/doctor/access.go" />
+
+The doctor’s `--updates` option looks for candidates in the package lists **already on the server**. It takes no apt lock and keeps the package caches in memory. A count of zero can tell you very little when those lists are old. <Source file="internal/system/apt.go" />
+
+An [upgrade preview](/handbook/upgrades/) without `--yes` leaves the installation alone. By default it compares the installed tool with the version in this build. Add `--latest` and Outpost contacts the publisher over HTTPS to ask about a release. This request can happen even if the installation check later fails. Leaving the option out skips this lookup. If the machine must stay offline, check the system services and custom checks too. <Source file="internal/system/release.go" /> <Source file="internal/cli/configured.go" />
+
+The [stock installer](/handbook/install-from-source/) has its own preview. Even with `--dry-run`, it takes an exclusive lock on the existing `/opt` directory while checking the destination. It creates no lock file. <Source file="packaging/install.sh" />
+
+<DeepDive title="What stops a package check from becoming an install">
+
+The inspection code receives an interface called `Facts`. The wrapper returned by `NewReadOnly` exposes the methods for reading. The methods for writing files, taking the lock and installing tools belong to `System`. Even a Go type assertion on that wrapper won’t recover the larger interface. <Source file="internal/system/system.go" />
+
+Being able to ask a question still leaves a choice of arguments. In `TestReadOnlyBoundary`, a simulated machine accepts a package audit. An attempt to refresh the package lists, a shell command and a service start all fail before reaching the host. <Source file="internal/system/boundary_test.go" />
+
+A separate test, `TestReadOnlyCommandEntryPoints`, runs the doctor, plan and status as root and as an ordinary user on the simulated server. It checks the recorded calls for writes. The test covers the calls made through Outpost’s interfaces. It can’t establish how an arbitrary external program behaves. <Source file="internal/cli/workbench_test.go" />
+
+</DeepDive>
+
+## What your account can see
+
+Here’s part of a [doctor report](/handbook/doctor/) from the developer’s login on a simulated server.
+
+<Transcript name="developer-doctor" lines="5-8" />
+
+An unknown answer about sudo leaves both possibilities open. If you need to establish whether `dev` can become root, have the administrator review the actual sudo rules as root. The doctor may detect permission for a single command without establishing full root access. Don’t grant new privileges to get a fuller report. <Source file="internal/doctor/access.go" />
+
+Even when root asks, Outpost checks files in the developer’s home as the developer. For example, to inspect the Bash startup file it can run a restricted file-reading command as `dev`. It doesn’t execute the startup file to find out what’s in it. <Source file="internal/components/bashrc.go" />
+
+## When the build includes your own checks
+
+Custom Go code can run as soon as the program assembles its list of components, even for `version` or `operations`. Review the build before starting it as root. <Source file="internal/cli/cli.go" />
+
+A build with [compiled scripts](/handbook/scripts-and-operations/) can run a <Term id="check-script">check script</Term> during inspection. A setup check can affect what appears in a plan. Status can also run a standalone check or a check attached to an operation. Opening the operation’s description doesn’t run its action. <Source file="internal/resources/script.go" />
+
+Outpost checks the executable and configuration before it enables these checks. A report can still read a developer-owned configuration with those checks unavailable. A missing answer is a reason to look at how you ran the command. <Source file="internal/cli/compose.go" />
+
+Outpost also requires the installed check file to match the compiled declaration. <Source file="internal/resources/script.go" />
+
+An eligible check runs with its declared account’s permissions. A developer login can’t run a check declared for root. <Source file="internal/system/developer.go" />
+
+A check gets no input from your terminal, and its output stays out of the report. A script that quietly writes a cache file would still change the machine. Review the script and the programs it calls before relying on the author’s promise. <Source file="internal/system/developer_linux.go" />
+
+Finally, a report reserves nothing. Another process can change the machine while you read it. That’s why [approval](/handbook/approval/) involves a fresh look at the pending work.
+
+<Recap>
+
+- Plan, status and the doctor make no Outpost writes.
+- A read-only preview can still contact a publisher.
+- A custom check is code you have to trust.
+
+</Recap>
+
+<Quiz id="inspection-questions" questions={[
+  { q: 'An agent using the stock build may inspect the host but must leave no Outpost files. Which request fits?', options: ['Apply and decline at the prompt', 'Read the plan', 'Apply only if the plan looks empty'], answer: 1, why: 'Apply takes the lock before it asks for confirmation. Even a run with no work can create a log.' },
+  { q: 'The doctor with --updates finds no pending packages on a machine that has been offline for a month. What do you know?', options: ['The local lists showed no candidates', 'The repositories were checked today', 'All security updates are installed'], answer: 0, why: 'The doctor reads the available lists without refreshing them. Check their age before relying on the count.' },
+  { q: 'A custom status check repairs a file and prints nothing. What should the author change?', options: ['Print a message after the repair', 'Run the check as root', 'Move the repair into a separately approved action'], answer: 2, why: 'Silence tells you nothing about writes. A check should report the need for a repair and leave the change for an authorized action.' }
+]} />

@@ -1,0 +1,29 @@
+---
+/**
+ * What a command prints, from src/data/outpost/transcripts/. The text can't go stale: `pnpm facts`
+ * writes it with the pinned source, and `pnpm check` fails when it no longer matches.
+ */
+import { places } from '../../data/prompts';
+import { pick, pieces, transcript } from '../../lib/transcripts';
+
+interface Props {
+  name: string;
+  /** Only these lines, such as "1-4,9". */
+  lines?: string;
+  /** Scroll inside the box when the output is long. */
+  short?: boolean;
+}
+const { name, lines, short } = Astro.props;
+const run = transcript(name);
+const shown = lines ? pick(run.lines, lines, `${Astro.url.pathname}: <Transcript name="${name}">`) : run.lines;
+const indent = (line: string) => /^ */.exec(line)![0].length;
+/** The spaces at the start get an element of their own, so that a phone can show fewer of them. */
+const split = (line: string): { text: string; tone?: string; deep?: boolean }[] => {
+  const [first, ...rest] = pieces(line), spaces = /^ */.exec(first?.text ?? '')![0];
+  return first && spaces.length > 3 ? [{ text: spaces, deep: true }, { ...first, text: first.text.slice(spaces.length) }, ...rest] : [...pieces(line)];
+};
+---
+<figure class:list={['output', { short }]}>
+  <figcaption><span class="where" data-where={run.where}>{places[run.where]}</span>{run.exit !== 0 && <span class="exit">exit {run.exit}</span>}</figcaption>
+  <pre tabindex={short ? 0 : undefined}><code><span class="typed">$ {run.command}</span>{'\n'}{shown.map(line => <><span class="line" style={indent(line) ? `--in: ${indent(line)}ch` : undefined}>{split(line).map(piece => piece.tone ? <span data-tone-of={piece.tone}>{piece.text}</span> : piece.deep ? <span class="in">{piece.text}</span> : piece.text)}</span>{'\n'}</>)}{run.errors.map(line => <><span class="line" data-tone-of="bad">{line}</span>{'\n'}</>)}</code></pre>
+</figure>

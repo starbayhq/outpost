@@ -1,0 +1,112 @@
+---
+sources:
+  - docs/product.md
+  - internal/components/registry.go
+  - internal/components/workbench.go
+  - internal/config/config.go
+  - docs/operations.md
+terms:
+  - id: development-server
+    term: Development server
+    definition: A computer where you keep your projects and run your tools. You can connect to it from another computer and leave work running when you disconnect.
+---
+
+<Lede>
+
+You start a long test run from your laptop, close the lid and head home. On your desktop you open the same shell and scroll back to the first failure.
+
+</Lede>
+
+<Learn>
+
+- Where the tests ran while your laptop was closed.
+- What you give Starbay Outpost permission to change.
+- Which parts of running a server stay with you.
+
+</Learn>
+
+## One place to work
+
+How did the tests finish with the lid closed? The copy of your project, the shell you typed into and the tests themselves were all on a computer that stayed on. That computer is your <Term id="development-server">development server</Term>. It can be a machine you own or one you rent.
+
+Outpost sets up a [fresh Ubuntu server](/handbook/choose-a-server/) for one person. You bring the machine and a way to log in. Outpost can create an account for your work, install the tools you use there and check the machine again whenever you ask. It’s one Go program called `starbay-outpost`. There’s no Outpost service to keep running or hosted account to set up. <Source file="docs/product.md" />
+
+The program that keeps your shell open is <Term id="rex">Rex</Term>. On your computer, a <Term id="rex-client">Rex client</Term> shows you the terminal and sends your keystrokes over SSH, the same secure connection you use to log in. On the server, Rex keeps the shell running when the client goes away. A plain SSH login gives you a separate shell.
+
+<Figure caption="Select a part of the setup to see what happens to it when you close the laptop." wide>
+
+<Explorer id="where-work-runs" title="Where the test runs" start="work" root={{
+  id: 'setup', label: 'Your workspace', body: 'Only one machine needs a copy of the project. You can reach it from any computer with SSH access to the server.',
+  children: [
+    { id: 'client', label: 'Your computer', tag: 'Rex client', kind: 'machine', layer: 'laptop',
+      body: 'Closing the laptop ends your view of the terminal. Open a client here or on another computer with access to the server.' },
+    { id: 'host', label: 'Ubuntu server', kind: 'machine', layer: 'root',
+      body: 'The server stays on. A reboot ends running shells, even if the terminal layout comes back.',
+      children: [
+        { id: 'work', label: 'Session called work', tag: 'Rex', kind: 'process', layer: 'rex',
+          body: 'The shell belongs to the session on the server. Come back to this session to see what the tests printed while you were away.',
+          children: [
+            { id: 'tests', label: 'Test run', kind: 'process', layer: 'dev',
+              body: 'The tests run as the developer. They can finish while you’re disconnected. Once they finish, the shell is ready for another command.' }
+          ] },
+        { id: 'files', label: 'Project files', path: '~/projects/pantry', kind: 'folder', layer: 'store',
+          body: 'This is the working copy you put on the server. Saved files on its disk survive a reboot. You still need a backup elsewhere.' }
+      ] }
+  ]
+}} relations={[
+  { from: 'client', to: 'work', label: 'SSH connection' },
+  { from: 'tests', to: 'files', label: 'Reads the project' }
+]} />
+
+</Figure>
+
+There’s one detail to check before you close the lid. The server needs to keep your account’s services alive after your last logout. Linux calls this <Term id="lingering">lingering</Term>. [Check the setting](/handbook/rex-sessions/#lingering-keeps-the-server-alive) the first time you use Rex. A restart of the Rex server or a reboot of the machine ends the shell.
+
+Outpost installs the Rex server and command line tools. To type in that same shell, you’ll need a client such as [Little Arms on Linux with Wayland](/handbook/little-arms/) or [Rex for Mac](/handbook/rex-for-mac/). Rex is proprietary software from Superlogical. Downloading it means accepting [its terms](https://www.superlogical.com/terms).
+
+## Two logins for two jobs
+
+The administrator, `root`, can change how the whole machine works. You use this login to install Outpost and approve changes. For a day’s work, use the <Term id="developer-account">developer account</Term>. We’ll call it `dev`. Outpost gives a new developer a home directory and a Bash shell without granting administrator privileges. <Source file="internal/resources/account.go" />
+
+After setup you’ll find a `projects` directory in [your home directory](/handbook/your-account-and-tools/). Bring your own code there, for example by cloning a repository into `~/projects/pantry`. When you connect from a different computer, you’re working on that same copy, including the edits you haven’t committed yet.
+
+The usual setup includes Git and Neovim. It also gives you a configuration for [mise](/handbook/node-and-mise/) that names a version of Node. You install that version as the developer. You can include [Codex](/handbook/coding-agents/) and prepare [rootless Docker](/handbook/rootless-docker/) so you can run containers as yourself. <Source file="README.md" label="What the stock configuration enables" />
+
+## You decide twice
+
+Outpost is still in development. You [build it from source](/handbook/install-from-source/) with Go 1.27 or later. The first decision is whether to install that program on your server. At this point you can check its version, and you still have the same logins as before.
+
+You describe the setup you want in `/etc/outpost/config.toml`. A <Term id="plan">plan</Term> compares the file with the live machine. For example, if you’ve asked for Codex and it’s missing, the plan shows the version Outpost would fetch and where it would go. Reading the plan leaves the server alone.
+
+The second decision is whether to let Outpost <Term id="apply">apply</Term> the plan and carry out those changes. Some can affect your next login. Before agreeing to those, leave your root session open and make sure you can get in through your provider’s console even if SSH stops working. Afterward, [test a new login](/handbook/apply-and-verify/) from a second terminal.
+
+## A week later
+
+Suppose you left Codex out and decide you’d like it after all. [Edit the setting](/handbook/change-the-configuration/) and ask for another plan. Work that’s already done stays out of the list of pending changes. You can review the new work without setting up the whole machine again.
+
+Turning the setting back off leaves the installed tool in place. There’s no automatic uninstall or rollback. If a change fails partway through, you [pick up from there](/handbook/recovery/).
+
+You’re also responsible for Ubuntu updates, reboots and [backups](/handbook/backups/). A copy of your configuration can help you build another server. It can’t bring back the changes you made to `pantry` this afternoon. Save a copy of your work somewhere else while the disk is healthy.
+
+If you’d like to see a plan before you spend anything, [try it on your computer](/handbook/try-it-locally/). Otherwise, [choose a server](/handbook/choose-a-server/).
+
+<Recap>
+
+- Your project and the running shell live on the server.
+- Outpost prepares the machine. Rex keeps the shell open between connections.
+- Installing the program and approving changes are separate decisions.
+- You look after access and backups.
+
+</Recap>
+
+<Quiz id="first-choices" questions={[
+  { q: 'You log in over ordinary SSH while your tests are running in Rex. Where is the test output?',
+    options: ['In the new SSH shell', 'In the original Rex session', 'In Outpost’s installation log'], answer: 1,
+    why: 'SSH opens a separate shell. Select the original session in a Rex client to see what ran there.' },
+  { q: 'You installed Outpost and checked its version. Which login can you count on having added?',
+    options: ['A developer with a password', 'A developer with your SSH key', 'None yet'], answer: 2,
+    why: 'The installer puts the program in place. Creating a developer account belongs to the plan you review later.' },
+  { q: 'You have a copy of the configuration and lose the server disk. What can that file help you recover?',
+    options: ['The tool choices for a replacement server', 'Uncommitted edits in your project', 'The test run you left in progress'], answer: 0,
+    why: 'The configuration describes what to set up. Keep the actual project files in a separate backup.' }
+]} />

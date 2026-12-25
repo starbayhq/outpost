@@ -1,0 +1,47 @@
+---
+/** The chapter list beside every chapter. On small screens it moves into a drawer. */
+import Icon from '../site/Icon.astro';
+import { chapters, chapterBySlug, chapterNumber, pagePath, parts } from '../../data/handbook';
+
+interface Props { current?: string; sections?: { slug: string; text: string }[] }
+const { current, sections = [] } = Astro.props;
+const currentPart = current && chapterBySlug(current)?.part;
+---
+<nav class="contents" aria-label="Contents">
+  <a class="title" href="/handbook/">Outpost’s Handbook</a>
+  <button type="button" class="button search" data-open-search><Icon name="search" size={16} /> Search <kbd>/</kbd></button>
+  {parts.map(part => <details open={part.id === currentPart || (!currentPart && part.id === 'start')}>
+    <summary>{part.title}</summary>
+    <ol>
+      {chapters.filter(chapter => chapter.part === part.id).map(chapter => <li>
+        <a href={pagePath(chapter.slug)} data-chapter-link={chapter.slug} aria-current={chapter.slug === current ? 'page' : undefined}>
+          <span class="number">{chapterNumber(chapter.slug)}</span><span>{chapter.title}</span>
+        </a>
+        {chapter.slug === current && sections.length > 0 && <ul aria-label="On this page">
+          {sections.map(section => <li><a href={`#${section.slug}`}>{section.text}</a></li>)}
+        </ul>}
+      </li>)}
+    </ol>
+  </details>)}
+  <a class="glossary" href="/handbook/glossary/">Glossary</a>
+</nav>
+<script>
+  // On small screens the same list moves into the drawer while it is open.
+  const contents = document.querySelector<HTMLElement>('.contents')!;
+  const sidebar = contents.parentElement!;
+  const drawer = document.querySelector<HTMLDialogElement>('[data-contents-drawer]')!;
+  const active = contents.querySelector<HTMLElement>('[aria-current="page"]');
+
+  document.querySelector('[data-open-contents]')!.addEventListener('click', () => {
+    drawer.append(contents);
+    drawer.showModal();
+    active?.focus({ preventScroll: true });
+    active?.scrollIntoView({ block: 'center' });
+  });
+  drawer.addEventListener('close', () => sidebar.append(contents));
+  drawer.addEventListener('click', event => {
+    if (event.target === drawer || (event.target instanceof Element && event.target.closest('a'))) drawer.close();
+  });
+  // Show the current chapter when the list is longer than the window.
+  if (active) sidebar.scrollTop = active.getBoundingClientRect().top - sidebar.getBoundingClientRect().top - sidebar.clientHeight / 3;
+</script>

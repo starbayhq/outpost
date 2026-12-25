@@ -1,0 +1,138 @@
+---
+sources:
+  - packaging/build-release.go
+  - packaging/install.sh
+  - docs/operations.md
+  - internal/version/version.go
+  - docs/roadmap.md
+terms:
+  - id: release-archive
+    term: Release archive
+    definition: A compressed file built on your computer for one server architecture. It contains the Outpost program, its offline installer, version and license files.
+---
+
+<Lede>
+
+Keep your root login open and start a second terminal on your own computer. You’ll build the program there, then check that the same bytes reached the server before you run anything from the archive.
+
+</Lede>
+
+<Before>
+
+Use the [reviewed source checkout](/handbook/try-it-locally/#get-the-source) on Linux or macOS with Go 1.27 or later and OpenSSH’s `ssh` and `scp`. On Windows, use the same WSL shell environment as before. You need a [fresh amd64 server](/handbook/choose-a-server/), a [verified SSH login](/handbook/prepare-ssh/) as root and a way in through the provider. Replace `203.0.113.10` with the address you verified.
+
+</Before>
+
+This installs the standard build. If your agent prepared a private Go program from the personal starter, follow [Install your build](/handbook/install-a-custom-build/) instead. Both want the same command path by default.
+
+## Build and copy the archive
+
+<Steps>
+
+1. **Build for Linux.** On your computer, start at the top of the Outpost checkout. Use a fresh `dist` directory or put any previous archives somewhere safe first. The build can replace files with the same names.
+
+   ```bash where="computer"
+   go run ./packaging/build-release.go -out dist
+   ```
+
+   The builder makes a <Term id="release-archive">release archive</Term> for each of amd64 and arm64. It builds each twice and checks the results match. Stop if the build fails. These are your own builds of a pre-release. There’s no published release to download. <Source file="packaging/build-release.go" />
+
+2. **Keep the local checksum.** Find the line ending in `linux-amd64.tar.gz`. The long string at the start is a SHA-256 checksum of the whole compressed file. You can read it again here.
+
+   ```bash where="computer"
+   cat dist/SHA256SUMS
+   ```
+
+3. **Copy the amd64 file.** From the same directory on your computer, create a new folder on the server that only root can enter. The copy runs only if the folder was created.
+
+   Use the same key and port you tested. Replace the key path in both commands if needed. For a port other than 22, put `-p` and the number after `ssh` and `-P` and the number after `scp`.
+
+   ```bash where="computer" changes
+   ssh -o IdentitiesOnly=yes -i ~/.ssh/id_ed25519 root@203.0.113.10 \
+     'mkdir -m 0700 /root/outpost-release' &&
+   scp -o IdentitiesOnly=yes -i ~/.ssh/id_ed25519 \
+     dist/starbay-outpost-0.1.0-dev-linux-amd64.tar.gz \
+     root@203.0.113.10:/root/outpost-release/
+   ```
+
+   Stop on any error. If the folder already exists, inspect it from your root session before proceeding. Don’t unpack over an earlier attempt.
+
+</Steps>
+
+## Verify before unpacking
+
+Switch to the root terminal on the server. Stay in this terminal for the rest of the installation.
+
+```bash where="root"
+cd /root/outpost-release &&
+sha256sum starbay-outpost-0.1.0-dev-linux-amd64.tar.gz
+```
+
+Compare **all 64 characters** with the amd64 checksum on your computer. If they differ, stop. Check that you copied the right file and compare again after a fresh transfer. A match ties the archive to your local build. You still need to trust the source and the computer that built it.
+
+## Preview the installation
+
+Only after the checksums match, unpack the file in `/root/outpost-release`.
+
+```bash where="root" changes
+tar -xzf starbay-outpost-0.1.0-dev-linux-amd64.tar.gz
+```
+
+If extraction succeeded, enter the unpacked directory and preview the installation. This step leaves the server unchanged.
+
+```bash where="root"
+cd starbay-outpost-0.1.0-dev-linux-amd64 &&
+./install.sh --dry-run
+```
+
+The installer checks the platform and the unpacked files. Root must own the files and their parent directories, with no write access for the group or anyone else. That rules out unpacking under `/tmp`. The script doesn’t verify the archive checksum for you. <Source file="packaging/install.sh" />
+
+On a fresh machine, the preview shows that the installer would create `/opt/outpost`. Check these three paths too.
+
+| Path | What goes there |
+| --- | --- |
+| `/opt/outpost/0.1.0-dev` | The installed copy of this version |
+| `/opt/outpost/current` | A link to the selected version |
+| `/usr/local/bin/starbay-outpost` | A link to the program under `current/bin` |
+
+If the preview fails or finds an unexpected installation, stop. Resolve the conflict before running the installer. Leave any existing program in place until you know who put it there.
+
+## Decide whether to install
+
+If you approve these paths and this build, run the installer from the same unpacked directory.
+
+```bash where="root" changes
+./install.sh
+```
+
+This installs Outpost itself. You haven’t yet asked it to create an account or install development tools.
+
+<Check>
+
+Check which command your shell will run.
+
+```bash where="root"
+command -v starbay-outpost
+```
+
+If you see `/usr/local/bin/starbay-outpost`, ask it for its version.
+
+```bash where="root"
+starbay-outpost version
+```
+
+Compare the report with this one from the simulated server.
+
+<Transcript name="version" />
+
+If the path or version differs, check the links against the preview before continuing. Otherwise [write the configuration and read your first plan](/handbook/your-first-plan/).
+
+</Check>
+
+<Recap>
+
+- Compare the checksum on the server with the one on your build computer before unpacking.
+- Preview the installation before putting the command in place.
+- Installing the program gives no approval to apply a plan.
+
+</Recap>

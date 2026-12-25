@@ -1,0 +1,7 @@
+Starbay Outpost  doctor
+  unknown  Firewall                UFW is configured as enabled. Cannot confirm both live input policies. Check firewall rules as root.
+  warn     Disk                    / 80.0 GiB free, 91% space used, 12% inodes used. /var 2.0 GiB free, 0% space used, 0% inodes used.
+  unknown  Security updates        Periodic unattended upgrades are enabled. Verify the allowed origins cover security updates.
+  warn     Reboot                  The host requests a reboot. Schedule it when work can be interrupted.
+
+Summary  10 pass  2 warn  0 fail  2 unknown  0 skip

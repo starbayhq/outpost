@@ -1,0 +1,150 @@
+---
+import Handbook from '../../layouts/Handbook.astro';
+import Icon from '../../components/site/Icon.astro';
+import Map from '../../components/handbook/Map.astro';
+import PartArt from '../../components/handbook/PartArt.astro';
+import Panorama from '../../components/site/Panorama.astro';
+import { chapters, chapterBySlug, chapterNumber, handbook, outpost, pagePath, parts, paths } from '../../data/handbook';
+import { inOutpost } from '../../data/site';
+import { chapterMinutes } from '../../lib/chapters';
+
+const drawings = import.meta.glob<string>('../../assets/art/cover.svg', { query: '?raw', import: 'default', eager: true });
+const cover = drawings['../../assets/art/cover.svg'];
+---
+<Handbook picture>
+  <main id="main">
+    <section class:list={['cover', { illustrated: cover }]}>
+      {cover && <Panorama drawing={cover} />}
+      <div class="wrap words">
+        <h1>{handbook.title}</h1>
+        <p class="subtitle">{handbook.subtitle}</p>
+        <div class="actions">
+          <a class="button main" href={pagePath(chapters[0].slug)}>Start reading</a>
+          <button type="button" class="button" data-open-search><Icon name="search" /> Search</button>
+        </div>
+        <a class="continue" data-continue hidden>Continue with <span></span> →</a>
+      </div>
+    </section>
+
+    <section class="wrap" aria-labelledby="ways">
+      <h2 id="ways">Where to start</h2>
+      <div class="ways">
+        {paths.map(path => <section id={path.id}>
+          <h3>{path.title}</h3>
+          <p>{path.blurb}</p>
+          <ol>{path.chapters.map(slug => <li><a href={pagePath(slug)}>{chapterBySlug(slug)!.title}</a></li>)}</ol>
+        </section>)}
+      </div>
+    </section>
+
+    <section class="wrap" aria-labelledby="contents">
+      <div class="contents-heading">
+        <h2 id="contents">Contents</h2>
+        <a href="/handbook/glossary/">Glossary</a>
+        <a href="/llms.txt">For coding agents</a>
+      </div>
+      {parts.map(part => <section id={part.id} class="part">
+        <header>
+          <PartArt name={part.id} />
+          {part.numeral && <p class="label">Part {part.numeral}</p>}
+          <h3>{part.title}</h3>
+          <p>{part.blurb}</p>
+        </header>
+        <ol>
+          {chapters.filter(chapter => chapter.part === part.id).map(chapter => <li>
+            <a href={pagePath(chapter.slug)} data-chapter-link={chapter.slug} data-title={chapter.title}>
+              <span class="number">{chapterNumber(chapter.slug)}</span>
+              <span class="name">{chapter.title}</span>
+              {chapterMinutes(chapter.slug) && <span class="label">{chapterMinutes(chapter.slug)} min</span>}
+            </a>
+            <p>{chapter.summary}</p>
+          </li>)}
+        </ol>
+      </section>)}
+    </section>
+
+    <section class="wrap" aria-labelledby="how">
+      <h2 id="how">How to read it</h2>
+      <div class="how">
+        <div>
+          <h3>Read at your own pace</h3>
+          <p>Each chapter tells you up front whether you’ll change a server. Open a deep dive to see how a step works, or use the switch at the top of the chapter to open them all.</p>
+          <p>Press <kbd>←</kbd> and <kbd>→</kbd> to change chapters and <kbd>/</kbd> to search. This browser remembers where you left off.</p>
+          <h3>Where things run</h3>
+          <p>A label above each command tells you which computer and account to use. Follow the links in the diagram to see what belongs where.</p>
+          <h3>Check the source</h3>
+          <p>The § beside a sentence opens the file that explains it. The handbook describes <a href={inOutpost()}>Outpost {outpost.version} ({outpost.commit.slice(0, 7)})</a>.</p>
+          <h3>For coding agents</h3>
+          <p>The <a href="/llms.txt">index for agents</a> lists the size of each Markdown page. Read just the <a href="/handbook/commands.md">command reference</a> or get <a href="/llms-full.txt">the whole book</a>.</p>
+        </div>
+        <Map />
+      </div>
+    </section>
+  </main>
+</Handbook>
+<style>
+  main > section + section { margin-block-start: 4rem; }
+  .cover {
+    --height: min(98vw, 30rem);
+    --subject: 50%;
+    position: relative;
+    overflow: clip;
+    background: var(--art-sky);
+    padding-block: clamp(6.5rem, 12vw, 9rem) 4rem;
+  }
+  .illustrated { padding-block-end: calc(var(--height) * 0.9); }
+  .illustrated :global(.scene) { bottom: -1px; }
+  .words { position: relative; color-scheme: dark; color: var(--starbay-text); }
+  .illustrated + section { margin-block-start: 2.5rem; }
+  h1 { font-size: clamp(2rem, 9.6vw, 4rem); letter-spacing: -0.03em; line-height: 1.05; }
+  .subtitle { max-width: 29rem; margin-block: 1rem 1.5rem; font-size: clamp(1.125rem, 2vw, 1.25rem); line-height: 1.55; }
+  .actions { display: flex; flex-wrap: wrap; gap: 0.75rem; }
+  .actions .button { min-height: 2.75rem; padding-inline: 1.25rem; font-size: 1rem; }
+  .continue { display: inline-block; margin-block-start: 1rem; max-width: 30rem; font: 540 1rem/1.45 var(--interface); color: var(--starbay-heading); }
+  .ways, .how { display: grid; gap: 2rem; margin-block-start: 1.5rem; }
+  .ways section { display: grid; grid-template-rows: subgrid; grid-row: span 3; row-gap: 0.5rem; }
+  .ways p, .how p, .part p { font-size: 1rem; line-height: 1.6; }
+  .ways p { margin: 0 0 0.25rem; }
+  .ways h3 { font: 560 1.25rem/1.35 var(--display); }
+  .ways ol { margin: 0; padding-inline-start: 1.25rem; font: 500 1rem/1.4 var(--interface); }
+  .ways li::marker { color: var(--starbay-secondary); font-variant-numeric: tabular-nums; }
+  .ways li + li { margin-block-start: 0.55rem; }
+  .how h3 { margin-block-end: 0.5rem; }
+  .how :global(nav) { align-self: start; }
+  .contents-heading { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.5rem 1.25rem; margin-block-end: 1.25rem; }
+  .contents-heading h2 { margin-inline-end: auto; }
+  .contents-heading a { font: 500 1rem/1.4 var(--interface); }
+  .part { display: grid; gap: 0.5rem 3rem; padding-block: 1.75rem; border-block-start: var(--line); }
+  .part :global(.plate) { max-width: 13.5rem; margin-block-end: 1rem; }
+  .part header h3 { margin-block: 0.25rem 0.5rem; font: 560 1.55rem/1.18 var(--display); }
+  .part header .label { margin: 0; }
+  .part header p:last-child { color: var(--starbay-secondary); }
+  .part ol { margin: 0; padding: 0; list-style: none; }
+  .part li + li { margin-block-start: 1.25rem; }
+  .part li a { display: grid; grid-template-columns: 1.75rem 1fr auto; align-items: baseline; color: var(--starbay-heading); text-decoration: none; }
+  .part li a:hover { color: var(--starbay-accent); }
+  .part .number { color: var(--starbay-accent); font: 500 var(--text-label)/1 var(--interface); font-variant-numeric: tabular-nums; }
+  .part .name { padding-inline-end: 0.75rem; font: 560 1.125rem/1.4 var(--display); }
+  .part li .label { white-space: nowrap; }
+  .part li p { max-width: 54ch; margin: 0.15rem 0 0 1.75rem; }
+  .part :global(.read) { grid-column: 2; margin: 0; }
+  @media (width < 48rem) {
+    .part :global(.plate) { float: right; width: min(25%, 6rem); margin: 0 0 0.75rem 1rem; }
+    .part header p:last-child { clear: right; }
+  }
+  @media (width >= 34rem) { .ways { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  @media (width >= 48rem) {
+    .how { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4rem; }
+    .part { grid-template-columns: 1fr 2fr; }
+  }
+  @media (width >= 64rem) {
+    .ways { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+    .illustrated { --height: 38rem; --subject: calc(50% + 21rem); padding-block: 8rem 20rem; }
+  }
+  @media (width >= 64rem) and (width < 72rem) { .illustrated { --subject: 78%; } }
+  @media print {
+    .cover { padding: 0; background: none; }
+    .cover :global(.scene), .actions, .continue { display: none; }
+    .words { color-scheme: light; color: var(--starbay-text); }
+  }
+</style>

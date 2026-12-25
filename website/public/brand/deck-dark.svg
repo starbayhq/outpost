@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96" width="256" height="256" role="img">
+  <title>Starbay Deck</title>
+  <desc>Sunrise through three windows, above a long curved console with two lit marks.</desc>
+  <path fill="#80c1b2" d="M14 72L49 68 82 72 60 73H34Z"/>
+  <path fill="#fff1d8" d="M36 44.5V33H60V44.5Q48 43.5 36 44.5Z"/>
+  <path fill="#ffab73" d="M30 46L25.5 14.5Q48 5.5 70.5 14.5L66 46Q62.5 45 59 44.5A11 11 0 0 0 37 44.5Q33.5 45 30 46ZM3 28Q10.5 22 18 18L23 45.5 5 50ZM93 28Q85.5 22 78 18L73 45.5 91 50Z"/>
+  <path fill="#e7a0af" d="M25.5 14.5Q48 5.5 70.5 14.5L68.5 28.5Q48 19.5 27.5 28.5ZM3 28Q10.5 22 18 18L20 29Q12 32 4 39ZM93 28Q85.5 22 78 18L76 29Q84 32 92 39Z"/>
+  <path fill="#ffab73" d="M16.3 58.5L32.5 55.8 33.7 62.5 17.5 65.2ZM37.4 55.4H44.6V62.6H37.4Z"/>
+  <path fill="#fff1d8" fill-rule="evenodd" d="M2 57Q48 43 94 57L82 72H14ZM17 59L32 56.5 33 62 18 64.5ZM38 56H44V62H38Z"/>
+  <path fill="#80c1b2" d="M14 72H82L94 57 81 67H17L2 57Z"/>
+  <path fill="#ffab73" d="M19 80L68 78 77 81 37 84ZM36 89L61 87 47 94Z"/>
+</svg>

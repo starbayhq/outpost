@@ -1,0 +1,14 @@
+{
+  "name": "Starbay Outpost",
+  "short_name": "Outpost",
+  "description": "Set up and look after your own development server.",
+  "start_url": "/",
+  "display": "browser",
+  "theme_color": "#30504c",
+  "background_color": "#fff8e9",
+  "icons": [
+    { "src": "/brand/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/brand/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "/brand/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

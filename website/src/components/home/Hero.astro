@@ -1,0 +1,72 @@
+---
+/**
+ * The first screen: a base on Mars with its lights on. It is evening in the light theme and night
+ * in the dark one.
+ *
+ * There is one easter egg. When the mouse comes near the satellite, it flies on along its orbit,
+ * and when the mouse leaves, it returns. Nothing else on the page moves by itself, and this
+ * doesn't either. It is all CSS, and it stays still for people who prefer less motion.
+ */
+import Panorama from '../site/Panorama.astro';
+import scene from '../../assets/art/scene.svg?raw';
+---
+<section class="hero">
+  <Panorama drawing={scene} />
+  <div class="wrap words">
+    <h1>Your server. <br />Always on.</h1>
+    <p><strong>Outpost</strong> sets up and maintains your own always-on development server. Close the laptop and your shell keeps running. Open another computer and pick it up where you left off.</p>
+    <div class="actions">
+      <a class="button main" href="#start">Set up a server</a>
+      <a class="button" href="/handbook/">Read the handbook</a>
+    </div>
+  </div>
+</section>
+<style>
+  .hero {
+    --height: min(118vw, 36rem);
+    --subject: 50%;
+    --unit: calc(var(--height) / 1000);
+    position: relative;
+    overflow: clip;
+    padding-block-end: calc(var(--height) * 0.87);
+    background: var(--art-sky);
+  }
+  @media (width < 40rem) { .hero :global([data-part='moon']) { display: none; } }
+
+  /* The sky is dark in both themes, and so is everything that lies on it. The mouse can reach the
+     satellite through the empty space beside the words. */
+  .words { position: relative; padding-block-start: 6rem; color-scheme: dark; color: var(--starbay-text); pointer-events: none; }
+  .words > * { pointer-events: auto; width: fit-content; }
+  h1 { font-size: clamp(2.25rem, 12vw, 4.5rem); line-height: 1; letter-spacing: -0.03em; }
+  .words strong { color: var(--starbay-heading); font-weight: 650; }
+  .words p { max-width: 31rem; margin-block: 1.25rem 1.75rem; font-size: 1.125rem; line-height: 1.55; }
+  .actions { display: flex; flex-wrap: wrap; gap: 0.75rem; }
+  .actions .button { min-height: 2.75rem; padding-inline: 1.25rem; font-size: 1rem; }
+
+  @media (width < 23rem) {
+    h1 { font-size: 11.2vw; }
+    .actions { gap: 0.5rem; }
+    .actions .button { padding-inline: 0.8rem; }
+  }
+  @media (width >= 60rem) {
+    .hero {
+      --height: clamp(42rem, min(100svh, 72vw), 62rem);
+      --subject: min(71%, 50% + 22rem);
+      min-height: var(--height);
+      padding: 0;
+    }
+    .words { padding-block-start: calc(4.5rem + clamp(0.5rem, 14svh - 5rem, 6rem)); }
+    h1 { font-size: min(5.25rem, 10svh, 6.35vw); }
+    .words p { max-width: min(46vw, 31rem); margin-block: 1.25rem 1.5rem; font-size: clamp(1.0625rem, 2.4svh, 1.25rem); }
+  }
+
+  /* The easter egg. The orbit is a circle around a point below the horizon. It passes over the base
+     and under the moon and ends behind the tall mesa. The craft turns only a little on its way. */
+  .hero :global([data-part='orbit']) { transform-origin: 2105px 700px; }
+  .hero :global([data-part='satellite']) { transform-origin: 1800px 262px; }
+  @media (prefers-reduced-motion: no-preference) {
+    .hero :global(:is([data-part='orbit'], [data-part='satellite'])) { transition: transform 24s linear(0, 0.012 3%, 0.988 97%, 1); }
+    .hero :global(:is([data-part='near']:hover + [data-part='orbit'], [data-part='orbit']:hover)) { transform: rotate(97deg); }
+    .hero :global(:is([data-part='near']:hover + [data-part='orbit'], [data-part='orbit']:hover) [data-part='satellite']) { transform: rotate(-72deg); }
+  }
+</style>

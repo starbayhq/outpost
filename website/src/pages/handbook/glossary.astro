@@ -1,0 +1,32 @@
+---
+import Handbook from '../../layouts/Handbook.astro';
+import { pagePath } from '../../data/handbook';
+import { terms } from '../../lib/chapters';
+const entries = [...terms.values()].sort((a, b) => a.term.localeCompare(b.term, 'en'));
+---
+<Handbook title="Glossary" description="Short definitions of the words Outpost’s Handbook uses, each with the chapter that explains it.">
+  <main id="main" class="wrap" data-pagefind-body>
+    <p class="label"><a href="/handbook/">Outpost’s Handbook</a></p>
+    <div class="title">
+      <h1 data-pagefind-meta="title">Glossary</h1>
+      <button class="button no-print" type="button" data-open-search>Search the handbook</button>
+    </div>
+    <dl>
+      {entries.map(entry => <div id={entry.id}>
+        <dt>{entry.term}</dt>
+        <dd>{entry.definition} <a href={pagePath(entry.chapter.slug)}>{entry.chapter.title}</a></dd>
+      </div>)}
+    </dl>
+  </main>
+</Handbook>
+<style>
+  main { padding-block-start: 1.5rem; }
+  .title { display: flex; gap: 1rem; align-items: center; justify-content: space-between; flex-wrap: wrap; }
+  .label { margin: 0 0 0.5rem; }
+  dl { margin-block: 2rem 0; }
+  dl div { display: grid; gap: 0 2rem; padding-block: 0.9rem; border-block-start: var(--line); }
+  dl div:target { background: var(--tint); }
+  dt { color: var(--starbay-heading); font: 560 1.125rem/1.5 var(--display); }
+  dd { overflow-wrap: anywhere; max-width: var(--measure); margin: 0; }
+  @media (width >= 48rem) { dl div { grid-template-columns: 14rem 1fr; } }
+</style>

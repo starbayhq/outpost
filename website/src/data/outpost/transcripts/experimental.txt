@@ -1,0 +1,17 @@
+Starbay Outpost  doctor
+  warn     Platform                Ubuntu 26.04 arm64. Experimental support enabled.
+  pass     Systemd                 Systemd is PID 1 and reports a running system.
+  skip     Configuration           No default configuration. Run starbay-outpost init to create one.
+  skip     Developer account       Requires a valid developer configuration.
+  skip     Developer sudo          Requires an existing developer account.
+  pass     Root SSH                PermitRootLogin prohibit-password. PasswordAuthentication no.
+  warn     Firewall                UFW is configured as disabled. Review inbound access and allow SSH before enabling it.
+  pass     Disk                    / 80.0 GiB free, 0% space used, 0% inodes used. /var 2.0 GiB free, 0% space used, 0% inodes used.
+  pass     Memory                  1024 MiB available.
+  pass     Memory pressure         60s stall averages 0.00% some, 0.00% full.
+  pass     Failed units            No failed systemd units.
+  pass     Apt and dpkg            dpkg --audit reports no problems.
+  unknown  Security updates        Periodic unattended upgrades are enabled. Verify the allowed origins cover security updates.
+  pass     Reboot                  No reboot request recorded.
+
+Summary  8 pass  2 warn  0 fail  1 unknown  3 skip

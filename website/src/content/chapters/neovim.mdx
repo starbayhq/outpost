@@ -1,0 +1,109 @@
+---
+sources:
+  - internal/components/workbench.go
+  - internal/components/home.go
+  - internal/components/lazyvim/lua/config/lazy.lua
+  - internal/components/lazyvim/lua/config/options.lua
+  - internal/components/lazyvim/lua/plugins/example.lua
+  - THIRD-PARTY-NOTICES.md
+  - docs/operations.md
+terms:
+  - id: lazyvim
+    term: LazyVim
+    definition: A Neovim setup that brings together plugins and settings. Outpost supplies a starter configuration and the first editor launch fetches the plugins.
+---
+
+<Lede>
+
+The first time you open Neovim on the server, give it a few minutes before you start editing. The editor is already installed. There’s still code to download and build under your account.
+
+</Lede>
+
+<Before>
+
+Use a fresh [developer login](/handbook/your-account-and-tools/) after applying the plan. The server needs network access to GitHub for the first start. Stay in this login so your editor files belong to you.
+
+</Before>
+
+## See which setup you have
+
+<Steps>
+
+1. Check the command and the configuration directory.
+
+   ```bash where="dev"
+   command -v nvim
+   ls -la ~/.config/nvim
+   ```
+
+   Ubuntu supplies Neovim. On a fresh account, Outpost copies the <Term id="lazyvim">LazyVim</Term> starter into `~/.config/nvim` if that path is free. Look for `init.lua` and the `lua` directory. If you already had a configuration, Outpost kept it. Follow the rest of this example only with the starter. <Source file="internal/components/home.go" />
+
+2. Open the editor from home.
+
+   ```bash where="dev" changes
+   cd ~ && nvim
+   ```
+
+   The starter fetches the plugin manager, `lazy.nvim`, from its stable branch if it’s missing. The manager loads LazyVim and its plugins. Let the downloads and parser builds finish before you quit. Parsers help the editor recognize the structure of your code. <Source file="internal/components/lazyvim/lua/config/lazy.lua" />
+
+3. Check the installation inside Neovim.
+
+   Press <Kbd>Esc</Kbd>, type `:LazyHealth` and press <Kbd>Enter</Kbd>. [LazyVim’s check](https://www.lazyvim.org/installation) loads the plugins and runs [Neovim’s `:checkhealth`](https://neovim.io/doc/user/health/). Read the report for missing commands or failed checks. Use `:qa` and Enter to close the windows once the work has finished.
+
+</Steps>
+
+If the first download failed, check that Git is available and that the server can reach GitHub. If a parser build failed, check the compiler and Tree-sitter CLI in the same shell.
+
+```bash where="dev"
+command -v git gcc tree-sitter
+```
+
+A missing command is a reason to [check the server](/handbook/check-your-server/). If the manager loaded but a plugin download failed, [run `:Lazy install`](https://lazy.folke.io/usage) in the editor to install missing plugins. Outpost includes a [specific copy of the starter](https://github.com/LazyVim/starter/tree/803bc181d7c0d6d5eeba9274d9be49b287294d99). Plugin downloads happen later, so two machines with the same starter can fetch different plugin versions. <Source file="THIRD-PARTY-NOTICES.md" />
+
+## Keep some context around the cursor
+
+Try a setting you can see while reading a long file. Open the starter’s options file.
+
+```bash where="dev" changes
+cd ~/.config/nvim &&
+  nvim lua/config/options.lua
+```
+
+Press <Kbd>Esc</Kbd>, then uppercase <Kbd>G</Kbd> to go to the last line and lowercase <Kbd>o</Kbd> to start a new one. The starter ends in a Lua comment. If Neovim [adds `--` to the new line](https://neovim.io/doc/user/change/#fo-o), press <Kbd>Ctrl</Kbd> + <Kbd>U</Kbd> to clear it. <Source file="internal/components/lazyvim/lua/config/options.lua" />
+
+Type this on the empty line to keep [six screen lines](https://neovim.io/doc/user/options/#%27scrolloff%27) above and below the cursor when there’s room.
+
+```lua title="~/.config/nvim/lua/config/options.lua"
+vim.opt.scrolloff = 6
+```
+
+Press <Kbd>Esc</Kbd>, type `:wq` and press <Kbd>Enter</Kbd>. [LazyVim loads this file](https://www.lazyvim.org/configuration/general) on startup. You can remove the line later to use its default again.
+
+<DeepDive title="Where to put shortcuts and plugins">
+
+Use `lua/config/keymaps.lua` for your shortcuts. Put plugin declarations in separate Lua files under `lua/plugins/`. The supplied `example.lua` returns an empty list before it reaches the examples. Copy the declaration you want into your own file. <Source file="internal/components/lazyvim/lua/plugins/example.lua" />
+
+Outpost treats the whole `nvim` directory as one item. Even an incomplete copy can count as present. If you need a fresh starter, back up the directory, move it aside as the developer and review a new plan as root. See [who owns a file](/handbook/file-ownership/).
+
+</DeepDive>
+
+Open the file again so the new setting takes effect.
+
+```bash where="dev" changes
+cd ~/.config/nvim &&
+  nvim lua/config/options.lua
+```
+
+<Check>
+
+Inside Neovim, type `:set scrolloff?` and press Enter. Look for `scrolloff=6`. If you see a different value, check for startup errors and confirm you edited the file in the developer’s home.
+
+</Check>
+
+<Recap>
+
+- Run the first plugin installation as the developer.
+- Keep your settings in the starter directory. A later apply leaves it alone.
+- For projects that also need a JavaScript runtime, [install Node with mise](/handbook/node-and-mise/).
+
+</Recap>

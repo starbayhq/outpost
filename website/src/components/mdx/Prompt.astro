@@ -1,0 +1,15 @@
+---
+/** A prompt to copy into a coding agent. All of them are in src/data/prompts.ts. */
+import { promptById } from '../../data/prompts';
+import Copy from '../site/Copy.astro';
+
+interface Props { id: string }
+const prompt = promptById(Astro.props.id);
+if (!prompt) throw new Error(`${Astro.url.pathname}: there is no prompt "${Astro.props.id}"`);
+const text = `prompt-${prompt.id}`;
+---
+<figure class="prompt">
+  <figcaption><span class="where" data-where="agent">Ask your agent</span><Copy from={text} label="Copy the prompt" /></figcaption>
+  <pre><code id={text}>{prompt.text}</code></pre>
+  <p class="stops">{prompt.stops}</p>
+</figure>

@@ -1,0 +1,90 @@
+---
+sources:
+  - docs/operations.md
+  - internal/platform/platform.go
+  - internal/distro/ubuntu.go
+  - packaging/install.sh
+  - docs/workbench.md
+terms:
+  - id: fresh-machine
+    term: Fresh machine
+    definition: A newly installed server with no previous development setup, other provisioning tool managing it or work you need to preserve.
+---
+
+<Lede>
+
+A rental form asks for an image, a processor and a size. For one person working in a terminal, start with Ubuntu Server 26.04 LTS on amd64, two virtual processors, 4 GB of memory and 40 to 80 GB of disk.
+
+</Lede>
+
+<Before>
+
+You can make the choice on your computer before you rent anything. A spare machine works too. To see what the setup looks like without a server, [try Outpost locally](/handbook/try-it-locally/).
+
+</Before>
+
+## Pick a machine you can start over on
+
+You can rent a virtual private server, often called a VPS, and administer it over the network. The image is the operating system the provider puts on its disk. Choose a <Term id="fresh-machine">fresh machine</Term> you could replace if the first setup goes wrong.
+
+Leave a machine that holds your existing projects alone. Outpost has no migration step. Another setup tool may have left SSH settings in place that still affect your login, even after Outpost writes its own file. <Source file="docs/operations.md" />
+
+## Fill in the order
+
+<Steps>
+
+1. **Choose the image and processor.** Select plain Ubuntu Server **26.04 LTS**, with `systemd` running as the first process. You can check that first process once the machine starts. Pick **amd64**, also called x86-64. The processor must support SSE4.2 for [Rex](https://www.superlogical.com/rex/docs/linux/installation). If the provider doesn’t list processor features, ask whether its virtual machines expose SSE4.2.
+
+2. **Size it for the jobs that run together.** A virtual CPU, or vCPU, is a processor the server can use. If you run a database alongside a build and several agents, start with the larger size.
+
+   | Resource | Terminal tools | Containers, agents and databases |
+   | --- | --- | --- |
+   | vCPU | 2 | 4 |
+   | Memory | 4 GB | 8 to 16 GB |
+   | Disk | 40 to 80 GB | 80 to 160 GB |
+
+   These are starting estimates. Large builds and local AI models can need more. Leave room on disk for your projects and the data they create. <Source file="docs/operations.md" label="Host sizing" />
+
+3. **Check how you’ll get in.** Choose a provider that lets you log in as `root` with an <Term id="ssh-key">SSH key</Term>. Find out how to [verify the server’s own key](/handbook/prepare-ssh/#the-servers-identity) before your first login. You also need an independent way in if SSH fails. Find the <Term id="provider-console">provider’s console</Term> or its rescue instructions before you order. A terminal button that connects over SSH has the same weakness as your own terminal.
+
+4. **Supply your public key.** If you don’t have one yet, [make a key on your computer](/handbook/prepare-ssh/#your-login-key) and return to the order form. Select that key for root. Check the rental price and billing period before creating the server. Save the address the provider assigns it.
+
+</Steps>
+
+## Check the machine you received
+
+Use the provider’s console to open a root shell on the installed system. If you need SSH to run these checks, [verify the connection first](/handbook/prepare-ssh/) and come back here. Run them on the server even if your own computer also runs Ubuntu.
+
+```bash where="root"
+grep -E '^(ID|VERSION_ID)=' /etc/os-release
+dpkg --print-architecture
+cat /proc/1/comm
+```
+
+Look for `ubuntu`, `26.04`, `amd64` and `systemd`. If any value differs, stop before installing. These are the values the installer checks. <Source file="packaging/install.sh" />
+
+<DeepDive title="What if the provider offers arm64?">
+
+Arm64 support is experimental. It takes a separate archive and `--allow-experimental-platform` on the installer and [commands that check the platform](/handbook/platform-requirements/). The Ubuntu version and the requirement for systemd still apply to installation. The rest of this walkthrough uses amd64. <Source file="internal/platform/platform.go" />
+
+</DeepDive>
+
+<Check>
+
+For amd64, check the CPU feature separately. Outpost’s platform check doesn’t test for it. <Source file="internal/platform/platform.go" />
+
+```bash where="root"
+grep -m1 -ow sse4_2 /proc/cpuinfo
+```
+
+Look for `sse4_2`. If you see nothing, ask the provider for a machine that exposes that feature before you proceed. Once the checks pass, [prepare your SSH connection](/handbook/prepare-ssh/). If you’re already connected as root, [test a second login](/handbook/prepare-ssh/#test-a-second-login) before you continue.
+
+</Check>
+
+<Recap>
+
+- Choose a fresh Ubuntu Server 26.04 LTS machine on amd64 with systemd.
+- Check SSE4.2 on the server itself.
+- Keep a way in that works even when SSH doesn’t.
+
+</Recap>

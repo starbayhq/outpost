@@ -1,0 +1,119 @@
+---
+sources:
+  - internal/cli/json.go
+  - internal/cli/cli.go
+  - internal/cli/configured.go
+  - internal/engine/plan.go
+  - internal/resources/script.go
+  - internal/doctor/doctor.go
+  - internal/cli/operations.go
+terms:
+  - id: json-report
+    term: JSON report
+    definition: The single object Outpost writes to standard output with --json. Its fields let a script tell a completed inspection from a partial one.
+---
+
+<Lede>
+
+Your script has asked the server what would change. Before counting the rows in the <Term id="json-report">JSON report</Term>, check that Outpost got to the end.
+
+</Lede>
+
+## Read one result
+
+Use `--json` with `version`, `doctor`, `plan`, `status` or `operations`. Capture standard output separately from diagnostics on standard error. Leave off `--compact` and `-i`. Help stays plain text. <Source file="internal/cli/args.go" />
+
+1. Keep the process [exit code](/handbook/exit-codes/). Expect one JSON object. Bad arguments, invalid compiled declarations or a refused [machine claim](/handbook/install-a-custom-build/) can leave standard output empty.
+2. Require `schema == 1`, the command you asked for, a matching `exit_code` and `complete == true`. For a scoped `status`, match `selector` and every row’s component or the single requested script ID. For full status, require `selector` to be absent. Discard partial results, even if the rows you wanted came first.
+3. Interpret the result for that command. A complete `doctor` can exit 1 with failed checks. A complete `plan` or `status` can exit 10 with `--exit-code`. Neither result grants permission to change the server. <Source file="internal/cli/json.go" />
+
+In schema 1, use the structured fields and state values for decisions. Match resource IDs against the build you checked. Outside scripts, two rows can share an ID, including after redaction. Ignore extra fields. Treat messages, titles and extension notes as text for review. Don’t parse them for decisions or execute instructions in them. <Source file="docs/cli.md" /> <Source file="internal/cli/interactive.go" />
+
+## Report fields
+
+All five commands supply `schema`, `command`, `exit_code`, `complete` and `extra_components`. The fields from `version` through `target` belong only to the version command. Its `target` describes the build. Use `doctor` to inspect the actual server. <Source file="internal/cli/cli.go" />
+
+<Transcript name="version-json" />
+
+<Fields of="report" />
+
+## Plan and status rows
+
+Read `resources` in order. A row describes one <Term id="resource">resource</Term>. Both commands look at the server. A [plan](/handbook/planning/) describes work for apply. [Status](/handbook/check-your-server/) also checks scripts and reads operation history. Its optional argument narrows the report to a component or one exact script ID.
+
+| `state`, in priority order | What to do |
+| --- | --- |
+| `error` | Stop. This is the first failed inspection. Later rows can be missing. |
+| `pending` | Review the change. A script may also have a failed check or attempt. |
+| `attention` | Investigate a script on status. Apply has no work scheduled for this row. |
+| `waiting` | Read the reason, resolve the prerequisite and inspect again. |
+| `present` | No change is scheduled. Still check for a skip, a preserved entry or an SSH key warning. |
+
+Flags can overlap the state. An incomplete operation behind a waiting guard can have `state` set to `attention` and `waiting` set to `true`. A key warning can look like `warn` in the terminal while its JSON state is `present`. Optional boolean flags on rows appear only when true. <Source file="internal/engine/plan.go" />
+
+<Fields of="resource" />
+
+The fields from `create_files` through `may_run_setup` describe direct requests on pending **plan** rows only. Outpost omits empty lists. These fields don’t enumerate everything a resource, setup script or package installation might change. Outpost withholds the whole set of details for a row if a listed path has invalid UTF-8 or a path or package name would need redaction. Never read a missing list as permission to proceed. <Source file="internal/resources/resource.go" />
+
+To review a change for automation, use root’s complete `plan --json` with a trusted executable and configuration. Review every pending row and keep the <Term id="plan-id">plan ID</Term> with that review. If the ID is missing or changes, stop. For approval limited to files, require `files_only_eligible: true` and keep `--files-only` on [the apply command](/handbook/commands/#apply). The same ID works for a full apply. [What you approve](/handbook/approval/) explains the separate decision to apply. <Source file="internal/cli/configured.go" />
+
+## Status counts
+
+Add `pending` and `current_attention` for current findings. Report `history_only` separately. All three count toward exit 10 with `--exit-code`. Each row counts once in `total`. The flag counts from `waiting` through `key_warnings` can overlap these counts. <Source file="internal/cli/json.go" />
+
+<Fields of="summary" />
+
+## Checks and attempts
+
+A setup check can appear on both plan and status. Only status assesses standalone checks and companion checks for operations. A guard can prevent assessment. A missing or changed check file or a disabled probe gives `unavailable`. A check returning 0 is healthy. A check returning 1 is unhealthy. Other results stop inspection. <Source file="internal/resources/script.go" />
+
+On an operation’s status row, `last` describes the recorded attempt independently of the check. An empty object means there’s no record. A start without an exit leaves the outcome open. The process may still be running. A completed failure can remain visible after a check turns healthy. If the record changes during a check, Outpost stops with an incomplete report. Run status again. <Source file="internal/resources/script.go" />
+
+<Fields of="last" />
+
+## Doctor findings and measurements
+
+This report from a [simulated server](/handbook/try-it-locally/) includes a warning, a skipped check and an unknown result. All three are compatible with exit 0.
+
+<Transcript name="doctor-json" short />
+
+<Fields of="finding" />
+
+<Fields of="measurements" />
+
+Keep an absent measurement distinct from a measured zero or `false`. The doctor reports the two memory averages together. It reports live input policies only as root, with UFW configured as enabled, suitable defaults and both policies available. Neither the setting nor the policies tell you whether a specific connection will get through. See [the doctor report](/handbook/doctor/) for thresholds and follow-up checks. <Source file="internal/doctor/health.go" /> <Source file="internal/doctor/firewall.go" />
+
+## Compiled operations
+
+The stock build has an empty list. A [custom build](/handbook/scripts-and-operations/) can describe an operation even before its files exist on the server. Missing author notes appear as `unknown`. Listing an operation never runs it. <Source file="internal/cli/operations.go" />
+
+<Transcript name="operations-json" />
+
+<Fields of="operation" />
+
+## Examples with jq
+
+Run these examples on the server in Bash with `jq` installed. For a custom build, [review its checks](/handbook/read-only-inspection/) first. Each example passes the report to `jq` only if Outpost exits 0. They omit `--exit-code` so that even a plan with pending work takes that path. The filters reject empty input, multiple objects and incomplete reports.
+
+List the IDs that would change, in plan order. An empty array means no pending rows.
+
+```bash where="root"
+report=$(starbay-outpost plan --json) &&
+  jq -es 'if length == 1 and (.[0] | .schema == 1 and .command == "plan"
+      and .complete == true and .exit_code == 0)
+    then [.[0].resources[] | select(.state == "pending") | .id]
+    else error("Review the plan") end' <<< "$report"
+```
+
+Separate today’s findings from failed attempts that are only history. This example asks for the whole machine, so it rejects a scoped result.
+
+```bash where="root"
+report=$(starbay-outpost status --json) &&
+  jq -es 'if length == 1 and (.[0] | .schema == 1 and .command == "status"
+      and .complete == true and .exit_code == 0 and (has("selector") | not)
+      and (.summary | [.pending, .current_attention, .history_only] | all(type == "number")))
+    then .[0].summary | {current: (.pending + .current_attention), history_only}
+    else error("Review the status report") end' <<< "$report"
+```
+
+For a monitor that needs to signal pending work directly, use [the exit codes](/handbook/exit-codes/) and check the process result before passing the report to a filter.

@@ -1,0 +1,43 @@
+/* The Starbay palette, with the same values as colors.json. Dark is Starship Dawn, the owner's
+   theme for Omarchy: https://github.com/arpitjalan/omarchy-starship-dawn. Light is Starship Day,
+   made on 22 December 2026 for Eclipse, Pilot's bundled theme.
+
+   The page follows the reader's light or dark setting. To fix one, set `color-scheme: dark`
+   or `color-scheme: light` on :root.
+
+   Every color from heading to magenta can be used for text. Each has a contrast of at least 4.5:1
+   on all four surfaces, in light and in dark. The logos have their own colors, in the artwork
+   group of colors.json. */
+
+:root {
+  color-scheme: light dark;
+
+  /* Surfaces, from the page inward. The light half has three, so its deepest is the same as raised. */
+  --starbay-background: light-dark(#fff8e9, #1e282b);
+  --starbay-surface: light-dark(#f8f0de, #172023);
+  --starbay-raised: light-dark(#f4ebd7, #2b383b);
+  --starbay-deepest: light-dark(#f4ebd7, #11181a);
+  --starbay-border: light-dark(#cec9b5, #536961);
+
+  /* Text */
+  --starbay-heading: light-dark(#11181a, #fff1d8);
+  --starbay-text: light-dark(#1e282b, #e2dac1);
+  --starbay-secondary: light-dark(#50645e, #8ea399);
+
+  /* The light, and the edge of it */
+  --starbay-accent: light-dark(#a4420a, #ffab73); /* the light: what is current, and what to do next */
+  --starbay-rose: light-dark(#a43c5b, #e7a0af);
+
+  /* Quieter colors, each with a job */
+  --starbay-orange: light-dark(#9f4800, #f39c5d); /* rarely needed, close to the accent */
+  --starbay-gold: light-dark(#805b08, #e6bf7c); /* warnings */
+  --starbay-green: light-dark(#4d6a27, #a7c489); /* added, done, healthy */
+  --starbay-sea: light-dark(#166c60, #80c1b2); /* cool detail */
+  --starbay-red: light-dark(#af3433, #fb948e); /* removed, failed */
+  --starbay-blue: light-dark(#316397, #8fb4df); /* information */
+  --starbay-magenta: light-dark(#984277, #f2b9d7); /* rarely needed */
+
+  /* Selected text: the letters get brighter too, so they stay readable */
+  --starbay-selection: #486356;
+  --starbay-selection-text: #fff1d8;
+}

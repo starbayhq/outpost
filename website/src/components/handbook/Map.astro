@@ -1,0 +1,40 @@
+---
+import { layers, pagePath, type LayerName } from '../../data/handbook';
+
+const places: { layer: LayerName; name: string; slug: string; description: string }[] = [
+  { layer: 'laptop', name: 'Your computer', slug: 'prepare-ssh', description: 'Open a connection and check the server’s identity.' },
+  { layer: 'root', name: 'Root', slug: 'install-from-source', description: 'Install Outpost on the server.' },
+  { layer: 'outpost', name: 'Outpost', slug: 'your-first-plan', description: 'Compare the server with the file you wrote.' },
+  { layer: 'store', name: 'Configuration', slug: 'configuration', description: '/etc/outpost/config.toml' },
+  { layer: 'dev', name: 'Developer account', slug: 'your-account-and-tools', description: 'Keep your projects and tools here.' },
+  { layer: 'rex', name: 'Rex', slug: 'rex-sessions', description: 'Leave a shell running when you disconnect.' }
+];
+---
+<nav aria-label="Where things run">
+  {places.map(({ layer, name, slug, description }, index) => <>
+    {index === 1 && <p>↓ SSH to your server</p>}
+    <a data-layer={layer} href={pagePath(slug)} title={layers[layer].what}>
+      <strong>{name}</strong>
+      {layer === 'store' ? <code>{description}</code> : <span>{description}</span>}
+    </a>
+  </>)}
+</nav>
+<style>
+  nav { font: 400 0.9375rem/1.5 var(--interface); }
+  p { margin: 0; padding: 0.65rem 1rem; color: var(--starbay-secondary); }
+  a {
+    display: block;
+    padding: 0.5rem 1rem;
+    border-inline-start: 3px solid var(--layer);
+    background: var(--layer-fill);
+    color: var(--starbay-text);
+    text-decoration: none;
+  }
+  a + a { margin-block-start: 0.25rem; }
+  a[data-layer='outpost'], a[data-layer='rex'] { margin-inline-start: 1.5rem; }
+  a[data-layer='store'] { margin-inline-start: 3rem; }
+  strong { display: block; color: var(--starbay-heading); font-size: 1rem; font-weight: 600; }
+  a:hover { color: var(--starbay-text); }
+  a:hover strong { text-decoration: underline 1px; text-underline-offset: 4px; }
+  code { padding: 0; background: none; }
+</style>

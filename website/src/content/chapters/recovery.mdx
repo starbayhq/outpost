@@ -1,0 +1,175 @@
+---
+sources:
+  - internal/engine/apply.go
+  - internal/system/host.go
+  - internal/system/write_linux.go
+  - internal/system/command_linux.go
+  - internal/resources/rootfile.go
+  - internal/components/baseline.go
+  - docs/operations.md
+---
+
+<Lede>
+
+The last line on your screen names a change. Did it finish? Keep the error in view while you check what’s still running and what reached the disk.
+
+</Lede>
+
+<Before>
+
+Use a root shell on the same server. If you used `--config`, select that same file for each Outpost command here. Use its absolute path in a new shell. If you can’t reconnect, use your <Term id="provider-console">provider’s console</Term>. If you got a refusal before approving anything, [look up the message](/handbook/troubleshooting/) first.
+
+</Before>
+
+<Access>
+
+These commands assume you’re on the installed system. If your provider boots a rescue image, follow its instructions to reach the installed disk first. Changes to the rescue image’s own services won’t fix the installed system.
+
+If SSH stopped accepting logins after a reload, check [how to undo the SSH change](/handbook/ssh-and-firewall/#undo-the-ssh-change) before retrying.
+
+</Access>
+
+## If you lost the connection
+
+An <Term id="apply">apply</Term> can keep running after a disconnect because it ignores the hangup signal. It can also stop when it tries to print progress to a closed terminal, or a child command can fail. Check for a running process before retrying. <Source file="internal/system/host.go" />
+
+If SSH times out, use the console on the running system to check what’s listening, which port SSH expects and what the firewall reports.
+
+```bash where="root"
+ss -lntp
+sshd -T -C user=root
+starbay-outpost doctor
+```
+
+Compare the listening ports with your client’s port and the provider’s network rules. A firewall change can leave some rules in place before it stops. If <Term id="ufw">UFW</Term> is installed, check its [saved rules and status](https://manpages.ubuntu.com/manpages/resolute/man8/ufw.8.html). <Source file="internal/components/baseline.go" />
+
+```bash where="root"
+ufw show added
+ufw status numbered
+```
+
+The first command shows saved additions. The second shows UFW status and the rules managed through its command line. Neither lists every rule that can affect a connection.
+
+If **active UFW** is missing an allowance, [wait for the lock holder](#find-the-lock-holder) and check for unfinished firewall commands. For a default deny policy with no conflicting rule, you can [allow just your client](https://ubuntu.com/server/docs/how-to/security/firewalls/). From the console, replace `CLIENT_IP` with your authorized computer’s address as seen by the server and `PORT` with the confirmed SSH listening port.
+
+```bash where="root" changes
+ufw allow proto tcp from CLIENT_IP to any port PORT
+```
+
+This adds a persistent rule for that address family. An earlier deny can still take precedence. Check the rules again and [test a fresh login](/handbook/apply-and-verify/#test-both-logins) before leaving the console.
+
+If the connection reaches SSH but your key is refused, [check the account’s key source](/handbook/troubleshooting/#a-new-login-fails). Don’t remove a firewall or replace keys to diagnose a timeout.
+
+## Find the lock holder
+
+This is what a second run sees when the lock is held on a <Term id="simulated-server">simulated server</Term>. **Don’t repeat the command in this example.** It would approve the entire plan if the lock were free.
+
+<Transcript name="apply-locked" />
+
+Look for `/var/lib/outpost/lock` in the list of held locks. The process number reported by [lslocks](https://manpages.ubuntu.com/manpages/resolute/man8/lslocks.8.html) helps you identify the other run.
+
+```bash where="root"
+lslocks --notruncate -o PID,COMMAND,PATH
+```
+
+Wait for the holder to finish. Apply, confirmed upgrades and named operations use this same lock. The custom installer also takes it if the file exists. <Source file="packaging/install-custom.sh" />
+
+The kernel [releases the lock](https://man7.org/linux/man-pages/man2/flock.2.html) when the last copy of the open descriptor closes. **Leave the file in place.** Removing it can let two runs work at once. The lock doesn’t cover other package managers or a child left running after a crash. <Source file="internal/system/write_linux.go" />
+
+Check for surviving processes too. Look for Outpost and the command named in the error or log. Wait for any unfinished work before repairing or retrying it.
+
+```bash where="root"
+ps -eo pid,ppid,etime,comm
+```
+
+## What reached the disk
+
+| Where this run stopped | What it could have changed |
+| --- | --- |
+| The initial checks refused the platform, caller, executable or configuration | No writes by apply |
+| It found the lock held | No work on the plan |
+| Inspection failed under the lock, or you declined | The state directory and lock file can exist. No new command log. No rows applied |
+| It opened the command log | A new log, even if the plan was empty |
+| A row failed while making a change | Earlier changes and possibly part of that row remain. Later rows haven’t run |
+
+These stages describe the stock build. In a [custom build](/handbook/read-only-inspection/), inspection itself can run checks.
+
+Apply stops at the first error. It doesn’t roll back earlier work. A progress line announces the attempt before it starts. <Source file="internal/engine/apply.go" />
+
+## Read the log alongside the error
+
+This is where the log path appears in a simulated run.
+
+<Transcript name="apply" lines="56-60" />
+
+<Steps>
+
+1. If the run stopped before opening a log, go to step 3. Otherwise, find the path from your terminal. If you lost it, list the logs and match the UTC time in the filename. Confirmed upgrades also use the `apply-` prefix.
+
+   ```bash where="root"
+   ls -lt /var/lib/outpost/logs
+   ```
+
+2. In Bash, paste the full path of your log at the prompt.
+
+   ```bash where="root"
+   read -r -p 'Log path: ' logfile && tail -n 30 -- "$logfile"
+   ```
+
+   Each entry records a command before it starts. The last entry might be a check. The log omits exit codes and command output. Direct file writes and downloads don’t get their own entries either. Use the error from the terminal and check what’s there now. <Source file="internal/system/command_linux.go" />
+
+3. Check the host and get a fresh plan. A failed inspection can itself point to unfinished work.
+
+   ```bash where="root"
+   starbay-outpost doctor
+   starbay-outpost plan
+   ```
+
+</Steps>
+
+## What needs your help
+
+If package installation was interrupted, check the Apt and dpkg finding in [the doctor report](/handbook/doctor/). Resolve any unfinished package work first. If an installation directory exists without its tool link, check the directory and launcher together. Move it aside only after confirming that the installation is incomplete and unused. <Source file="internal/components/pinned_tool.go" />
+
+For a root configuration file such as `/etc/sysctl.d/60-outpost.conf`, Outpost writes a temporary file beside the destination, sets ownership and permissions, syncs it and renames it into place in one step. An interruption can leave a temporary file. The rename covers just one file. <Source file="internal/system/write_linux.go" />
+
+Loading the settings is a separate command that can fail after the rename. A matching file won’t trigger another load on the next apply. Fix the cause and review the remaining commands in the error. Verify them against the plan and the file on disk before running any that are still needed as root, in order. <Source file="internal/resources/rootfile.go" />
+
+The same gap matters for SSH. A matching <Term id="drop-in">drop-in</Term> can pass the next settings check without ever having been reloaded. Check the running service and test a new key login. [Review the SSH change](/handbook/ssh-and-firewall/) before any reload. <Source file="internal/components/baseline.go" />
+
+<DeepDive title="Three more changes that can look finished">
+
+- **Account.** If account creation worked but adding the keys failed, Outpost sees an existing account on the next run. Key creation writes directly to the new file, then sets its mode. From the root session, check the developer’s files for incomplete contents and unexpected permissions (`0700` on `/home/dev/.ssh`, `0600` on `authorized_keys`). [Check the key source](/handbook/troubleshooting/#a-new-login-fails) before repairing it by hand. <Source file="internal/system/developer.go" />
+- **Editor.** Outpost writes new starter files directly, one at a time. A partly populated `~/.config/nvim` counts as present. As `dev`, inspect and save the directory. Move it aside if you want Outpost to supply the starter again. <Source file="internal/components/home.go" />
+- **Swap.** A failed setup can leave `/swapfile` with no active swap. Check `/proc/swaps` and `/etc/systemd/system/swapfile.swap`. The occupied path stops Outpost from creating another swap file. <Source file="internal/components/baseline.go" />
+
+</DeepDive>
+
+## Run apply again
+
+The example retries a full interactive apply. If you authorized [files only](/handbook/approval/#what-a-match-leaves-open), keep `--files-only`. For an automated retry, review a fresh plan and keep `--expect-plan` with the newly approved ID. Don’t expand what you approved while recovering.
+
+Once the cause is fixed, run apply from your root terminal. It inspects the server from the beginning. It offers only the work still pending. It doesn’t resume at a saved row. Read the entire plan before confirming. If it’s different from what you expected, decline and investigate. <Source file="internal/engine/apply.go" />
+
+```bash where="root" changes
+starbay-outpost apply
+```
+
+<Check>
+
+```bash where="root"
+starbay-outpost plan
+starbay-outpost status
+```
+
+Check that no changes remain pending. Read the reasons for skipped, preserved or waiting work. Test the failed step directly. If access was involved, [test both logins](/handbook/apply-and-verify/#test-both-logins) before closing the root shell.
+
+</Check>
+
+<Recap>
+
+- Reconnect and check the lock before retrying.
+- A command in the log can still have failed.
+- Run apply again after fixing the cause. Check for manual steps where a file already exists.
+
+</Recap>

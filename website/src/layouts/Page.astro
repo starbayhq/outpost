@@ -1,0 +1,96 @@
+---
+import { Font } from 'astro:assets';
+import '../styles/tokens.css';
+import '../styles/base.css';
+import Header from '../components/site/Header.astro';
+import Footer from '../components/site/Footer.astro';
+import { site } from '../data/site';
+import { markdownPath } from '../lib/editions';
+
+interface Props {
+  title?: string;
+  description?: string;
+  type?: 'website' | 'article';
+  preview?: { path: string; alt: string };
+  /** For pages that help us write, not people who read. */
+  noindex?: boolean;
+  handbook?: boolean;
+  /** The page starts with a picture, and the header lies on top of it. */
+  picture?: boolean;
+}
+const {
+  title = site.title, description = site.description, preview = site.preview, type = 'website', noindex, handbook, picture
+} = Astro.props;
+const address = new URL(Astro.url.pathname, Astro.site).href;
+const image = new URL(preview.path, Astro.site).href;
+/** Tells search engines who makes Outpost. */
+const facts = {
+  '@context': 'https://schema.org',
+  '@type': 'WebSite',
+  name: site.name,
+  url: address,
+  description,
+  author: { '@type': 'Person', name: site.maker.name, url: site.maker.website, sameAs: [site.maker.github] }
+};
+const markdown = !noindex && markdownPath(Astro.url.pathname);
+---
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <script is:inline>
+      // Set the reader's own choice before the first paint.
+      try {
+        const theme = localStorage.getItem('outpost.theme');
+        if (theme === 'light' || theme === 'dark') document.documentElement.dataset.theme = theme;
+      } catch {}
+      // A tap can come before the code behind the button. Press it again once it works.
+      addEventListener('click', ({ target }) => {
+        const island = target.closest('astro-island[ssr]'), button = target.closest('button');
+        if (!island || !button) return;
+        if (!island.pressed) island.addEventListener('astro:hydrate', () => island.pressed.click(), { once: true });
+        island.pressed = button;
+      });
+    </script>
+    <slot name="first" />
+    <title>{title}</title>
+    <meta name="description" content={description} />
+    <meta name="author" content={site.maker.name} />
+    <link rel="describedby" href="/llms.txt" />
+    {markdown && <link rel="alternate" type="text/markdown" href={markdown} />}
+    {noindex ? <meta name="robots" content="noindex" /> : <link rel="canonical" href={address} />}
+    <Font cssVariable="--font-fraunces" preload={[{ style: 'normal' }]} />
+    <Font cssVariable="--font-literata" preload={[{ style: 'normal' }]} />
+    <Font cssVariable="--font-instrument-sans" preload={[{ style: 'normal' }]} />
+    <Font cssVariable="--font-jetbrains-mono" />
+    <meta name="theme-color" data-scheme="light" media="(prefers-color-scheme: light)" content={picture ? '#30504c' : '#fff8e9'} />
+    <meta name="theme-color" data-scheme="dark" media="(prefers-color-scheme: dark)" content={picture ? '#11191b' : '#1e282b'} />
+    <link rel="manifest" href="/site.webmanifest" />
+    <link rel="icon" href="/favicon.ico" sizes="16x16 32x32 48x48" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <meta property="og:site_name" content={site.name} />
+    <meta property="og:type" content={type} />
+    <meta property="og:url" content={address} />
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
+    <meta property="og:image" content={image} />
+    <meta property="og:image:width" content="1280" />
+    <meta property="og:image:height" content="640" />
+    <meta property="og:image:alt" content={preview.alt} />
+    <meta name="twitter:creator" content={site.maker.x} />
+    <meta name="twitter:title" content={title} />
+    <meta name="twitter:description" content={description} />
+    <meta name="twitter:image" content={image} />
+    <meta name="twitter:image:alt" content={preview.alt} />
+    <meta name="twitter:card" content="summary_large_image" />
+    {Astro.url.pathname === '/' && <script is:inline type="application/ld+json" set:html={JSON.stringify(facts)} />}
+  </head>
+  <body>
+    <a class="skip-link" href="#main">Skip to content</a>
+    <Header handbook={handbook} over={picture} />
+    <slot />
+    <Footer />
+  </body>
+</html>

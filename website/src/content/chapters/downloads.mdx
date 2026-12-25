@@ -1,0 +1,136 @@
+---
+sources:
+  - internal/components/pins.go
+  - internal/system/download_linux.go
+  - internal/system/release.go
+  - internal/system/upgrade.go
+  - internal/resources/packages.go
+  - internal/distro/ubuntu.go
+  - packaging/build-release.go
+terms:
+  - id: digest
+    term: Digest
+    definition: A value calculated from the bytes of a file. Outpost compares the SHA-256 digest of a download with the expected value before unpacking it.
+  - id: pin
+    term: Pin
+    definition: A particular tool release selected in advance, with a download address and an expected digest for each supported architecture.
+  - id: signed-repository
+    term: Signed repository
+    definition: A package source whose publisher signs the release information. Apt checks that signature and the checksums that lead from it to each package.
+---
+
+<Lede>
+
+Two lines under a tool in the plan tell you where the file will come from and how Outpost will recognize it. You can read both before the server asks for the file.
+
+</Lede>
+
+<Learn>
+
+- Which file the SHA-256 in the plan describes.
+- What happens if the download changes.
+- Who supplies the expected value for an upgrade or a system package.
+
+</Learn>
+
+## Read a download in the plan
+
+Here’s the GitHub CLI on a <Term id="simulated-server">simulated server</Term> running Ubuntu on amd64.
+
+<Transcript name="plan" lines="13-15" />
+
+The address names a compressed archive. The long value below it is a <Term id="digest">digest</Term>, a number calculated from the bytes of that archive using SHA-256. Running the same calculation on the executable inside the archive would answer a different question.
+
+Outpost carries the version, address and expected digest in its own program. Together they form a <Term id="pin">pin</Term>. An arm64 server needs a different file for the same version. That’s why the [tool reference](/handbook/tool-versions/) has separate entries for amd64 and arm64. <Source file="internal/components/pins.go" />
+
+A match tells you that you received the pinned bytes. It says nothing about whether the program is harmless. If the pinned archive contained malicious code when someone chose it, a faithful copy would pass the check. <Source file="docs/security.md" />
+
+## From the publisher to your shell
+
+Follow the same first installation twice. In the second case, the publisher returns a different archive at the same address.
+
+<Figure caption="The two paths separate before unpacking. Only the matching archive can reach the launcher." wide>
+
+<Walkthrough id="verify-gh" title="A first install of the GitHub CLI" lanes={[
+  { id: 'publisher', label: 'Publisher', layer: 'outside' },
+  { id: 'outpost', label: 'Outpost', layer: 'outpost' },
+  { id: 'disk', label: 'Server disk', layer: 'store' }
+]} scenarios={[
+  { id: 'match', label: 'Matching file', steps: [
+    { from: 'outpost', to: 'disk', kind: 'store', label: 'Prepare', title: 'Reserve a private place', body: 'After approval, Outpost checks the destination and creates a temporary directory under `/opt/outpost`.' },
+    { from: 'outpost', to: 'publisher', label: 'HTTPS', title: 'Request the pinned address', body: 'The expected digest is already in the build. Outpost needs only the file from the publisher.' },
+    { from: 'publisher', to: 'outpost', kind: 'reply', label: 'Archive', title: 'Read the response', body: 'Outpost checks the response status and any declared size. It also limits how many bytes it reads.' },
+    { from: 'outpost', to: 'disk', kind: 'store', label: 'Save', title: 'Hash while writing', body: 'Each part of the download goes to the temporary file and into the SHA-256 calculation.' },
+    { from: 'outpost', to: 'outpost', kind: 'self', label: 'Match', title: 'Compare the two digests', body: 'The digest of the complete download agrees with the one in the plan.' },
+    { from: 'outpost', to: 'disk', kind: 'store', label: 'Unpack', title: 'Check the extracted files', body: 'Outpost checks the entries and the expected executable before moving the tree into its version directory.' },
+    { from: 'outpost', to: 'disk', kind: 'store', label: 'Link', title: 'Make the command available', body: 'The link `/usr/local/bin/gh` points to the installed executable. Outpost hasn’t run it.' }
+  ] },
+  { id: 'mismatch', label: 'Changed file', steps: [
+    { from: 'outpost', to: 'disk', kind: 'store', label: 'Prepare', title: 'Start with an empty destination', body: 'The new release will have its own directory if it passes the checks.' },
+    { from: 'outpost', to: 'publisher', label: 'HTTPS', title: 'Request the same address', body: 'The name and version still look right.' },
+    { from: 'publisher', to: 'outpost', kind: 'reply', label: 'Archive', title: 'The content has changed', body: 'An HTTPS connection can deliver a different file if the publisher replaces it.' },
+    { from: 'outpost', to: 'disk', kind: 'store', label: 'Save', title: 'Write to the private directory', body: 'The bytes go into the temporary file while Outpost calculates their digest.' },
+    { from: 'outpost', to: 'outpost', kind: 'self', label: 'Mismatch', title: 'Stop before unpacking', body: 'The digest differs. Outpost returns an error without handing the file to `tar`.' },
+    { from: 'outpost', to: 'disk', kind: 'store', label: 'Clean up', title: 'Remove temporary files', body: 'Outpost tries to remove the staging directory. No new version directory or launcher is published. Earlier rows of the apply remain in place.' }
+  ] }
+]} />
+
+</Figure>
+
+On a successful first install, the files go under `/opt/outpost` in a directory named for the tool and version. A link in `/usr/local/bin` makes the command available. This link is the <Term id="launcher">launcher</Term>. Outpost installs the tool without running it. You run it later as the developer. <Source file="internal/system/download_linux.go" />
+
+The download, the directory and the link are separate steps. A mismatch stops before unpacking. If the download fails verification, check the release and its source before retrying. Don’t replace the expected digest with one calculated from the failed download.
+
+A later interruption can leave a complete directory without its link. In that case, [check both paths before retrying](/handbook/recovery/#what-needs-your-help).
+
+<DeepDive title="Limits on the transfer and the extracted files">
+
+Outpost requires HTTPS and rejects a username or password before the host in the URL, including on redirects. It follows at most nine redirects. It requires HTTP 200 and checks the 256 MiB limit against both the declared size and the bytes it reads. Download and unpacking share a ten-minute deadline. <Source file="internal/system/download_linux.go" />
+
+The size limit covers the download. An archive can expand to much more than that on disk. For a tar archive, Outpost checks the extracted tree before publishing it. It accepts only directories and single-link regular files owned by root, rejects special permission bits and sets modes to `0755` for directories and executables or `0644` for other files.
+
+The format matters. The mise download is already an executable. Tree-sitter needs gzip decompression. The GitHub CLI, Rex and Codex come in compressed tar archives. <Source file="internal/components/pins.go" />
+
+</DeepDive>
+
+## Who chooses the next version?
+
+An ordinary apply leaves an installed tool alone. Its workbench report can recognize the version from the launcher path without downloading anything or recalculating the original archive’s digest. Seeing a version there doesn’t verify the current contents of every installed file. <Source file="internal/components/pinned_tool.go" />
+
+A separate [upgrade](/handbook/upgrades/) normally uses the version in your build. With `--latest`, the publisher supplies both the new version and its expected digest. Outpost asks GitHub for the release information for Codex, GitHub CLI, mise and Tree-sitter. For Rex it asks Superlogical’s stable release feed. Downloading Rex indicates acceptance of [Superlogical’s terms](https://www.superlogical.com/terms). <Source file="internal/system/release.go" /> <Source file="internal/components/pinned_tool.go" />
+
+Outpost checks the expected filename and address for your architecture. It rejects a release older than the pin. For the pinned version, the address and digest must still match the ones in your build. For a newer version you’re trusting the publisher’s current information. Someone who controls both the file and that information could change them together. Outpost checks no independent publisher signature on these tools. <Source file="internal/system/release.go" />
+
+With `--latest`, the preview and the confirmed upgrade each make their own lookup. A release can change in between. A failed download leaves the old launcher in place. Outpost switches the link only after it has prepared the new release and checked the old link again. <Source file="internal/system/download_linux.go" />
+
+## Why apt rows look different
+
+For a system package such as Neovim, the plan names the package. During apply, Outpost refreshes the package lists and checks what’s still missing. Apt chooses versions and dependencies from the configured sources. Outpost asks apt to refuse removals. <Source file="internal/resources/packages.go" />
+
+A <Term id="signed-repository">signed repository</Term> gives apt a different way to check what arrives. Apt verifies the signature on the release information and follows checksums through the package index to the download. [Ubuntu’s apt security manual](https://manpages.ubuntu.com/manpages/resolute/man8/apt-secure.8.html) describes each step.
+
+When Outpost adds a Docker or Tailscale source, it includes the vendor’s public key in that source’s `Signed-By` field. You’re trusting that vendor to publish packages whose installation scripts can run as root. <Source file="internal/distro/ubuntu.go" />
+
+## Who checks Outpost itself?
+
+The release builder produces **unsigned** archives and checksums. <Source file="packaging/build-release.go" />
+
+When you [install from source](/handbook/install-from-source/), compare the archive on the server with the digest printed on your build computer before unpacking it. Keep the expected value independently. Someone who could replace an upload might also replace a checksum file beside it. The stock `install.sh` checks the unpacked layout and architecture. The archive comparison is yours. <Source file="packaging/install.sh" />
+
+The [custom installer](/handbook/install-a-custom-build/) instead takes the digest of the binary itself. Verify the installer itself against your trusted copy first. It checks the uploaded bytes before running the binary as root to read its version. <Source file="packaging/install-custom.sh" />
+
+First decide [which source and build machine to trust](/handbook/security/).
+
+<Recap>
+
+- Compare the digest of the exact file you received with a value you trust.
+- A newer release chosen with `--latest` depends on the publisher’s current information.
+- Apt uses signed repository information to verify packages. You still have to trust what they do.
+
+</Recap>
+
+<Quiz id="download-questions" questions={[
+  { q: 'The GitHub CLI archive has the expected name and a different digest. What reaches the installation directory?', options: ['Nothing from this download', 'The archive for later inspection', 'The executable without a launcher'], answer: 0, why: 'Outpost compares the download before unpacking. A mismatch stops the installation at the temporary file.' },
+  { q: 'A newer release passes the check with --latest. Who supplied the expected digest?', options: ['The author of the installed Outpost build', 'Ubuntu’s package manager', 'The publisher’s release service'], answer: 2, why: 'For a newer version, the publisher supplies the expected digest along with the release information. Its trustworthiness matters.' },
+  { q: 'Why does the Neovim row list a package name with no tool digest?', options: ['Neovim is embedded in Outpost', 'Apt resolves and verifies the package', 'The first editor launch verifies the package'], answer: 1, why: 'Apt uses the configured repositories and their signing keys. Editor plugins fetched later are a separate decision.' }
+]} />

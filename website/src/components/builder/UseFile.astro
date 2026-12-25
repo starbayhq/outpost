@@ -1,0 +1,20 @@
+---
+import facts from '../../data/outpost/facts.json';
+---
+<div class="use">
+  <strong>On your computer</strong>
+  <p>With Outpost on Ubuntu 26.04 amd64, check the file from the folder where you saved it.</p>
+  <pre data-language="bash"><code>starbay-outpost plan --config ./config.toml</code></pre>
+  <p>This inspects your computer. On other platforms, check the file on the server instead.</p>
+
+  <strong>On the server</strong>
+  <p>Review the file as root before putting it at <code>{facts.paths.config}</code>. For <code>apply</code>, root must own the file and every directory on its resolved path. Group and others must have no write permission.</p>
+  <p>Run <a href="/handbook/your-first-plan/"><code>starbay-outpost plan</code></a> as root to see what would change.</p>
+</div>
+
+<style>
+  .use { margin-top: 1.5rem; font: 450 0.9375rem/1.5 var(--interface); }
+  strong { display: block; margin-top: 1rem; font-size: 1rem; font-weight: 650; color: var(--starbay-heading); }
+  p { margin: 0.25rem 0 0.5rem; }
+  pre { margin: 0.5rem 0; font: 500 var(--text-detail)/1.6 var(--code); white-space: pre-wrap; }
+</style>

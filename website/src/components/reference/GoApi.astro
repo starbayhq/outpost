@@ -1,0 +1,23 @@
+---
+/** Declarations and comments from a Go package, taken from the pinned source. */
+import api from '../../data/outpost/api.json';
+
+interface Props {
+  package: Exclude<keyof typeof api, 'json'>;
+  /** Only these names, in this order. Without it: the whole package. */
+  names?: string[];
+}
+const { package: name, names } = Astro.props;
+const items = names ? names.map(wanted => {
+  const item = api[name].find(entry => entry.name === wanted);
+  if (!item) throw new Error(`${Astro.url.pathname}: the package ${name} has no ${wanted}`);
+  return item;
+}) : api[name];
+/** Go comments wrap their lines and indent their code. */
+const paragraphs = (text: string) => text.trim().split(/\n{2,}/).map(block => /^[\t ]/.test(block) ? { code: block.replace(/^\t/gm, '') } : { text: block.replace(/\n/g, ' ') });
+---
+{items.map(item => <section class="api" id={`${name}.${item.name.split(',')[0]}`}>
+  <h3><code>{item.name}</code></h3>
+  <pre data-language="go"><code>{item.decl}</code></pre>
+  {paragraphs(item.doc).map(block => 'code' in block ? <pre data-language="go"><code>{block.code}</code></pre> : <p>{block.text}</p>)}
+</section>)}

@@ -1,0 +1,11 @@
+---
+/** A citation. The build fails when the file is not in the snapshot of Outpost. */
+import { sourceUrl, verifyCitation, type Citation } from '../../lib/verify';
+type Props = Citation & { label?: string };
+const { file, label } = Astro.props;
+verifyCitation({ file }, Astro.url.pathname);
+---
+<a class="source" href={sourceUrl({ file })} title={file} aria-label={`Source: ${file}`}>
+  <span class="name">{label ?? file.replace(/\/$/, '').split('/').at(-1)}</span>
+  <span class="mark" aria-hidden="true">§</span>
+</a>

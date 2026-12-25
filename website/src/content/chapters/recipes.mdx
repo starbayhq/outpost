@@ -1,0 +1,134 @@
+---
+sources:
+  - docs/recipes.md
+  - recipes/
+  - examples/discourse/main.go
+  - examples/personal/machines_test.go
+  - examples/webapp/main.go
+  - recipes/githubapp/README.md
+terms:
+  - id: recipe
+    term: Recipe
+    definition: A Go package supplied with Outpost that adds a reusable component, resource or script to a build you compile yourself.
+---
+
+<Lede>
+
+You want a container engine that comes back after a reboot. Someone else needs just the part that keeps a <Term id="user-service">user service</Term> running after logout. You can take the two pieces together or use the smaller one on its own.
+
+</Lede>
+
+<Learn>
+
+- Which of the eight recipes fits the job.
+- Where to put a whole component and where to put a single resource.
+- Which actions still need your request after apply.
+
+</Learn>
+
+## Two places to add a recipe
+
+A <Term id="recipe">recipe</Term> lives under `github.com/starbayhq/outpost/recipes/`. It comes from the same Go module as Outpost. Choose it in your [machine repository](/handbook/machine-repository/) and build again. The standard command has no switch that loads one. <Source file="docs/recipes.md" />
+
+For a whole component, pass its factory to `Main` or `MainForMachine`. The Discourse example collects the factories in one list so its tests can use the same order.
+
+```go title="examples/discourse/main.go" source
+var recipes = []func(outpost.Config) outpost.Component{
+    usermanager.Component,
+    rootlessdocker.Component,
+    discoursedev.Component,
+}
+
+func main() {
+    outpost.Main(recipes...)
+}
+```
+
+A smaller recipe can return one [resource](/handbook/components-and-resources/) for your own list. Here the webapp component supplies the exact text of two systemd files to a third resource that checks them.
+
+```go title="examples/webapp/main.go" source
+outpost.OwnedFile(unitPath, serviceUnit, 0644),
+outpost.OwnedFile(timerPath, timerUnit, 0644),
+systemd.VerifyTimer("webapp", serviceUnit, timerUnit),
+```
+
+The difference matters when you look for a row. The Docker component has its own name, `rootless-docker`. The timer check belongs to the component that used it, so its row is `webapp/verify-units`.
+
+<Compare id="choices" title="What each recipe adds to a build"
+  columns={[
+    { id: 'apply', label: 'At apply', layer: 'outpost' },
+    { id: 'you', label: 'Left to you', layer: 'laptop' }
+  ]}
+  filters={[
+    { id: 'service', label: 'Run a service' },
+    { id: 'checkout', label: 'Work with Git' },
+    { id: 'tools', label: 'Install tools' },
+    { id: 'check', label: 'Check health' }
+  ]}
+  rows={[
+    { label: 'User manager', tags: ['service'], cells: { apply: 'Start the user manager and enable lingering.', you: 'Choose which services to enable.' } },
+    { label: 'Docker', tags: ['service','check'], cells: { apply: 'Set up the user daemon and select its context.', you: 'Choose images and run containers.' } },
+    { label: 'Discourse', tags: ['tools'], cells: { apply: 'Install the `dv` CLI with mise.', you: 'Create a development site. Request updates separately.' } },
+    { label: 'GitHub App', tags: ['checkout'], cells: { apply: 'Install a helper. Clone when credentials are ready.', you: 'Create the App and authorize key installation.' } },
+    { label: 'Git updates', tags: ['checkout'], cells: { apply: 'Publish the update operation.', you: 'Request a fast-forward of eligible checkouts.' } },
+    { label: 'mise pins', tags: ['tools','check'], cells: { apply: 'Install Go or lazygit, or publish a check that uses the Node probe.', you: 'Pick versions and request lazygit updates.' } },
+    { label: 'systemd', tags: ['service','check'], cells: { apply: 'Verify unit files or install probes.', you: 'Start the service or enable the timer.' } },
+    { label: 'T3 Code', tags: ['service','tools','check'], cells: { apply: 'Install the CLI and optionally set up a user service.', you: 'Supply the unit and schedule any restart for updates.' } }
+  ]}
+/>
+
+## Keep a service running
+
+**usermanager** enables [lingering](/handbook/rex-sessions/#lingering-keeps-the-server-alive) and starts the developer’s systemd manager as root. Use it on its own when a user service must start without a login. The account has to be local, with a matching user ID that resolves back to the same name. <Source file="recipes/usermanager/usermanager.go" />
+
+**rootlessdocker** goes after `user-manager`. It also needs `docker.rootless = true` for the built-in package preparation. A disabled setting or a conflicting Docker installation stops inspection. The recipe finishes the part of [rootless Docker setup](/handbook/rootless-docker/) you would otherwise do as the developer. <Source file="recipes/rootlessdocker/rootlessdocker.go" />
+
+**t3code** can install just the CLI on Linux amd64. The optional service needs the user manager and a unit you supply. It expects the server to use `~/.t3` and listen on `127.0.0.1:3773`. Reach it through [SSH forwarding](/handbook/private-previews/). Request `t3code/update` from outside the service because an update can restart the program you’re using. <Source file="recipes/t3code/t3code.go" />
+
+**systemd** lets you check a service you already run. Give `Service` a port to check both the unit and an HTTP 200 response from `/healthz`. Pass zero to check just the unit. For a timer, `VerifyTimer` can reload definitions after you install them. It leaves the decision to enable and start the timer to you. <Source file="recipes/systemd/systemd.go" />
+
+The backup check has a narrower job. Your backup program must write `/var/lib/NAME/success` after success. The probe checks its age, the timer and the last service result. Only a [restore test](/handbook/backups/) tells you whether you can get your work back. <Source file="recipes/systemd/health.sh" />
+
+## Get a checkout or update one
+
+**githubapp** prepares a new checkout with a public origin and a second remote named `private`. It disables pushes to the origin. Use a dedicated App on a personal account with access to just one standalone private repository. The developer can read the installed key. <Source file="recipes/githubapp/README.md" />
+
+The checkout can stay <Term id="waiting">waiting</Term> after the helper is installed. Store the App’s PEM key as [a secret](/handbook/secrets/) named `github-app-key`. Authorize `github-app/install-key` separately. It reads the numeric App ID followed by one newline from a protected file or pipe. It refuses terminal input. <Source file="recipes/githubapp/scripts/install-key" />
+
+Review a fresh plan before creating the checkout. The `github-app/verify` operation checks access as the developer without pushing. <Source file="recipes/githubapp/githubapp.go" />
+
+**gitupdate** works on existing checkouts. Its `update-repositories` operation checks the exact HTTPS origin and looks for a clean `main` branch. If you switch branches or edit files during the fetch, it checks again before advancing the branch. It skips local changes and divergent histories. <Source file="recipes/gitupdate/scripts/update" />
+
+## Choose who updates a tool
+
+**misepin** takes an exact three-part version for Go or lazygit. For Go, the recipe sets the version you chose in your build, even if another version was pinned. For lazygit the version you choose is a starting point. A later apply respects the existing pin. Add `UpdateLazygit` if you also want a named operation that moves it forward. `NodeCheck` returns script text to use in a probe. <Source file="recipes/misepin/misepin.go" />
+
+**discoursedev** installs `dv` through mise. It needs the workbench, so you can include it without either Docker recipe when you manage containers yourself. The initial install and the later update are separate scripts. Getting the CLI leaves the development site for you to create. <Source file="recipes/discoursedev/discoursedev.go" />
+
+## What the tests tell you
+
+The personal starter tests declarations and simulates a checkout waiting for credentials. <Source file="examples/personal/machines_test.go" />
+
+The Discourse tests simulate a failed Docker setup and a retry. Neither proves live GitHub access or that a particular host will run the containers. Review the embedded scripts with the [Go code](/handbook/go-api/) and test the combination you intend to install. <Source file="examples/discourse/main_test.go" />
+
+<Recap>
+
+- A recipe can supply a whole component or a single row in one you already have.
+- Keep prerequisites ahead of the work that needs them.
+- Apply publishes operations. Each run still needs its own decision.
+
+</Recap>
+
+<Quiz id="recipe-choices" questions={[
+  { q: 'A user service needs to run after logout. You don’t use containers. What can you include on its own?',
+    options: ['The Docker setup recipe', 'The user manager component', 'The Discourse CLI'],
+    answer: 1, why: 'The manager setup enables lingering and starts the manager. Your unit still needs to be enabled.' },
+  { q: 'The backup check passes this morning. What have you established?',
+    options: ['A restore completed', 'Outpost copied your files', 'The timer is active, the last result was successful and the marker is recent'],
+    answer: 2, why: 'The probe reads systemd state and a timestamp. Try a restore separately to check the data.' },
+  { q: 'You have uncommitted edits on main. What happens when you request a repository update?',
+    options: ['It skips that checkout', 'It stashes your work', 'It resets the branch'],
+    answer: 0, why: 'The update operation only fast-forwards eligible clean branches. Finish your edits before asking it to try again.' }
+]} />
+
+For a build that combines three recipes, [prepare a Discourse development machine](/handbook/discourse/).

@@ -1,0 +1,189 @@
+---
+sources:
+  - internal/cli/configured.go
+  - internal/components/pinned_tool.go
+  - internal/system/upgrade.go
+  - internal/system/release.go
+  - internal/system/download_linux.go
+  - internal/engine/apply.go
+  - docs/operations.md
+terms:
+  - id: launcher
+    term: Launcher
+    definition: The symbolic link in /usr/local/bin that selects which installed version of a workbench tool runs when you call it.
+---
+
+<Lede>
+
+You installed a newer build of Outpost, but Codex still reports the old version. That’s expected. An ordinary apply never upgrades an existing workbench tool.
+
+</Lede>
+
+<Before>
+
+Use the server where you [applied the plan](/handbook/apply-and-verify/). This example assumes Outpost installed <Term id="codex">Codex</Term> and `agents.codex` is still on. You can preview as the developer with a readable configuration. You need a separate root login to make the switch.
+
+</Before>
+
+## See what would change
+
+You can upgrade `codex`, `gh`, `mise`, `rex` or `tree-sitter`, one tool at a time. Each has a short command in `/usr/local/bin`. That <Term id="launcher">launcher</Term> points to the executable in a particular version’s directory under `/opt/outpost`. <Source file="internal/components/pinned_tool.go" />
+
+<Steps>
+
+1. Find the copy you’re using and the one Outpost manages.
+
+   ```bash where="dev"
+   command -v codex
+   readlink /usr/local/bin/codex
+   ```
+
+   If the first path is inside your home, that copy may hide the one you’re about to upgrade. [Check your search path](/handbook/your-account-and-tools/#how-bash-finds-a-command) first. If the shared link is missing or belongs to another installation, the upgrade stops.
+
+2. Preview the version [pinned in this build](/handbook/tool-versions/).
+
+   ```bash where="dev"
+   starbay-outpost upgrade codex
+   ```
+
+   Without `--yes` this is a preview. If a switch is pending, read the old and new paths, download address and SHA-256 checksum. Here’s a simulated server with an older copy installed.
+
+   <Transcript name="upgrade" />
+
+   If the link already selects the target version, there’s nothing to do. If you have a newer version, Outpost refuses to downgrade it. Both decisions happen before a download. <Source file="internal/system/upgrade.go" />
+
+3. If you want to compare with the publisher’s current stable release, ask for a second preview.
+
+   ```bash where="dev"
+   starbay-outpost upgrade codex --latest
+   ```
+
+   Only `--latest` contacts the publisher for [release information](/handbook/downloads/). Outpost checks the address against the expected release layout and relies on the publisher for the checksum. <Source file="internal/system/release.go" /> Neither preview downloads the package, takes the lock or opens a command log. <Source file="internal/cli/configured.go" />
+
+</Steps>
+
+<Callout type="gotcha" title="The latest release can change between commands">
+
+Every invocation with `--latest` looks up the release again. Even a second preview cannot freeze it. Only approve `--latest --yes` if you accept the stable release available at execution time.
+
+</Callout>
+
+If you prefer to ask an agent, keep the comparison separate from the decision to install.
+
+<Prompt id="preview-upgrade" />
+
+## Switch to the pinned version
+
+Run the next command only if you want the pin from step 2 and the installed Outpost build is still the same. **`--yes` makes a fresh plan for this tool and proceeds without another prompt.** It requires root and a [trusted executable and configuration](/handbook/configuration/#who-can-supply-the-file). <Source file="internal/cli/configured.go" />
+
+```bash where="root" changes
+starbay-outpost upgrade codex --yes
+```
+
+Save both paths from the plan printed in this terminal. The command takes the same lock as apply and opens an apply log, even if the launcher is already up to date. <Source file="internal/engine/apply.go" />
+
+For a pending switch, Outpost checks the download, puts the release in a new directory and replaces the link in one step. **The old version’s directory stays.** A failed download or checksum check leaves the old link in place. <Source file="internal/system/download_linux.go" />
+
+If an upgrade stops partway through, read the link again. The new directory may already exist even though the link still points to the old one. Outpost won’t reuse an occupied destination. Inspect it and move it aside only if you’ve confirmed it’s unused. <Source file="docs/operations.md" />
+
+For Rex, [review Superlogical’s terms](https://www.superlogical.com/terms) before downloading. Downloading Rex counts as acceptance. Switching the launcher leaves a running personal server on its existing version. [Save your work before a restart](/handbook/rex-sessions/#what-ends-a-session).
+
+## Verify the switch
+
+Return to the developer login and check the next invocation.
+
+```bash where="dev"
+command -v codex
+readlink /usr/local/bin/codex
+codex --version
+```
+
+Expect the shared launcher, its new target and the version you approved. A second preview of the same pin should show no change.
+
+<Transcript name="upgrade-again" />
+
+## Go back to the previous executable
+
+If the new version causes trouble, you can point the link back yourself. This affects future starts. It leaves application data and running processes as they are.
+
+<DeepDive title="Restore the previous Codex link in Bash">
+
+Find the two absolute paths in your completed upgrade report. In a root Bash session, enter the old path first and the new one second, without quotes.
+
+```bash where="root"
+read -r -p 'Previous executable path: ' previous &&
+  read -r -p 'Current executable path: ' current &&
+  namei -l "$previous" "$current" /usr/local/bin/codex
+```
+
+Continue only if both are the original Codex executables under `/opt/outpost`, the directories and executables belong to root and only root can write to them. Check that the launcher still points to the current path. Stop if another administrator is changing these files.
+
+In the developer terminal, enter the same previous path and verify its version.
+
+```bash where="dev"
+read -r -p 'Previous executable path: ' previous &&
+  "$previous" --version
+```
+
+Return to the same root shell. This procedure from Outpost’s operations guide takes the shared lock, checks the paths again and replaces the launcher. If a check fails, stop and inspect the paths again.
+
+```bash where="root" changes title="docs/operations.md" source
+(
+  set -eu
+  flock -n 9
+  cd /usr/local/bin
+  test "$(readlink codex)" = "$current"
+  test "$(realpath -e "$previous")" = "$previous"
+  test "$(stat -c '%u:%g:%a:%h' "$previous")" = 0:0:755:1
+  stage=$(mktemp -d .codex-switch.XXXXXXXX)
+  ln -s "$previous" "$stage/codex"
+  mv -T "$stage/codex" codex
+  rmdir "$stage"
+) 9</var/lib/outpost/lock
+```
+
+Check the launcher and run `codex --version` again as `dev`. Expect the previous version. An upgrade preview targeting the newer one will now refuse its occupied directory. To switch forward, verify both paths again and reverse their roles in this procedure. <Source file="docs/operations.md" />
+
+</DeepDive>
+
+## Ubuntu packages have their own schedule
+
+Outpost asks apt for missing packages. Ubuntu can also install [automatic security updates](https://ubuntu.com/server/docs/how-to/software/automatic-updates/). Before a manual upgrade, check your [backups](/handbook/backups/) and choose a time when services can restart. Package updates can include SSH.
+
+<Access />
+
+Refresh Ubuntu’s package lists, then read what’s available.
+
+```bash where="root" changes
+apt update
+```
+
+```bash where="root"
+apt list --upgradable
+```
+
+If the refresh succeeded and you’re ready to update, use [Ubuntu’s package manager](https://documentation.ubuntu.com/server/how-to/software/package-management/). Review its proposal before agreeing.
+
+```bash where="root" changes
+apt upgrade
+```
+
+<Check>
+
+After a package upgrade, [run the doctor](/handbook/doctor/) to check for failed services and a reboot request.
+
+```bash where="root"
+starbay-outpost doctor --updates --compact
+```
+
+Passing checks disappear from this report. Review any remaining updates and [plan a reboot](/handbook/reboots/) if the host requests one.
+
+</Check>
+
+<Recap>
+
+- An ordinary apply keeps installed tools in place.
+- Preview one tool at a time. Only `--yes` performs the upgrade.
+- Save both executable paths so you can switch back if needed.
+
+</Recap>

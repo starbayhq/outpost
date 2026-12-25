@@ -1,0 +1,6 @@
+---
+import { ahead } from '../../lib/islands';
+import Island from './FileTree.svelte';
+import type { FileTreeProps as Props } from './types';
+---
+<Island client:visible={ahead} {...Astro.props} />

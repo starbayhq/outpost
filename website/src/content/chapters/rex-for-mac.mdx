@@ -1,0 +1,101 @@
+---
+sources:
+  - docs/operations.md
+  - docs/workbench.md
+  - internal/components/pins.go
+---
+
+<Lede>
+
+The first shell you see in <Term id="rex">Rex</Term> may be running on your Mac. Add the Ubuntu machine to reach the shell you left running there.
+
+</Lede>
+
+<Before>
+
+Use a Mac running macOS 15 or later. On the server, [check lingering and make a session called `work`](/handbook/rex-sessions/) as `dev`. Have the address and key you [verified for that account](/handbook/apply-and-verify/#test-both-logins) handy.
+
+</Before>
+
+## Check the login in Terminal
+
+On the Mac, open Terminal. Replace the example address with your server’s address. Use the account that created `work`, even if you installed Starbay Outpost as root.
+
+If your key needs `-i`, set [IdentityFile](https://man.openbsd.org/ssh_config.5#IdentityFile) for that host or load the key in your Mac’s SSH agent so the app can find it too. For a different SSH port, add `-p` and its number before the address.
+
+```bash where="computer"
+ssh -S none -o PreferredAuthentications=publickey \
+  dev@203.0.113.10 rex version
+```
+
+You should see the version of Rex installed on Ubuntu. Outpost pins **1.0.1**. If SSH can’t find the command, check the [server installation](/handbook/your-account-and-tools/) first. If the <Term id="host-key">host key</Term> has changed, stop and verify it from the <Term id="provider-console">provider’s console</Term>. <Source file="internal/components/pins.go" />
+
+## Add the host once
+
+Rex for Mac is Superlogical’s own <Term id="rex-client">Rex client</Term>. It’s proprietary. Read [Superlogical’s terms](https://www.superlogical.com/terms) before downloading it. Downloading the app means you accept them.
+
+<Steps>
+
+1. If you agree, get [Rex for Mac](https://www.superlogical.com/rex/download) on your Mac and open it. The app includes a server for local work. Its sessions appear under **This Mac**.
+
+2. Press <Kbd>Shift+Command+P</Kbd> to open the command palette. Choose **Add Remote Host…**. Enter the address below with your own account and host. Connecting can start a personal Rex server for that account.
+
+   ```text title="Remote host address on your Mac"
+   ssh://dev@203.0.113.10
+   ```
+
+   Keep `ssh://` at the front. It tells Rex to [connect through SSH](https://www.superlogical.com/rex/docs/linux/remote-access#ssh). If you used `ssh -p 2222`, for example, append `:2222` to the host address.
+
+3. Press <Kbd>Command+K</Kbd> for **Change Session…** and select `work` under the remote host. Check which machine answered before starting a job. Use a free prompt in that pane.
+
+   ```bash where="dev"
+   hostname
+   whoami
+   echo $$
+   pwd
+   ```
+
+   Look for the server’s name and `dev`. Note the last two lines, the shell’s process number and its folder.
+
+</Steps>
+
+If `work` is missing in the app, go back to Terminal on your Mac. With the same address, port and key, list the sessions for `dev`. This command can start a personal Rex server.
+
+```bash where="computer" changes
+ssh dev@203.0.113.10 rex ls
+```
+
+If `work` appears here, check the host and account selected in the app. If it’s missing here too, [check what ends a session](/handbook/rex-sessions/#what-ends-a-session) before creating another one.
+
+## Disconnect without closing the pane
+
+Open the palette again and choose **Disconnect Host…**. Select the Ubuntu machine. With [lingering enabled](/handbook/rex-sessions/#lingering-keeps-the-server-alive), the shells on it can keep running after this connection ends. <Source file="docs/operations.md" />
+
+<Callout type="gotcha" title="Command+W can close a shell">
+
+With a pane in focus, <Kbd>Command+W</Kbd> closes that pane. To close just the app window, the [default Mac shortcut](https://www.superlogical.com/rex/docs/reference/mac-actions#window) is <Kbd>Shift+Command+W</Kbd>.
+
+</Callout>
+
+<Check>
+
+In the palette choose **Connect Host…** and pick the host you saved. Press <Kbd>Command+K</Kbd>, select `work` and return to the same pane. Run the last two commands again.
+
+```bash where="dev"
+echo $$
+pwd
+```
+
+The process number and folder should match your notes. If the connection works in Terminal alone, check the SSH key agent selected in [Settings under Remote Hosts](https://www.superlogical.com/rex/docs/reference/mac-settings#remote-hosts). An agent available in your shell may be missing from an app you open from the Dock.
+
+</Check>
+
+If the layout looks familiar but the process changed, check whether [the server restarted](/handbook/reboots/) before repeating a job.
+
+<Recap>
+
+- Add the remote host with the same SSH account that created the session.
+- Choose **Disconnect Host…** to leave and **Connect Host…** to return.
+- Check the selected host when you have sessions on both machines.
+
+</Recap>

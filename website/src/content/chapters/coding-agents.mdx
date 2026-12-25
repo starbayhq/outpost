@@ -1,0 +1,126 @@
+---
+sources:
+  - internal/components/workbench.go
+  - internal/components/pins.go
+  - internal/components/home.go
+  - docs/workbench.md
+  - docs/operations.md
+  - docs/security.md
+terms:
+  - id: codex
+    term: Codex
+    definition: OpenAI’s coding agent. Outpost can install its command line program on the server.
+  - id: agents-file
+    term: AGENTS.md
+    definition: A text file of instructions for a coding agent. It can describe how to work across an account or in one project.
+---
+
+<Lede>
+
+You want a <Term id="coding-agent">coding agent</Term> to run the tests in `~/projects/pantry` while your laptop is closed. Start it in a shell on the server, where it can use the checkout and test tools.
+
+</Lede>
+
+<Before>
+
+Use the [developer login](/handbook/your-account-and-tools/) and a trusted Git checkout on the server. Use a private SSH terminal for sign-in and [a Rex session called `work`](/handbook/rex-sessions/) for the task.
+
+</Before>
+
+## What the agent can reach
+
+Run the agent under your <Term id="developer-account">developer account</Term>, `dev`. Without further restrictions it can read and change the same files you can, even in other projects. It can use credentials in its environment and contact services the server can reach. Starbay Outpost doesn’t grant `dev` sudo access. <Source file="docs/security.md" />
+
+Check the agent’s [sandbox and approval settings](https://learn.chatgpt.com/docs/agent-approvals-security) before you give it a task. Consider what code and command output you’re willing to send to its provider. Keep credentials out of prompts and leave SSH agent forwarding off unless you’ve reviewed [what that allows](https://man.openbsd.org/ssh.1#A).
+
+## Check the installation
+
+With `agents.codex = true`, Outpost can install <Term id="codex">Codex</Term> and create `~/.codex/AGENTS.md` if it’s missing. If you left that setting off and want the managed copy, [change the configuration](/handbook/change-the-configuration/) first. <Source file="internal/components/workbench.go" />
+
+In a fresh SSH login as `dev`, check which program would run.
+
+```bash where="dev"
+command -v codex
+codex --version
+```
+
+A fresh install gives you `/usr/local/bin/codex` and version **0.175.0**. A copy earlier on your path can hide it. Resolve any unexpected path before signing in. <Source file="internal/components/pins.go" />
+
+Read the <Term id="agents-file">AGENTS.md</Term> instructions for your account.
+
+```bash where="dev"
+cat ~/.codex/AGENTS.md
+```
+
+The starter asks the agent to wait for explicit requests before committing, pushing or tagging. It also asks for authorization for server changes. Codex can read [project instructions](https://learn.chatgpt.com/docs/agent-configuration/agents-md) too. Treat these files as guidance. They can’t enforce permissions.
+
+## Sign in from the server
+
+<Steps>
+
+1. Check the login method in your private SSH terminal. Keep the output private. If you already have the login you want, [go straight to the task](#leave-a-job-running).
+
+   ```bash where="dev"
+   codex login status
+   ```
+
+2. If you’re signed out, check that your account or workspace allows [device code login](https://learn.chatgpt.com/docs/auth). If you see an unexpected login or an error, investigate first. Codex 0.175.0 [tries to clear the existing login](https://github.com/openai/codex/blob/rust-v0.175.0/codex-rs/cli/src/login.rs#L417-L451) before requesting a code.
+
+   Start the sign-in yourself.
+
+   ```bash where="dev" changes
+   codex login --device-auth
+   ```
+
+   Open the address in your own browser and enter the one-time code there. Keep both out of chat. This gives Codex credentials on the server. If your workspace doesn’t allow device codes, follow OpenAI’s instructions for forwarding the browser callback over SSH.
+
+</Steps>
+
+<Check>
+
+In the same SSH terminal, check again.
+
+```bash where="dev"
+codex login status
+```
+
+Look for a login through ChatGPT. This confirms the stored login method. You still need to check the project and permissions when you start a task.
+
+</Check>
+
+## Leave a job running
+
+Switch to a free shell in `work`. Replace `pantry` with your project. Check the folder, the Codex path in this shell and any edits already there.
+
+```bash where="dev"
+cd ~/projects/pantry && pwd && command -v codex && git --no-optional-locks status --short
+```
+
+Only continue if you’re in the intended checkout and the path matches the copy you verified. Start Codex there.
+
+```bash where="dev" changes
+codex
+```
+
+Try a request with a stopping point, such as “Find the documented test command, show it to me and wait. After I approve it, run the tests and summarize the first failure. Leave the source files alone.”
+
+Read the proposed command before approving it. Once the tests start, disconnect the client and leave the pane open. Check [lingering](/handbook/rex-sessions/#lingering-keeps-the-server-alive) before closing your last login as `dev`. A task can pause while it waits for your next approval. Return to the same pane, read the result and check the working tree for changes.
+
+## Add another agent
+
+Codex is the only agent the standard build installs. Install other agents yourself as `dev`. For Claude Code, follow [Anthropic’s native Linux installation instructions](https://code.claude.com/docs/en/setup) in that login. Open a fresh developer shell and check the command before signing in separately.
+
+```bash where="dev"
+command -v claude
+claude --version
+```
+
+If the shell can’t find it, check whether `~/.local/bin` is on your path. Follow the publisher’s update instructions for agents you install yourself. For the managed Codex command, [preview an upgrade](/handbook/upgrades/) with Outpost.
+
+<Recap>
+
+- Sign in yourself as the developer and start the agent in the intended project.
+- Review access to other files and credentials before approving commands.
+- Disconnect the client to leave a task running. A reboot ends the running process.
+
+</Recap>

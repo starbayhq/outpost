@@ -1,0 +1,148 @@
+---
+sources:
+  - internal/cli/args.go
+  - internal/cli/cli.go
+  - internal/cli/configured.go
+  - internal/cli/init.go
+  - internal/cli/confirmation.go
+  - internal/engine/apply.go
+  - internal/engine/run.go
+---
+
+<Lede>
+
+At a server prompt, start with `starbay-outpost --help`. Run the command on the machine you want it to inspect or change. Outpost doesn’t open an SSH session for you.
+
+</Lede>
+
+## Shared options
+
+<Command />
+
+Use `-h` or `--help` with a command for its usage. `--no-color` also works when only diagnostics go to a terminal. `--allow-experimental-platform` opts into Ubuntu 26.04 on arm64 for this invocation. Changes still require systemd as PID 1. Check the [platform requirements](/handbook/platform-requirements/) before installing. <Source file="internal/platform/platform.go" />
+
+With no arguments, Outpost shows help. Options can go before or after the command. Give a value with a space or `=`, as in `--config candidate.toml`. Use `=` if the value starts with a hyphen. A bare flag such as `--yes` takes no value. For a [JSON report](/handbook/json-reports/), use `--json` without `--compact` or `--interactive`. Diagnostics go to standard error. <Source file="internal/cli/args.go" />
+
+The default [configuration](/handbook/configuration/) is `/etc/outpost/config.toml`. Where supported, `--config` selects another file for one invocation. For `apply`, `upgrade --yes`, `secret` and `run`, root must own the resolved executable, configuration and all their parent directories. None may be writable by group or others. A [machine-bound build](/handbook/install-a-custom-build/) also checks the <Term id="machine-claim">machine claim</Term> except for help, version and operations. <Source file="internal/cli/configured.go" />
+
+**Read only** describes the stock build. A custom build can run [script checks during inspection](/handbook/read-only-inspection/). Review them before running `plan` or `status` as root. <Source file="internal/cli/compose.go" />
+
+The numbers below are [exit codes](/handbook/exit-codes/). Across commands, 0 means success, 1 failure or refusal, 2 invalid usage or configuration and 3 an unsupported platform where checked. Code 4 means another process holds the lock.
+
+## version
+
+<Command name="version" />
+
+**Read only, any account.** Works on your computer too. Use `--json` to check a build before taking it to a server. The target describes what the program accepts. It tells you nothing about the machine running it. Exits 0, 1 or 2. <Source file="internal/cli/cli.go" />
+
+<Transcript name="version" />
+
+## init
+
+<Command name="init" />
+
+**Root to create the file. Any account to preview.** `--print` writes the complete starter to standard output and skips the platform check. It exits 2 if the output filter would hide part of the name. Without `--print`, Outpost checks the platform first. If the path already exists, even as a link, it leaves it alone and exits 0 before checking for root or using the name. Neither form creates an account. Exits 0, 1 or 2, also 3 without `--print`. <Source file="internal/cli/init.go" />
+
+```bash where="root"
+starbay-outpost init --print --developer dev
+```
+
+Use `--developer` for a predictable [account name](/handbook/configuration/#rules-for-the-file). On Linux the automatic choice is a non-root `SUDO_USER` if set, then the current user if non-root. Otherwise root looks for exactly one account with a login shell, an existing absolute home directory and a user ID from 1000 through 59999. With no unique match, or outside Linux, the fallback is `dev`. A failed lookup can stop the command. <Source file="internal/cli/init.go" />
+
+## doctor
+
+<Command name="doctor" />
+
+**Read only, any account.** Root sees more, including checks of SSH access. The [doctor report](/handbook/doctor/) lists findings and totals by result. A missing default file skips the configuration check. Add `--updates` for a count across all origins, as recent as the server’s apt lists. <Source file="internal/doctor/doctor.go" />
+
+<Transcript name="doctor-compact" />
+
+Warnings and unknowns alone allow exit 0. A failed finding, including invalid TOML, gives 1. An unreadable explicit `--config` or bad arguments give 2. An unsupported platform gives 3.
+
+## plan
+
+<Command name="plan" />
+
+**Read only.** Use root to [review the whole machine](/handbook/your-first-plan/). The <Term id="developer-account">developer account</Term> can use a readable configuration but may miss work that needs root to see. Other accounts can fail when inspecting the developer’s home. Each row explains what apply would do or leave alone. A complete root `plan --json` with trusted files and pending work also supplies the <Term id="plan-id">plan ID</Term>. <Source file="internal/cli/configured.go" />
+
+<Transcript name="plan-exit-code" lines="1-5,56" />
+
+Exits 0, 1, 2 or 3. With `--exit-code`, a completed plan with pending work returns 10. Waiting alone leaves it at 0.
+
+## apply
+
+<Command name="apply" />
+
+**Changes the server, root only.** Read the plan first. The starter can change SSH and firewall rules. If the plan includes Rex on amd64, [check for SSE4.2](/handbook/platform-requirements/) yourself. Downloading Rex means accepting [Superlogical’s terms](https://www.superlogical.com/terms). <Source file="internal/components/pinned_tool.go" />
+
+<Access />
+
+For an interactive [apply](/handbook/apply-and-verify/), use a terminal for both input and output. Outpost takes the lock and prints a fresh plan. If there’s work, type `y` or `yes` and press Enter to approve it. Enter alone declines. <Source file="internal/cli/confirmation.go" />
+
+```bash where="root" changes
+starbay-outpost apply
+```
+
+After approval, look for the command log path, progress and, on a normal full run, next steps. `--compact` groups progress by component, with a separate line for each setup script. A standard compact run keeps the login reminder if account creation, SSH or the firewall is enabled. A file-only run ends with a request to check plan and status. Already completed changes survive a failure. [Recover from the log](/handbook/recovery/) before trying again. <Source file="internal/engine/apply.go" /> <Source file="internal/output/output.go" />
+
+For an agent, [review and approval](/handbook/approval/) come first. After approval of the whole plan, run `starbay-outpost apply --yes --expect-plan ID` as root on the same server with the same configuration. Replace `ID` with the original `plan_id` from that review, 64 lowercase hexadecimal characters. The stock ID doesn’t identify the server. If the ID is missing or refused, stop for a new review and approval. `--yes` alone accepts whatever the new plan finds. <Source file="internal/cli/confirmation.go" /> <Source file="internal/cli/configured.go" />
+
+If approval covers only files, require `files_only_eligible: true` and keep `--files-only` on that command. Both modes use the same ID. One ineligible pending row blocks the whole file-only run. Files can take effect immediately and stay on disk after a failed check. Exits 0, 1, 2, 3 or 4. <Source file="internal/resources/resource.go" />
+
+## status
+
+<Command name="status" />
+
+**Read only.** Use root or the configured developer with a readable file. As with plan, another account can fail on home checks. [Status](/handbook/check-your-server/) checks the same resources as plan, plus script health and operation history. An ordinary resource ID such as `workbench/tool:rex` isn’t a script selector. An empty component or unknown selector gives 2. <Source file="internal/cli/compose.go" />
+
+In a custom build, Outpost checks the full list of declared scripts before narrowing the report. If your configuration drops a script, `status` exits with code 2 even when you ask about a different script. <Source file="internal/cli/compose.go" />
+
+<Transcript name="status-component" lines="1-3,8-9" />
+
+With `-i` or `--interactive`, type `r` then Enter to inspect again and `q` then Enter to quit. Standard input and output must both be terminals. Exits 0, 1, 2 or 3, also 10 with `--exit-code` for pending work or attention in the latest snapshot, even when a filter hides it. <Source file="internal/cli/interactive.go" />
+
+## upgrade
+
+<Command name="upgrade" />
+
+**Read-only preview, any account with access to the configuration. Root to switch versions.** The preview shows the current and proposed launcher targets, download address and digest for a pending switch. If already current it reports the matching target. `--latest` contacts the publisher even in a preview. Repeating `--latest` looks up the release again, so the target can change before approval. Codex requires `agents.codex`. <Source file="internal/components/pinned_tool.go" />
+
+<Transcript name="upgrade" />
+
+An [upgrade](/handbook/upgrades/) needs an existing managed launcher and refuses a downgrade. A switch also requires a free destination directory. An unknown or disabled tool gives 2. `--yes` authorizes the switch without a prompt and adds a command log. The previous release stays on disk. Exits 0, 1, 2 or 3, also 4 with `--yes`. Pending work in a preview still gives 0. <Source file="internal/system/upgrade.go" /> <Source file="internal/cli/configured.go" />
+
+## secret
+
+<Command name="secret" />
+
+**Writes a file, root only.** Use 1 to 63 lowercase ASCII letters, digits or hyphens. Start with a letter or digit. Outpost stores the exact input, including a trailing newline, in `/etc/outpost/secrets/NAME` with mode `0600`. Reusing a name replaces the value without a prompt. An existing file must be a regular file owned by `root:root` with one link. Exits 0, 1, 2 or 3. Empty or oversized input gives 2. <Source file="internal/cli/secret.go" /> <Source file="internal/system/write_linux.go" />
+
+If you already have the [secret](/handbook/secrets/) in a protected file readable only by root, redirect it yourself. Never put the value in the command or in chat.
+
+```bash where="root" changes
+starbay-outpost secret app-token < /root/app-token
+```
+
+## operations
+
+<Command name="operations" />
+
+**Read only, any account.** This also works on your computer. A custom build lists IDs, accounts, time limits and summaries. Give one exact ID for the author’s notes on input, effects and verification, or use `--json` for details of every operation. Exits 0, 1 or 2. The stock build has no operations. <Source file="internal/cli/operations.go" />
+
+<Transcript name="operations" />
+
+## run
+
+<Command name="run" />
+
+**Records an attempt, root only.** Review [the operation](/handbook/scripts-and-operations/) with `operations` first. This example uses the [personal starter’s server build](/handbook/machine-repository/), its machine claim and the matching installed `workspace/space` script. It reports free space as the developer. Even this read-only script creates a root command log and updates its attempt record. <Source file="examples/personal/components/workspace/workspace.go" />
+
+```bash where="root" changes
+starbay-outpost run workspace/space
+```
+
+There’s no confirmation prompt. A failure before Outpost opens the log leaves the previous attempt intact. Once it records the start, even a missing or changed script can leave a new result of 1 without running the body. <Source file="internal/engine/run.go" /> <Source file="internal/resources/script.go" />
+
+Outpost sends its own messages to standard error, leaving standard output to the script. Protect the script’s raw input and output. Outpost doesn’t filter them. A refusal can give 1, 2, 3 or 4. With a recorded result, expect the child’s code, including 0 for success, or 124 for a timeout or cancellation during execution. A recording failure gives 1. <Source file="internal/cli/cli.go" /> <Source file="internal/engine/run.go" />
+
+When a script and Outpost can return the same number, check [how to tell whose exit code it was](/handbook/exit-codes/).

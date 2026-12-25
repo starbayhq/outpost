@@ -1,0 +1,104 @@
+---
+sources:
+  - README.md
+  - go.mod
+  - internal/cli/init.go
+  - examples/personal/coding-box.toml
+  - examples/personal/machines_test.go
+terms:
+  - id: simulated-server
+    term: Simulated server
+    definition: A model of a server in memory. Tests can change its files and accounts and inspect them again without those changes reaching a real machine.
+---
+
+<Lede>
+
+Open a terminal on your computer. You can see a complete setup there, right down to the lines Outpost would add to a developer’s shell, before you rent a server.
+
+</Lede>
+
+<Before>
+
+Use Linux or macOS with Git and [Go](https://go.dev/doc/install) 1.27 or later. On Windows, start in your Linux home directory inside WSL and use the Linux versions of both tools. You need a network connection for the source and any Go dependencies you don’t have yet. No server login or administrator access is needed. <Source file="go.mod" />
+
+</Before>
+
+## Get the source
+
+Outpost is a pre-release. There’s no published package or hosted installer. Build from a copy of the source you’ve reviewed. <Source file="docs/roadmap.md" />
+
+<Steps>
+
+1. **Check your tools.** You’ll need Git with `git switch` and Go 1.27 or later.
+
+   ```bash where="computer"
+   git --version
+   go version
+   ```
+
+2. **Get the revision used by this handbook.** Start in a directory where `starbay-outpost` doesn’t already exist. If you already have this revision, open its directory instead.
+
+   ```bash where="computer"
+   git clone https://github.com/starbayhq/outpost.git starbay-outpost &&
+   cd starbay-outpost &&
+   git switch --detach 3cdadf4c54c51521adf6e60e90db25cdec0c571b
+   ```
+
+   Stop if any step fails. The long number selects the exact source used here. Two development builds can have the same version and different code. Review the source before running it, including any local edits. If you’re [starting with an agent](/handbook/start-with-an-agent/), open this folder in your agent now.
+
+3. **Build a copy for this computer.** Stay at the top of the checkout, the folder containing `go.mod` and `cmd`.
+
+   ```bash where="computer"
+   go build -o ./starbay-outpost ./cmd/starbay-outpost &&
+   ./starbay-outpost version
+   ```
+
+   The `./` selects the program you just built in this directory. Look for version `0.1.0-dev` and configuration schema `1`. Save the checkout for the server build later.
+
+</Steps>
+
+## Print the starter file
+
+```bash where="computer"
+./starbay-outpost init --print --developer dev
+```
+
+Keep `--print` in this command. It sends the <Term id="starter-configuration">starter configuration</Term> to your terminal and leaves your system files alone. The headings in brackets group related choices. For example, the entry under `[agents]` asks for Codex. <Source file="internal/config/config.go" />
+
+Look under `[machine]` for `create_developer`. On Linux the preview looks for `dev` on **this computer**. If the account exists here, the switch is off. On macOS the preview assumes a new account. Check this setting again on the actual server. <Source file="internal/cli/init.go" />
+
+## Try a smaller setup in memory
+
+Run the personal starter’s example from the same directory. This test uses a <Term id="simulated-server">simulated server</Term> that starts with a fresh installation of Ubuntu.
+
+```bash where="computer"
+go -C examples/personal test -mod=readonly -count=1 -v -run '^TestCodingBox$' .
+```
+
+The test reads `examples/personal/coding-box.toml`. It doesn’t read the preview you just printed. It asks for a new account, the Bash search path and Codex. The switches for SSH policy, the firewall, tuning, Tailscale and Docker stay off. <Source file="examples/personal/coding-box.toml" />
+
+Read the first plan in the test output. Find the number of public keys the new account would receive. Look for the lines that would go into `.bashrc`. Find the download address and SHA-256 checksum for Rex. The simulation installs no tools on your computer and never downloads Rex.
+
+<Check>
+
+Check which example the test used. From the top of the checkout, read the file directly.
+
+```bash where="computer"
+cat examples/personal/coding-box.toml
+```
+
+The choices in that file should explain the account, Bash and Codex rows. Look for a passing result for both `dev` and `server` in the test output. These are two example builds. Each applies its plan in memory and checks that a second plan and status as root have no work left. <Source file="examples/personal/machines_test.go" />
+
+If a test fails, read the first failure and check the source revision and Go version before building for a server.
+
+</Check>
+
+Want to try your own changes in memory? [Test a custom build](/handbook/test-with-a-fake-system/). To set up a real machine with the standard program, [prepare SSH](/handbook/prepare-ssh/) and [build the server archive](/handbook/install-from-source/).
+
+<Recap>
+
+- The local preview can’t tell you whether `dev` exists on your server.
+- The test has its own configuration and its own simulated machine.
+- A passing test leaves the real server and its logins unchecked.
+
+</Recap>
