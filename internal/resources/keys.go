@@ -7,8 +7,10 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"math/big"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/starbayhq/outpost/internal/system"
@@ -16,10 +18,14 @@ import (
 
 // RootSSHSettings reads effective settings for root when sshd can evaluate them.
 func RootSSHSettings(s system.Facts) map[string]string {
+	return sshSettings(s, system.RootSSH())
+}
+
+func sshSettings(s system.Facts, query []string) map[string]string {
 	if s.Euid() != 0 {
 		return nil
 	}
-	r := s.Query("sshd", "-T", "-C", "user=root")
+	r := s.Query(query...)
 	if r.Code != 0 {
 		return nil
 	}
@@ -38,9 +44,10 @@ func RootSSHSettings(s system.Facts) map[string]string {
 	return settings
 }
 
-// RootKeyLogin reports why root has no supported plain login key, or an empty string when it has one.
-func RootKeyLogin(f system.Facts) string {
-	return rootKeys(f).reason
+// RootKeyLogin reports why root has no supported plain login key under the settings that
+// query prints, or an empty string when it has one.
+func RootKeyLogin(f system.Facts, query []string) string {
+	return rootKeys(f, query).reason
 }
 
 type keySeed struct {
@@ -66,8 +73,8 @@ func (k keySeed) summary(name string) string {
 		strings.Join(types, ", ") + "). Test a second SSH login."
 }
 
-func rootKeys(s system.Facts) keySeed {
-	settings := RootSSHSettings(s)
+func rootKeys(s system.Facts, query []string) keySeed {
+	settings := sshSettings(s, query)
 	switch settings["permitrootlogin"] {
 	case "no":
 		return keySeed{reason: "PermitRootLogin is no."}
@@ -79,6 +86,20 @@ func rootKeys(s system.Facts) keySeed {
 	}
 	if settings["pubkeyauthentication"] != "yes" {
 		return keySeed{reason: "Root public key authentication is disabled or unknown."}
+	}
+	for _, rule := range []string{"allowusers", "denyusers", "allowgroups", "denygroups"} {
+		if _, set := settings[rule]; set {
+			return keySeed{reason: "SSH logins are restricted by AllowUsers, DenyUsers, AllowGroups or DenyGroups."}
+		}
+	}
+	// sshd omits this setting or prints none when no list is configured.
+	if list, set := settings["revokedkeys"]; set && list != "none" {
+		return keySeed{reason: "RevokedKeys is set and could refuse root's key."}
+	}
+	// With passwords off, a method list that also needs one would leave no way in.
+	methods := strings.Fields(settings["authenticationmethods"])
+	if !slices.Contains(methods, "any") && !slices.Contains(methods, "publickey") {
+		return keySeed{reason: "Root's AuthenticationMethods need more than a public key or are unknown."}
 	}
 	u, err := s.LookupUser("root")
 	sources := strings.Fields(settings["authorizedkeysfile"])
@@ -101,10 +122,10 @@ func rootKeys(s system.Facts) keySeed {
 	} else if err != nil {
 		return keySeed{reason: "Root's .ssh directory is unreadable or unsafe."}
 	}
-	return readRootKeys(s, sources)
+	return readRootKeys(s, sources, settings)
 }
 
-func readRootKeys(s system.Facts, sources []string) keySeed {
+func readRootKeys(s system.Facts, sources []string, settings map[string]string) keySeed {
 	k := keySeed{counts: make(map[string]int), standardFiles: true}
 	seen := make(map[string]bool)
 	for _, path := range sources {
@@ -121,7 +142,7 @@ func readRootKeys(s system.Facts, sources []string) keySeed {
 		}
 		for line := range strings.SplitSeq(string(data), "\n") {
 			keyType, key := plainKey(line)
-			if key != "" && !seen[key] {
+			if key != "" && !seen[key] && acceptedKey(settings, keyType, key) {
 				seen[key] = true
 				k.counts[keyType]++
 				k.data = append(k.data, key+"\n"...)
@@ -129,9 +150,26 @@ func readRootKeys(s system.Facts, sources []string) keySeed {
 		}
 	}
 	if len(k.data) == 0 {
-		k.reason = "Root's authorized key files contain no supported plain public keys."
+		k.reason = "Root's authorized key files contain no supported plain public keys that sshd accepts."
 	}
 	return k
+}
+
+// acceptedKey applies sshd's algorithm list and RSA size limit. sshd ignores any other
+// key, so counting one could leave root without a working login.
+func acceptedKey(settings map[string]string, keyType, key string) bool {
+	accepted := strings.Split(settings["pubkeyacceptedalgorithms"], ",")
+	if keyType != "ssh-rsa" {
+		return slices.Contains(accepted, keyType)
+	}
+	blob, _ := base64.StdEncoding.DecodeString(strings.TrimPrefix(key, "ssh-rsa "))
+	wire := sshWire(blob)
+	wire.field() // Key type
+	wire.field() // Exponent
+	minimum, err := strconv.Atoi(settings["requiredrsasize"])
+	// Current clients sign with SHA-2, even for a key stored as ssh-rsa.
+	return err == nil && new(big.Int).SetBytes(wire.field()).BitLen() >= minimum &&
+		(slices.Contains(accepted, "rsa-sha2-256") || slices.Contains(accepted, "rsa-sha2-512"))
 }
 
 // sshWire consumes length-prefixed SSH fields. Invalid input cannot produce a field.

@@ -21,7 +21,7 @@ const (
 	sshDropIn = "/etc/ssh/sshd_config.d/10-outpost.conf"
 	undoSSH   = "rm /etc/ssh/sshd_config.d/10-outpost.conf && systemctl try-reload-or-restart ssh"
 	sshConfig = "PermitRootLogin prohibit-password\nPasswordAuthentication no\nKbdInteractiveAuthentication no\nX11Forwarding no\n"
-	sshBefore = "permitrootlogin prohibit-password\nauthorizedkeysfile .ssh/authorized_keys\npubkeyauthentication yes\n"
+	sshBefore = "permitrootlogin prohibit-password\nauthorizedkeysfile .ssh/authorized_keys\npubkeyauthentication yes\n" + systemtest.SSHKeyPolicy
 	sshAfter  = sshBefore + "passwordauthentication no\nkbdinteractiveauthentication no\nx11forwarding no\n"
 	swapPath  = "/etc/systemd/system/swapfile.swap"
 	sysPath   = "/etc/sysctl.d/60-outpost.conf"
@@ -38,7 +38,7 @@ var (
 )
 
 func TestBaselineSSH(t *testing.T) {
-	validProjection := system.Result{Out: "pubkeyauthentication yes\n"}
+	validProjection := system.Result{Out: sshAfter}
 	override := func(from, to string) string { return strings.Replace(sshAfter, from, to, 1) }
 	r := components.All(config.Config{SSH: true})[3].Resources[0]
 	for _, tc := range []struct {
@@ -54,14 +54,19 @@ func TestBaselineSSH(t *testing.T) {
 		{name: "forbidden root", present: "PermitRootLogin is no", prepare: func(f *systemtest.Fake) {
 			f.Script(system.Result{Out: "permitrootlogin no\n"}, sshFacts...)
 		}},
+		{name: "key type refused", present: "no supported plain public keys that sshd accepts", prepare: func(f *systemtest.Fake) {
+			f.Script(system.Result{Out: strings.Replace(sshBefore, "ssh-ed25519,", "", 1)}, sshFacts...)
+		}},
 		{name: "directory missing", present: "SSH settings left unchanged", prepare: func(f *systemtest.Fake) {
 			delete(f.Nodes, "/etc/ssh/sshd_config.d")
 		}},
 		{name: "occupied", present: "occupied", prepare: func(f *systemtest.Fake) {
 			f.Link(sshDropIn, "/etc/ssh/sshd_config")
 		}},
-		{name: "bad exit", project: system.Result{Code: 255, Out: "pubkeyauthentication yes\n"}, wantErr: "SSH settings left unchanged"},
-		{name: "bad projection", project: system.Result{Out: "notpubkeyauthentication yes\npubkeyauthentication yes-extra\n"}, wantErr: "SSH settings left unchanged"},
+		{name: "bad exit", project: system.Result{Code: 255, Out: sshAfter}, wantErr: "SSH settings left unchanged"},
+		{name: "bad projection", project: system.Result{Out: strings.Replace(sshAfter, "pubkeyauthentication yes", "notpubkeyauthentication yes\npubkeyauthentication yes-extra", 1)}, wantErr: "SSH settings left unchanged"},
+		{name: "proposal refuses key type", project: system.Result{Out: override("ssh-ed25519,", "")}, wantErr: "SSH settings left unchanged"},
+		{name: "proposal needs second factor", project: system.Result{Out: override("authenticationmethods any", "authenticationmethods publickey,password")}, wantErr: "SSH settings left unchanged"},
 		{name: "reload fails", project: validProjection, reload: 1, wantErr: undoSSH},
 		{name: "query fails", project: validProjection, queryExit: 255, after: sshAfter, wantErr: undoSSH},
 		{name: "password still on", project: validProjection, after: override("passwordauthentication no", "passwordauthentication yes"), wantErr: undoSSH},
@@ -125,7 +130,7 @@ func TestBaselineSSH(t *testing.T) {
 			}
 			var steps []systemtest.Call
 			for _, c := range f.Calls {
-				if c.Method != "Euid" {
+				if slices.Contains([]string{"Query", "WriteFileAtomic", "Execute"}, c.Method) {
 					steps = append(steps, c)
 				}
 			}

@@ -167,6 +167,8 @@ func AllowsDeveloperQuery(u User, argv []string) bool {
 		switch len(argv) {
 		case 3:
 			return slices.Contains([]string{"-e", "-L", "-f", "-d", "-r", "-w", "-x", "-s", "-O"}, argv[1])
+		case 9:
+			return slices.Equal(argv[1:], []string{"-f", path, "-a", "-r", path, "-a", "-s", path})
 		case 10:
 			return homePath(u, argv[9]) && filepath.Dir(argv[9]) == path &&
 				(slices.Equal(argv[1:9], []string{"-d", path, "-a", "-x", path, "-a", "!", "-L"}) ||

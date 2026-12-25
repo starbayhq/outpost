@@ -38,7 +38,7 @@ func AptInstall(names ...string) []string {
 	}, names...)
 }
 
-// Only these exact queries may be reused within a read-only report.
+// Of the package queries, only these may be reused within a read-only report.
 func packageQuery(argv []string) bool {
 	return slices.Equal(argv, architectureQuery()) || packageArgs(argv, PackageLookup())
 }

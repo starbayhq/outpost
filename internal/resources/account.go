@@ -40,11 +40,12 @@ func (a *Account) InspectDetails(s system.Facts) (Inspection, error) {
 	if !missing {
 		summary := fmt.Sprintf("Preserve the existing developer account %s.", u.Name)
 		key := paths.AuthorizedKeys(u.Home)
-		r := s.DevQuery(u, "test", "-s", key)
+		// sshd needs a regular file that the developer can read.
+		r := s.DevQuery(u, "test", "-f", key, "-a", "-r", key, "-a", "-s", key)
 		switch {
-		case r.Code == 0 && r.Err == "":
+		case r == system.Result{}:
 			return Inspection{Message: summary}, nil
-		case r.Code == 1 && r.Err == "" && canInspectKeyPath(s, u, key):
+		case r == system.Result{Code: 1} && s.DevQuery(u, "test", "-s", key).Code == 1 && canInspectKeyPath(s, u, key):
 			return Inspection{KeyWarning: "missing_or_empty", Brief: "authorized_keys is missing or empty.", Message: summary +
 				" The default authorized_keys is missing or empty. " + addDefaultKey(u.Name)}, nil
 		default:
@@ -52,7 +53,7 @@ func (a *Account) InspectDetails(s system.Facts) (Inspection, error) {
 				" Cannot inspect the default authorized_keys as the developer. " + manualSSH(u.Name)}, nil
 		}
 	}
-	seed := rootKeys(s)
+	seed := rootKeys(s, system.RootSSH())
 	if a.SeedDigest == nil {
 		a.SeedDigest = new(sha256.Sum256(seed.data))
 	}
@@ -81,7 +82,7 @@ func (a Account) Apply(ctx context.Context, s system.System) error {
 	if err != nil || !missing {
 		return err
 	}
-	seed := rootKeys(s)
+	seed := rootKeys(s, system.RootSSH())
 	if a.SeedDigest == nil || *a.SeedDigest != sha256.Sum256(seed.data) {
 		return errors.New("initial SSH keys changed. Run plan again")
 	}

@@ -86,16 +86,63 @@ func TestPlainKeyFields(t *testing.T) {
 	}
 }
 
+// sshd ignores a key its policy refuses, so that key must not count as root's way in.
+func TestRootKeyPolicy(t *testing.T) {
+	rsa := func(bits int) string {
+		blob := binary.BigEndian.AppendUint32(nil, 7)
+		blob = append(blob, "ssh-rsa\x00\x00\x00\x03\x01\x00\x01"...)
+		blob = binary.BigEndian.AppendUint32(blob, uint32(bits/8+1))
+		blob = append(append(blob, 0, 0x80), make([]byte, bits/8-1)...)
+		return "ssh-rsa " + base64.StdEncoding.EncodeToString(blob)
+	}
+	const algorithms, methods = "pubkeyacceptedalgorithms ssh-ed25519,", "authenticationmethods any"
+	ed := systemtest.TestKey()
+	for _, tc := range []struct {
+		name, key, from, to, reason string
+	}{
+		{name: "stock Ed25519", key: ed},
+		{name: "stock RSA", key: rsa(2048)},
+		{"one RSA signature", rsa(2048), "rsa-sha2-512,", "", ""},
+		{"key type refused", ed, algorithms, "pubkeyacceptedalgorithms ", "that sshd accepts"},
+		{"only a certificate accepted", ed, algorithms, "pubkeyacceptedalgorithms ssh-ed25519-cert-v01@openssh.com,", "that sshd accepts"},
+		{"algorithms unknown", ed, "pubkeyacceptedalgorithms", "other", "that sshd accepts"},
+		{"RSA with SHA-1 only", rsa(2048), "rsa-sha2-512,rsa-sha2-256", "ssh-rsa", "that sshd accepts"},
+		{"RSA below limit", rsa(2048), "requiredrsasize 1024", "requiredrsasize 3072", "that sshd accepts"},
+		{"RSA limit unknown", rsa(2048), "requiredrsasize 1024\n", "", "that sshd accepts"},
+		{"public key alternative", ed, methods, "authenticationmethods publickey,password publickey", ""},
+		{"second factor", ed, methods, "authenticationmethods publickey,password", "AuthenticationMethods"},
+		{"two keys", ed, methods, "authenticationmethods publickey,publickey", "AuthenticationMethods"},
+		{"methods unknown", ed, methods + "\n", "", "AuthenticationMethods"},
+		{"allowed users", ed, methods, methods + "\nallowusers dev", "AllowUsers"},
+		{"several allowed users", ed, methods, methods + "\nallowusers dev\nallowusers ops", "AllowUsers"},
+		{"denied users", ed, methods, methods + "\ndenyusers root", "DenyUsers"},
+		{"allowed groups", ed, methods, methods + "\nallowgroups ssh", "AllowGroups"},
+		{"denied groups", ed, methods, methods + "\ndenygroups root", "DenyGroups"},
+		{"revocation setting omitted", ed, "revokedkeys none\n", "", ""},
+		{"revocation list", ed, "revokedkeys none", "revokedkeys /etc/ssh/revoked", "RevokedKeys"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newAccountHost()
+			f.Nodes[paths.AuthorizedKeys("/root")].Data = tc.key + "\n"
+			policy := strings.Replace(systemtest.SSHKeyPolicy, tc.from, tc.to, 1)
+			f.Script(system.Result{Out: "permitrootlogin yes\npubkeyauthentication yes\nauthorizedkeysfile .ssh/authorized_keys\n" + policy}, rootSSHQuery...)
+			if reason := RootKeyLogin(f, rootSSHQuery); (reason == "") != (tc.reason == "") || !strings.Contains(reason, tc.reason) {
+				t.Fatalf("reason %q, want %q", reason, tc.reason)
+			}
+		})
+	}
+}
+
 func TestRootKeyLineEndings(t *testing.T) {
 	f := newAccountHost()
 	file := f.Nodes[paths.AuthorizedKeys("/root")]
 	key := systemtest.TestKey()
 	file.Data = key + "\r\n"
-	if reason := RootKeyLogin(f); reason != "" {
+	if reason := RootKeyLogin(f, rootSSHQuery); reason != "" {
 		t.Fatal("valid CRLF key rejected", reason)
 	}
 	file.Data = key[:len(key)-4] + "\r" + key[len(key)-4:] + "\n"
-	if reason := RootKeyLogin(f); reason == "" {
+	if reason := RootKeyLogin(f, rootSSHQuery); reason == "" {
 		t.Error("a carriage return inside the key satisfied the root login check")
 	}
 	a := Account{Config: config.Config{Developer: "dev", CreateDeveloper: true}}
@@ -123,7 +170,7 @@ func newAccountHost() *systemtest.Fake {
 	f.Dir("/root/.ssh", 0, 0700)
 	key := systemtest.TestKey()
 	f.File(paths.AuthorizedKeys("/root"), key+" private-comment\nno-agent-forwarding "+key+"\n", 0, 0600)
-	f.Script(system.Result{Out: "permitrootlogin prohibit-password\npubkeyauthentication yes\nauthorizedkeysfile .ssh/authorized_keys .ssh/authorized_keys2\n"}, rootSSHQuery...)
+	f.Script(system.Result{Out: "permitrootlogin prohibit-password\npubkeyauthentication yes\nauthorizedkeysfile .ssh/authorized_keys .ssh/authorized_keys2\n" + systemtest.SSHKeyPolicy}, rootSSHQuery...)
 	f.OnExecute = func(argv []string) (system.Result, error) {
 		if !slices.Equal(argv, []string{"useradd", "--create-home", "--home-dir", "/home/dev", "--shell", "/bin/bash", "--user-group", "--groups", "", "--", "dev"}) {
 			return system.Result{}, errors.New("unexpected account command")
@@ -153,8 +200,8 @@ func TestRootKeySourcePrefixes(t *testing.T) {
 				path := "/root/.ssh/" + file
 				f.File(path, systemtest.TestKey()+"\n", 0, 0600)
 				source := tc.prefix + ".ssh/" + file
-				f.Script(system.Result{Out: "permitrootlogin yes\npubkeyauthentication yes\nauthorizedkeysfile " + source + "\n"}, rootSSHQuery...)
-				reason := RootKeyLogin(f)
+				f.Script(system.Result{Out: "permitrootlogin yes\npubkeyauthentication yes\nauthorizedkeysfile " + source + "\n" + systemtest.SSHKeyPolicy}, rootSSHQuery...)
+				reason := RootKeyLogin(f, rootSSHQuery)
 				read := calledWith(f, "ReadFile", path)
 				if (reason == "") != tc.allowed || read != tc.allowed || len(f.Mutations()) != 0 {
 					t.Fatalf("source %q: reason %q, stock file read %t, mutations %d", source, reason, read, len(f.Mutations()))
@@ -212,11 +259,11 @@ func TestUnknownOrUnsafeRootSourceSkipsInitialKeys(t *testing.T) {
 			delete(f.Nodes, "/root/.ssh")
 		}},
 		{"PermitRootLogin no", manual, func(f *systemtest.Fake) {
-			f.Script(system.Result{Out: "permitrootlogin no\npubkeyauthentication yes\nauthorizedkeysfile .ssh/authorized_keys\n"}, rootSSHQuery...)
+			f.Script(system.Result{Out: "permitrootlogin no\npubkeyauthentication yes\nauthorizedkeysfile .ssh/authorized_keys\n" + systemtest.SSHKeyPolicy}, rootSSHQuery...)
 		}},
 		{"unknown settings", manual, func(f *systemtest.Fake) { f.Script(system.Result{Code: 1}, rootSSHQuery...) }},
 		{"nonstandard source", manual, func(f *systemtest.Fake) {
-			f.Script(system.Result{Out: "permitrootlogin yes\npubkeyauthentication yes\nauthorizedkeysfile /etc/ssh/keys\n"}, rootSSHQuery...)
+			f.Script(system.Result{Out: "permitrootlogin yes\npubkeyauthentication yes\nauthorizedkeysfile /etc/ssh/keys\n" + systemtest.SSHKeyPolicy}, rootSSHQuery...)
 		}},
 		{"symlink source", manual, func(f *systemtest.Fake) { f.Link(paths.AuthorizedKeys("/root"), "/tmp/other") }},
 		{"writable source", manual, func(f *systemtest.Fake) { f.Nodes[paths.AuthorizedKeys("/root")].Mode = 0666 }},

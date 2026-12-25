@@ -66,7 +66,9 @@ func FreshCloud() *Fake {
 
 	// Reflect the external commands' effects in the fake's live facts.
 	ssh := []string{"sshd", "-T", "-C", "user=root"}
-	f.Script(outpost.Result{Out: "pubkeyauthentication yes\n"}, append(slices.Clone(ssh),
+	const hardened = "port 22\npermitrootlogin prohibit-password\npasswordauthentication no\nkbdinteractiveauthentication no\n" +
+		"authorizedkeysfile .ssh/authorized_keys\npubkeyauthentication yes\nx11forwarding no\n" + systemtest.SSHKeyPolicy
+	f.Script(outpost.Result{Out: hardened}, append(slices.Clone(ssh),
 		"-o", "PermitRootLogin=prohibit-password", "-o", "PasswordAuthentication=no",
 		"-o", "KbdInteractiveAuthentication=no", "-o", "X11Forwarding=no")...)
 	install := f.OnExecute
@@ -77,8 +79,7 @@ func FreshCloud() *Fake {
 			f.Account("dev", 1000, "/home/dev", "/bin/bash")
 			f.Nodes["/etc/passwd"].Data += "dev:x:1000:1000::/home/dev:/bin/bash\n"
 		case slices.Equal(argv, []string{"systemctl", "try-reload-or-restart", "ssh.service"}):
-			f.Script(outpost.Result{Out: "port 22\npermitrootlogin prohibit-password\npasswordauthentication no\nkbdinteractiveauthentication no\n" +
-				"authorizedkeysfile .ssh/authorized_keys\npubkeyauthentication yes\nauthenticationmethods any\nx11forwarding no\n"}, ssh...)
+			f.Script(outpost.Result{Out: hardened}, ssh...)
 		case slices.Equal(argv, []string{"/usr/sbin/ufw", "allow", "22/tcp"}):
 			f.UFWPorts("22")
 		case slices.Equal(argv, []string{"/usr/sbin/ufw", "--force", "enable"}):

@@ -10,6 +10,11 @@ import (
 // Minimal is the schema 1 configuration for the fixture developer, dev.
 const Minimal = "schema_version = 1\n[machine]\ndeveloper = \"dev\"\n"
 
+// SSHKeyPolicy holds the key settings that sshd -T prints on stock Ubuntu 26.04, without certificates.
+const SSHKeyPolicy = "authenticationmethods any\nrequiredrsasize 1024\nrevokedkeys none\npubkeyacceptedalgorithms ssh-ed25519," +
+	"ecdsa-sha2-nistp256,ecdsa-sha2-nistp384,ecdsa-sha2-nistp521,sk-ssh-ed25519@openssh.com," +
+	"sk-ecdsa-sha2-nistp256@openssh.com,rsa-sha2-512,rsa-sha2-256\n"
+
 // TestKey returns a synthetic SSH public key for parser and initial account tests.
 func TestKey() string {
 	data := append([]byte("\x00\x00\x00\x0bssh-ed25519\x00\x00\x00\x20"), make([]byte, 32)...)
@@ -48,7 +53,6 @@ func Ubuntu() *Fake {
 	f.Script(system.Result{Code: 1, Err: "User dev is not allowed to run sudo on this host."},
 		"sudo", "-n", "-l", "-U", "dev")
 	script("port 22\npermitrootlogin prohibit-password\npasswordauthentication no\n"+
-		"authorizedkeysfile .ssh/authorized_keys\npubkeyauthentication yes\nauthenticationmethods any\n",
-		"sshd", "-T", "-C", "user=root")
+		"authorizedkeysfile .ssh/authorized_keys\npubkeyauthentication yes\n"+SSHKeyPolicy, system.RootSSH()...)
 	return f
 }

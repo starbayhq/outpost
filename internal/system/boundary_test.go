@@ -290,6 +290,7 @@ func TestDeveloperTestExpressions(t *testing.T) {
 		{"test", "-w", h, "-a", "-x", h, "-a", "!", "-e", h + "/missing"},
 		{"test", "-d", h, "-a", "-O", h, "-a", "-x", h, "-a", "-w", h},
 		{"test", "-f", child, "-a", "-O", child, "-a", "-r", child, "-a", "-s", child},
+		{"test", "-f", child, "-a", "-r", child, "-a", "-s", child},
 	} {
 		f.File(child, "fixture", u.UID, 0600)
 		if r := ro.DevQuery(u, argv...); r.Code != 0 {
@@ -311,7 +312,7 @@ func TestDeveloperTestExpressions(t *testing.T) {
 			}
 		}
 	}
-	if len(f.Calls) != 4 {
+	if len(f.Calls) != 5 {
 		t.Fatal("rejected vector reached host", f.Calls)
 	}
 	f.Account("dev", u.UID+1, h, "/bin/bash")

@@ -36,6 +36,9 @@ func FailedUnits() []string {
 	return []string{"systemctl", "show", "--property=NFailedUnits", "--value", "--no-pager"}
 }
 
+// RootSSH requests sshd's effective settings for a root login.
+func RootSSH() []string { return []string{"sshd", "-T", "-C", "user=root"} }
+
 // FilterChains requests chain metadata without rules, addresses or counters.
 func FilterChains() []string { return []string{distro.NFT, "--json", "list", "chains"} }
 
@@ -44,7 +47,7 @@ func allowedQuery(argv []string) bool {
 		slices.Equal(argv, AptPending()) || slices.Equal(argv, FailedUnits()) || slices.Equal(argv, FilterChains()) ||
 		len(argv) == 1 && (argv[0] == distro.IPTablesSave || argv[0] == distro.IP6TablesSave) ||
 		slices.Equal(argv, []string{"systemctl", "is-system-running"}) ||
-		slices.Equal(argv, []string{"sshd", "-T", "-C", "user=root"}) ||
+		slices.Equal(argv, RootSSH()) ||
 		len(argv) == 5 && slices.Equal(argv[:4], []string{"sudo", "-n", "-l", "-U"}) && accountName.MatchString(argv[4])
 }
 

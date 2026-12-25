@@ -8,6 +8,7 @@ import (
 	"errors"
 	"io"
 	"io/fs"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -173,7 +174,7 @@ func DiskStats(s Facts, path string) (uint64, int, int, error) {
 // NewReadOnly exposes only Facts and enforces the query policy before forwarding calls.
 func NewReadOnly(s Facts) Facts { return readOnly{Facts: s} }
 
-// ReportFacts shares package observations and protected home entry checks within one report.
+// ReportFacts shares package and sshd observations and protected home entry checks within one report.
 func ReportFacts(s Facts) Facts { return readOnly{Facts: s, observations: new(sync.Map)} }
 
 type readOnly struct {
@@ -185,7 +186,7 @@ type readOnly struct {
 
 // Query checks the invocation's read policy before forwarding argv.
 func (s readOnly) Query(argv ...string) Result {
-	if s.observations != nil && packageQuery(argv) {
+	if s.observations != nil && (packageQuery(argv) || slices.Equal(argv, RootSSH())) {
 		key := strings.Join(argv, "\x00")
 		if r, ok := s.observations.Load(key); ok {
 			return r.(Result)

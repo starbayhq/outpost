@@ -38,6 +38,7 @@ Starbay Outpost follows the engineering decisions below. **Owner** marks a produ
 | Fix the umask at `022` | Reviewed | A restrictive mask left a tool directory unreadable to the developer. A fixed mask makes creation modes independent of the caller's shell |
 | Print the exact starter or refuse the preview | Reviewed | Operators can redirect `init --print` into a configuration file. If redaction would alter that file, exit 2 with an explanation on stderr and leave stdout empty. [Starter configuration](cli.md#init) |
 | Ignore hangup during apply | Reviewed | Apply ignores `SIGHUP` and `SIGPIPE`. Ctrl-C or `SIGTERM` cancels the run. A child can still fail on disconnected I/O. If progress output fails, apply stops. Reconnect and inspect the machine before retrying. |
+| Count only root keys that sshd accepts alone | Adopted | The SSH baseline turns passwords off, so a key that `sshd` ignores must not count as a way in. An unknown setting, a revocation list or a user or group rule leaves SSH unchanged. [Key checks](security.md#initial-ssh-keys) |
 
 See [architecture](architecture.md), [CLI](cli.md), and [workbench pins](workbench.md).
 

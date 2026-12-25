@@ -76,6 +76,9 @@ func TestExistingAccountKeyPath(t *testing.T) {
 		setup         func(*systemtest.Fake)
 	}{
 		{"present", "", func(*systemtest.Fake) {}},
+		{"directory", "unavailable", func(f *systemtest.Fake) { f.Dir(key, 1000, 0700); f.Nodes[key].Data = "entries" }},
+		{"unreadable", "unavailable", func(f *systemtest.Fake) { f.Nodes[key].UID, f.Nodes[key].Mode = 0, 0600 }},
+		{"root-owned but readable", "", func(f *systemtest.Fake) { f.Nodes[key].UID, f.Nodes[key].Mode = 0, 0644 }},
 		{"empty", "missing_or_empty", func(f *systemtest.Fake) { f.Nodes[key].Data = "" }},
 		{"missing directory", "missing_or_empty", func(f *systemtest.Fake) {
 			delete(f.Nodes, key)
@@ -101,12 +104,12 @@ func TestExistingAccountKeyPath(t *testing.T) {
 				}
 				probes++
 				if call.Method != "DevQuery" || call.Args[1] != "test" ||
-					tc.warning == "" && !slices.Equal(call.Args, []string{"dev", "test", "-s", key}) {
+					tc.warning == "" && !slices.Equal(call.Args, []string{"dev", "test", "-f", key, "-a", "-r", key, "-a", "-s", key}) {
 					t.Fatal("unexpected key inspection", call.Method)
 				}
 			}
 			if tc.warning == "" && probes != 1 {
-				t.Fatal("expected one size check for a nonempty key file")
+				t.Fatal("expected one check for a usable key file")
 			}
 		})
 	}

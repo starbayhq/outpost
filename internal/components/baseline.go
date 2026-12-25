@@ -64,13 +64,12 @@ func baseline(cfg config.Config) resources.Component {
 
 const sshUndo = "rm /etc/ssh/sshd_config.d/10-outpost.conf && systemctl try-reload-or-restart " + distro.SSHService
 
-var sshProjection = []string{
-	"sshd", "-T", "-C", "user=root",
+var sshProjection = append(system.RootSSH(),
 	"-o", "PermitRootLogin=prohibit-password",
 	"-o", "PasswordAuthentication=no",
 	"-o", "KbdInteractiveAuthentication=no",
 	"-o", "X11Forwarding=no",
-}
+)
 var sshReload = []string{"systemctl", "try-reload-or-restart", distro.SSHService + ".service"}
 var sshFile = resources.RootFile{
 	Path: "/etc/ssh/sshd_config.d/10-outpost.conf",
@@ -101,7 +100,7 @@ func (baselineSSH) Inspect(f system.Facts) (bool, string, error) {
 		}
 		return false, file.Message, nil
 	}
-	if reason := resources.RootKeyLogin(f); reason != "" {
+	if reason := resources.RootKeyLogin(f, system.RootSSH()); reason != "" {
 		return false, reason + " SSH settings left unchanged.", nil
 	}
 	return true, file.Message + " Root will log in by key only. Password logins and X11 forwarding " +
@@ -111,8 +110,8 @@ func (baselineSSH) Inspect(f system.Facts) (bool, string, error) {
 
 // Apply checks projected authentication, creates the drop-in, then reloads and checks sshd.
 func (baselineSSH) Apply(ctx context.Context, s system.System) error {
-	if r := s.Query(sshProjection...); r.Code != 0 || !hasLine(r.Out, "pubkeyauthentication yes") {
-		return errors.New("sshd projection did not confirm public key authentication. SSH settings left unchanged")
+	if reason := resources.RootKeyLogin(s, sshProjection); reason != "" {
+		return errors.New("the proposed SSH settings do not confirm a root key login. " + reason + " SSH settings left unchanged")
 	}
 	if err := sshFile.Apply(ctx, s); err != nil {
 		return err
@@ -165,7 +164,7 @@ func decimalPort(s string) string {
 
 func sshPorts(f system.Facts) ([]string, string) {
 	const check = "Cannot verify SSH ports. Review sshd -T -C user=root."
-	r := f.Query("sshd", "-T", "-C", "user=root")
+	r := f.Query(system.RootSSH()...)
 	if r.Code != 0 {
 		return nil, check
 	}
@@ -212,8 +211,6 @@ func sshPorts(f system.Facts) ([]string, string) {
 	}
 	return review, ""
 }
-
-func hasLine(text, line string) bool { return strings.Contains("\n"+text+"\n", "\n"+line+"\n") }
 
 type baselineFirewall struct{ ports []string }
 

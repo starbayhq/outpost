@@ -70,9 +70,9 @@ func TestPort(t *testing.T) {
 	f.Package("example-sshd", "1")
 	f.Dir("/etc/ssh/sshd_config.d", 0, 0755)
 	f.File("/root/.ssh/authorized_keys", systemtest.TestKey(), 0, 0600)
-	const ssh = "port 2222\npermitrootlogin prohibit-password\nauthorizedkeysfile .ssh/authorized_keys\npubkeyauthentication yes\n"
+	const ssh = "port 2222\npermitrootlogin prohibit-password\nauthorizedkeysfile .ssh/authorized_keys\npubkeyauthentication yes\n" + systemtest.SSHKeyPolicy
 	f.Script(outpost.Result{Out: ssh}, "sshd", "-T", "-C", "user=root")
-	f.Script(outpost.Result{Out: "pubkeyauthentication yes\n"}, "sshd", "-T", "-C", "user=root",
+	f.Script(outpost.Result{Out: ssh}, "sshd", "-T", "-C", "user=root",
 		"-o", "PermitRootLogin=prohibit-password", "-o", "PasswordAuthentication=no",
 		"-o", "KbdInteractiveAuthentication=no", "-o", "X11Forwarding=no")
 
