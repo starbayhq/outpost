@@ -82,6 +82,20 @@ func (f *timedFollowUps) ExecuteContext(ctx context.Context, argv []string, time
 	return f.Fake.ExecuteContext(ctx, argv, timeout)
 }
 
+// A published file never runs its follow-ups again, so refuse one that cannot run.
+func TestEmptyFollowUpStopsBeforePublication(t *testing.T) {
+	for _, bad := range [][]string{nil, {}, {""}} {
+		r := RootFile{Path: "/etc/webapp/check", Content: "new", Replace: true, Then: [][]string{{"step-one"}, bad}}
+		f := systemtest.New()
+		if pending, _, err := r.Inspect(f); pending || err == nil {
+			t.Fatal("planned an empty follow-up", err)
+		}
+		if err := r.Apply(t.Context(), f); err == nil || len(f.Mutations()) != 0 {
+			t.Fatal("published before refusing the follow-up", err, f.Mutations())
+		}
+	}
+}
+
 func TestOwnedFileFollowUps(t *testing.T) {
 	r := RootFile{Path: "/etc/webapp/check", Content: "new", Mode: 0755, Replace: true,
 		Then: [][]string{{"step-one", "with space"}, {"step-two"}, {"step-three"}}}

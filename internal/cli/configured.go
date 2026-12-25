@@ -28,7 +28,8 @@ func runConfiguredCommand(
 		facts = system.ReportFacts(system.WithQueryContext(s, ctx))
 	}
 	review := o.command == "plan" && o.json && facts.Euid() == 0
-	cfg, trusted, err := loadConfig(facts, o, len(declared.scripts) != 0 || review)
+	cfg, file, err := loadConfig(facts, o, len(declared.scripts) != 0 || review)
+	trusted := file != ""
 	if ctx.Err() != nil {
 		return 0, ctx.Err()
 	}
@@ -40,8 +41,11 @@ func runConfiguredCommand(
 		if err := o.machine.check(facts); err != nil {
 			return err
 		}
-		current, _, err := loadConfig(facts, o, false)
-		if err == nil && current != cfg {
+		current, path, err := loadConfig(facts, o, false)
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		if err == nil && (current != cfg || path != file) {
 			return errors.New("configuration changed before execution")
 		}
 		return err
@@ -67,6 +71,17 @@ func runConfiguredCommand(
 	selected, err := compose(ctx, cfg, extra, o, declared)
 	if err != nil {
 		return 0, err
+	}
+	// --config or a symlink can select a file that an extension also declares.
+	path := file
+	if !trusted {
+		path, err = facts.Resolve(cmp.Or(o.config, paths.Config))
+	}
+	if err == nil {
+		err = resources.CheckDestinations(selected.components, path)
+	}
+	if err != nil {
+		return 0, usage(err.Error())
 	}
 	if err := selected.bindScripts(s, cfg.Developer, &streams, o, trusted); err != nil {
 		return 0, err
@@ -195,50 +210,50 @@ func nextSteps(cfg config.Config, verifyLogin bool) string {
 	return steps
 }
 
-// loadConfig reports whether the executable and the config it read passed the trust checks.
-// Mutations require both. Read-only commands may still inspect resources with probes disabled.
-func loadConfig(s system.Facts, o options, probes bool) (config.Config, bool, error) {
+// loadConfig returns the resolved path it read if that file and the executable passed the
+// trust checks, or an empty path. Mutations require both. Read-only commands may still
+// inspect resources with probes disabled.
+func loadConfig(s system.Facts, o options, probes bool) (config.Config, string, error) {
 	host := platform.Inspect(s)
 	mutation := o.writesUnderLock() || o.command == "secret"
 	if mutation {
 		if err := host.RequireMutation(o.experimental); err != nil {
-			return config.Config{}, false, err
+			return config.Config{}, "", err
 		}
 		if s.Euid() != 0 {
-			return config.Config{}, false,
+			return config.Config{}, "",
 				errors.New(o.command + " requires the root administration session")
 		}
 	} else if !host.Supported(o.experimental) {
-		return config.Config{}, false, apperr.New(apperr.Unsupported, platform.UnsupportedHint)
+		return config.Config{}, "", apperr.New(apperr.Unsupported, platform.UnsupportedHint)
 	}
 
 	path := cmp.Or(o.config, paths.Config)
 	unreadable := "Cannot read the configuration. " +
 		"Run " + paths.Command + " init or choose a readable --config path."
-	trusted := false
+	trusted := ""
 	if mutation || probes {
 		exe, exeErr := trust.Running(s)
 		file, fileErr := trust.Check(s, path)
-		trusted = exeErr == nil && fileErr == nil && exe.Trusted && file.Trusted
 		switch {
-		case trusted:
-			path = file.Path
+		case exeErr == nil && fileErr == nil && exe.Trusted && file.Trusted:
+			path, trusted = file.Path, file.Path
 		case mutation && (exeErr != nil || !exe.Trusted):
-			return config.Config{}, false, errors.New(o.command +
+			return config.Config{}, "", errors.New(o.command +
 				" requires an installed executable under trusted root-owned directories")
 		case mutation && fileErr != nil:
-			return config.Config{}, false, usage(unreadable)
+			return config.Config{}, "", usage(unreadable)
 		case mutation:
-			return config.Config{}, false, errors.New("untrusted configuration: " + file.Reason)
+			return config.Config{}, "", errors.New("untrusted configuration: " + file.Reason)
 		}
 	}
 	data, err := s.ReadFile(path)
 	if err != nil {
-		return config.Config{}, false, usage(unreadable)
+		return config.Config{}, "", usage(unreadable)
 	}
 	cfg, err := config.Parse(data)
 	if err != nil {
-		return cfg, false, usage(err.Error())
+		return cfg, "", usage(err.Error())
 	}
 	return cfg, trusted, nil
 }

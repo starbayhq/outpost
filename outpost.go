@@ -134,6 +134,9 @@ type Facts = system.Facts
 // System adds filesystem changes and root and developer commands to Facts for Apply.
 type System = system.System
 
+// File describes one entry returned by Lstat, such as its mode, owner and link count.
+type File = system.File
+
 // User identifies a host account by name, UID, GID, home directory and login shell.
 type User = system.User
 

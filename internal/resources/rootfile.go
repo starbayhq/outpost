@@ -155,6 +155,9 @@ func (r RootFile) inspect(f system.Facts) (fileMatch, string, error) {
 	if len(r.Content) > system.InspectionLimit {
 		return exact, r.Path, errors.New("desired file exceeds inspection limit")
 	}
+	if slices.ContainsFunc(r.Then, func(argv []string) bool { return len(argv) == 0 || argv[0] == "" }) {
+		return exact, r.Path, errors.New("empty follow-up command")
+	}
 	if v := r.Validation; v != nil && (v.Candidate == r.Path || !system.ValidTarget(v.Candidate) ||
 		len(v.Command) < 2 || !system.ValidTarget(v.Command[0]) || !slices.Contains(v.Command[1:], v.Candidate)) {
 		return exact, r.Path, errors.New("invalid validation command or candidate path")

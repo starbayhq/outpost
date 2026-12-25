@@ -140,6 +140,9 @@ func TestActualExtensionNameValidation(t *testing.T) {
 	}
 }
 
+// Its value-receiver ID would panic on a nil pointer.
+type nilResource struct{ outpost.Resource }
+
 func TestIncompleteDeclarationsFailOffline(t *testing.T) {
 	for _, tc := range []struct {
 		name    string
@@ -149,7 +152,8 @@ func TestIncompleteDeclarationsFailOffline(t *testing.T) {
 		{"factory", nil, "factory"},
 		{"resource", component(nil), "resource"},
 		{"guarded resource", component(outpost.Unless(nil, outpost.NeedsRoot)), "resource"},
-		{"script", component((*outpost.Script)(nil)), "script"},
+		{"script", component((*outpost.Script)(nil)), "resource"},
+		{"typed nil", component((*nilResource)(nil)), "resource"},
 		{"guard", component(outpost.WaitFor(job("operation"), nil)), "guard"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -210,6 +214,10 @@ func TestConfiguredScriptCatalog(t *testing.T) {
 		{"changed and dropped", apply, both, []outpost.Resource{changed}, differs},
 		{"duplicate file", apply, nil, []outpost.Resource{file, file}, "conflicting file declarations for " + jobPath + ": demo/file:" + jobPath + " and demo/file:" + jobPath},
 		{"script path", apply, one, []outpost.Resource{op, outpost.Unless(file, outpost.NeedsRoot)}, "conflicting file declarations for " + jobPath + ": demo/job and demo/file:" + jobPath},
+		{"lock", apply, nil, []outpost.Resource{outpost.OwnedFile(paths.ApplyLock, "", 0644)}, "demo/file:" + paths.ApplyLock + " declares " + paths.ApplyLock + ", which Outpost manages itself"},
+		{"guarded log", apply, nil, []outpost.Resource{outpost.Unless(outpost.RootFile(paths.Logs+"/apply.log", ""), outpost.NeedsRoot)}, "demo/root-file:" + paths.Logs + "/apply.log declares " + paths.Logs + "/apply.log, which Outpost manages itself"},
+		{"attempt record", apply, one, []outpost.Resource{op, outpost.OwnedFile(paths.StateDir+"/last-demo.job", "", 0644)}, "demo/file:" + paths.StateDir + "/last-demo.job declares " + paths.StateDir + "/last-demo.job, which Outpost manages itself"},
+		{"configuration", apply, nil, []outpost.Resource{outpost.OwnedFile(paths.Config, "", 0644)}, "demo/file:" + paths.Config + " declares " + paths.Config + ", which Outpost manages itself"},
 		{"launcher", apply, nil, []outpost.Resource{outpost.RootFile("/usr/local/bin/mise", "")}, "conflicting file declarations for /usr/local/bin/mise: workbench/tool:mise and demo/root-file:/usr/local/bin/mise"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -229,6 +237,24 @@ func TestConfiguredScriptCatalog(t *testing.T) {
 				t.Fatalf("stdout=%q stderr=%q writes=%v", out, diag, f.Mutations())
 			}
 		})
+	}
+}
+
+// The configuration can also be selected with --config or through a link.
+func TestSelectedConfigurationIsReserved(t *testing.T) {
+	const target = "/etc/example/outpost.toml"
+	factory := func(outpost.Config) outpost.Component {
+		return outpost.Component{Name: "demo", Resources: []outpost.Resource{outpost.OwnedFile(target, "", 0644)}}
+	}
+	for _, args := range [][]string{{"apply", "--yes", "--config", target}, {"plan", "--config", "/etc/link.toml"}, {"apply", "--yes"}} {
+		f := testsupport.Workbench()
+		f.File(target, f.Nodes[paths.Config].Data, 0, 0644)
+		f.Link("/etc/link.toml", target)
+		f.Link(paths.Config, target)
+		_, diag := scriptCLI(t, f, factory, 2, args...)
+		if !strings.Contains(diag, "demo/file:"+target+" declares "+target+", which Outpost manages itself") || len(f.Mutations()) != 0 {
+			t.Fatalf("%v: %q, writes %v", args, diag, f.Mutations())
+		}
 	}
 }
 

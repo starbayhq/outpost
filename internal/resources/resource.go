@@ -7,9 +7,11 @@ import (
 	"context"
 	"fmt"
 	"slices"
+	"strings"
 	"unicode/utf8"
 
 	"github.com/starbayhq/outpost/internal/output"
+	"github.com/starbayhq/outpost/internal/paths"
 	"github.com/starbayhq/outpost/internal/system"
 )
 
@@ -24,13 +26,17 @@ type Resource interface {
 	Apply(context.Context, system.System) error
 }
 
-// CheckDestinations rejects overlapping file declarations even behind guards.
-// Guard results can change between inspections.
-func CheckDestinations(components []Component) error {
+// CheckDestinations rejects overlapping file declarations and Outpost's own state, even behind guards.
+// Guard results can change between inspections. Config is the resolved configuration path in use.
+func CheckDestinations(components []Component, config string) error {
 	owners := make(map[string]string)
 	for _, c := range components {
 		for _, r := range c.Resources {
 			for _, path := range filePaths(r) {
+				if path == config || path == paths.Config || path == paths.ApplyLock ||
+					strings.HasPrefix(path, paths.StateDir+"/last-") || strings.HasPrefix(path, paths.Logs+"/") {
+					return fmt.Errorf("%s declares %s, which Outpost manages itself", r.ID(), path)
+				}
 				if owner, ok := owners[path]; ok {
 					return fmt.Errorf("conflicting file declarations for %s: %s and %s", path, owner, r.ID())
 				}

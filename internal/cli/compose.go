@@ -13,6 +13,7 @@ import (
 	"github.com/starbayhq/outpost/internal/components"
 	"github.com/starbayhq/outpost/internal/config"
 	"github.com/starbayhq/outpost/internal/output"
+	"github.com/starbayhq/outpost/internal/paths"
 	"github.com/starbayhq/outpost/internal/resources"
 	"github.com/starbayhq/outpost/internal/system"
 )
@@ -142,7 +143,7 @@ func compose(
 			result.inspection = result.components[i : i+1]
 		}
 	}
-	if err := resources.CheckDestinations(result.components); err != nil {
+	if err := resources.CheckDestinations(result.components, paths.Config); err != nil {
 		return composition{}, usage(err.Error())
 	}
 	// Optional components can be empty until the configured pass.

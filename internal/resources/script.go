@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"reflect"
 	"regexp"
 	"slices"
 	"strconv"
@@ -67,13 +68,10 @@ func BindScript(
 		guards = append(guards, w.guard)
 		r = w.Resource
 	}
-	if r == nil {
+	if v := reflect.ValueOf(r); !v.IsValid() || v.Kind() == reflect.Pointer && v.IsNil() {
 		return nil, fmt.Errorf("missing resource in component %q", component)
 	}
 	if p, ok := r.(*Script); ok {
-		if p == nil {
-			return nil, fmt.Errorf("missing script in component %q", component)
-		}
 		r = *p
 	}
 	declaration, ok := r.(Script)
@@ -133,10 +131,6 @@ func (s Script) Inspect(f system.Facts) (bool, string, error) {
 	result, err := s.describe(f)
 	return result.Pending || result.Attention, result.Message, err
 }
-
-// Attention reports whether the most recent status inspection found no actionable work.
-// It distinguishes status-only attention when Inspect returned true.
-func (s Script) Attention() bool { return s.command == "status" && !s.applyPending }
 
 // Recheck inspects a pending item with the apply context, including its command log for probes.
 func Recheck(ctx context.Context, r Resource, f system.Facts) (Inspection, error) {
@@ -245,7 +239,6 @@ type scriptBinding struct {
 	action, probe system.ScriptCall
 	command       string
 	newDeveloper  string
-	applyPending  bool
 	files         []RootFile
 	guards        []guard
 }
@@ -353,7 +346,6 @@ func (s Script) evaluate(
 	if ctx == nil {
 		ctx = s.ctx
 	}
-	s.applyPending = false
 	for _, g := range s.guards {
 		reason, err := g.check(f)
 		if ctx.Err() != nil {
@@ -414,7 +406,6 @@ func (s Script) evaluate(
 			result.Brief += setupHint
 		}
 	}
-	s.applyPending = result.Pending
 	return result, nil
 }
 
