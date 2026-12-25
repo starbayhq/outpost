@@ -184,7 +184,7 @@ func TestCommandLogPreservesArgvAndRedactsPaths(t *testing.T) {
 		{"path assignment", []string{"test", "-f", "/home/dev/token=" + marker + "/bin"},
 			`["test" "-f" "/home/dev/token=[redacted]`, ""},
 		{"comma after assignment", []string{"check", "--token=," + marker, "after"},
-			`["check" "--token=,public-fixture" "after"]`, ""},
+			`["check" "--token=[redacted] "after"]`, ""},
 		{"URL with tab", []string{"check", "https://dev:\t" + marker + "@example.com", "after"},
 			`["check" "https://[redacted]@example.com" "after"]`, ""},
 		{"scheme ending in space", []string{"check", "Bearer ", "--api-key", "public fixture", "after"},
@@ -208,7 +208,9 @@ func TestCommandLogPreservesArgvAndRedactsPaths(t *testing.T) {
 		{"escaped token", []string{"check", "-token", "a \"b\"\\c\n", "after"},
 			`["check" "-token" "[redacted]" "after"]`, ""},
 		{"assignment with spaces", []string{"check", "token=a b", "after"},
-			`["check" "token=[redacted] b" "after"]`, ""},
+			`["check" "token=[redacted] "after"]`, ""},
+		{"assignment with a line break and quotes", []string{"check", "--api-key=a \"b\"\n" + marker, "after"},
+			`["check" "--api-key=[redacted] "after"]`, ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var b, terminal bytes.Buffer
@@ -240,8 +242,8 @@ func TestCommandLogWriteErrors(t *testing.T) {
 func TestApplyRedactsCommandArguments(t *testing.T) {
 	const marker = "public-fixture"
 	argv := []string{"check", "--token", marker + " with\nspace", "token=a b", "", "next\nline"}
-	const record = `["check" "--token" "[redacted]" "token=[redacted] b" "" "next\nline"]`
-	const finish = `["finish" "--password=[redacted] with space" "with space"]`
+	const record = `["check" "--token" "[redacted]" "token=[redacted] "" "next\nline"]`
+	const finish = `["finish" "--password=[redacted] "with space"]`
 	r := resources.RootFile{Path: "/etc/example/check", Replace: true, Then: [][]string{
 		slices.Clone(argv), {"finish", "--password=" + marker + " with space", "with space"},
 	}}

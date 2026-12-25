@@ -3,6 +3,7 @@ package output
 import (
 	"fmt"
 	"regexp"
+	"slices"
 	"strings"
 	"unicode"
 )
@@ -50,6 +51,11 @@ func hasCredential(lower string) bool {
 
 // QuoteCommand quotes argv, masks values after sensitive options, and filters the line.
 func QuoteCommand(argv []string) string {
+	argv = slices.Clone(argv)
+	for i, arg := range argv {
+		// The rest of this argument is one value, even when it contains spaces.
+		argv[i] = wholeAssignment.ReplaceAllString(arg, "${1}"+mask)
+	}
 	line := fmt.Sprintf("%q", argv)
 	line = quotedOption.ReplaceAllString(line, `${1}"`+mask+`"`)
 	return Redact(line)
@@ -69,6 +75,8 @@ var (
 	beforeValue = regexp.MustCompile(`(?i)(--` + sensitive + `|\b(?:` + scheme + `))` + control + `(?:[\w.-]+[ \t]*[:=][ \t]*)?([^\s=:])`)
 	beforeName  = regexp.MustCompile(`(?i)(\w)` + control +
 		`((?:` + headerName + `)[ \t]*:|(?:` + scheme + `)[ \t]|ssh-|ecdsa-|sk-|gh[pousr]_|github_pat_)`)
+
+	wholeAssignment = regexp.MustCompile(`(?s)^(` + sensitive + `=).+$`)
 
 	quotedOption  = regexp.MustCompile(`("--?` + sensitive + `" )"(?:\\.|[^"\\])*"`)
 	privateKey    = regexp.MustCompile(`(?s)-----BEGIN [A-Z0-9 -]*PRIVATE KEY-----.*?(?:-----END [A-Z0-9 -]*PRIVATE KEY-----|$)`)
