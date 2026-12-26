@@ -14,7 +14,7 @@ The example explicitly includes one new file. Omit that argument for tracked cha
 
 - The Git bundle holds `HEAD` and its history, the staged tree and the working tree. A linked worktree works. No commit, stash, ref or index update is made in the source. Use a fresh destination each time.
 - Selected files must be exact relative paths listed as untracked by Git. Ignored files, unselected new files, other branch tips, stashes, remotes, hooks, local configuration and external object stores such as Git LFS are outside this checkpoint. Git trees store file contents, symbolic links and executable bits. They exclude empty directories, permissions beyond the executable bit and timestamps.
-- Resolve conflicts first. Use a full checkout without submodules, split indexes, intent-to-add, skip-worktree or assume-unchanged entries. The helper refuses unsupported index states. It detects some concurrent changes, but cannot freeze a live filesystem.
+- Finish any merge, rebase, cherry-pick, revert, patch application or bisect first. A clean index during one of these operations can hide commits outside `HEAD`. The helper refuses an in-progress operation. Use a full checkout without submodules, split indexes, intent-to-add, skip-worktree or assume-unchanged entries. The helper refuses unsupported index states. It detects some concurrent changes, but cannot freeze a live filesystem.
 
 ## Prove recovery
 

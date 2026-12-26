@@ -50,6 +50,14 @@ def save(target, files):
     common = Path(os.fsdecode(git('rev-parse', '--path-format=absolute', '--git-common-dir')[:-1]))
     if target.parent.resolve().is_relative_to(common.resolve()) or any(metadata.glob('sharedindex.*')):
         sys.exit('Keep bundles outside Git storage and use a checkout without a split index.')
+    # A clean index can still be midway through replaying or combining commits.
+    def check_operation():
+        for marker in ('MERGE_HEAD', 'CHERRY_PICK_HEAD', 'REVERT_HEAD', 'rebase-merge',
+                       'rebase-apply', 'sequencer', 'BISECT_LOG'):
+            if os.path.lexists(metadata / marker):
+                sys.exit('Git operation in progress. Finish it before saving a checkpoint.')
+
+    check_operation()
     head = git('rev-parse', '--verify', 'HEAD')
     changes = ('diff', '--cached', '--no-renames', '--name-status', '-z')
     if git(*changes, '--ita-visible-in-index') != git(*changes, '--ita-invisible-in-index'):
@@ -92,6 +100,7 @@ def save(target, files):
         if git('rev-parse', '--verify', 'HEAD') != head or git('ls-files', '-v', '--stage', '-z') != index:
             sys.exit('The checkout changed during capture. Pause other writers and try again.')
         checksum = digest(bundle)
+        check_operation()
         os.link(bundle, target)
     print('SHA256', checksum)
     print('Untracked files included:', len(selected), 'omitted:', len(others - selected))

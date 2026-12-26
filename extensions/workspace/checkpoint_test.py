@@ -50,6 +50,25 @@ def exercise(fmt):
     git('update-ref', 'HEAD', head)
     linked = tmp / 'source linked'
     git('worktree', 'add', '-q', '--detach', str(linked))
+    # These operations can have a clean index even when HEAD does not
+    # include all the commits at stake. Use the linked worktree's metadata.
+    identity = ('-c', 'user.name=dev', '-c', 'user.email=dev@example.com')
+    tip = git(*identity, 'commit-tree', tree, '-p', head, '-m', 'second').strip()
+    paused = tmp / 'paused.bundle'
+    git(*identity, 'merge', '--no-ff', '--no-commit', tip, cwd=linked)
+    assert not git('status', '--porcelain', cwd=linked)
+    assert b'in progress' in check('save', paused, cwd=linked, fail=True)
+    git('merge', '--abort', cwd=linked)
+    try:
+        git(*identity, 'rebase', '--root', '--exec', 'false', tip, cwd=linked)
+    except subprocess.CalledProcessError:
+        assert not git('status', '--porcelain', cwd=linked)
+        assert b'in progress' in check('save', paused, cwd=linked, fail=True)
+        git('rebase', '--abort', cwd=linked)
+    else:
+        raise AssertionError('rebase did not pause')
+    assert not paused.exists()
+    git('switch', '-q', '--detach', head, cwd=linked)
     (linked / 'readme').write_bytes(b'index')
     (linked / 'script').write_text('executable')
     (linked / 'script').chmod(0o755)
