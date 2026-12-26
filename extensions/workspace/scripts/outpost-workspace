@@ -1,0 +1,240 @@
+#!/usr/bin/python3 -ISB
+"""Inspect the calling developer's processes and Git worktrees."""
+import getopt
+import json
+import os
+from pathlib import Path
+import re
+import signal
+import subprocess
+import sys
+import time
+
+usage = 'Usage: outpost-workspace [--json] [--port PORT] [DIRECTORY]'
+tools = {'node', 'bun', 'deno', 'esbuild', 'ruby', 'java', 'go', 'compile', 'make',
+         'cargo', 'rustc', 'cc1', 'cc1plus', 'clang', 'ninja', 'cmake', 't3', 'codex'}
+git_env = {'PATH': '/usr/bin:/bin', 'HOME': '/dev/null', 'LC_ALL': 'C',
+           'GIT_CONFIG_GLOBAL': '/dev/null', 'GIT_CONFIG_NOSYSTEM': '1',
+           'GIT_ALLOW_PROTOCOL': '', 'GIT_NO_LAZY_FETCH': '1', 'GIT_TERMINAL_PROMPT': '0'}
+
+
+def worktrees(directory):
+    # No status, diff, index refresh, external filters or remote queries.
+    def expired(*_):
+        raise TimeoutError
+
+    cmd = ['/usr/bin/git', '--no-pager', '--no-optional-locks', '-c', 'core.fsmonitor=false',
+           '-c', 'core.hooksPath=/dev/null', 'worktree', 'list', '--porcelain', '-z']
+    with subprocess.Popen(cmd, cwd=directory, env=git_env, stdin=subprocess.DEVNULL,
+                          stderr=subprocess.DEVNULL, stdout=subprocess.PIPE) as git:
+        previous = signal.signal(signal.SIGALRM, expired)
+        signal.alarm(5)
+        try:
+            data = git.stdout.read(1048577)
+            if len(data) > 1048576 or git.wait() or not data.endswith(b'\0\0'):
+                raise ValueError
+        finally:
+            signal.alarm(0)
+            signal.signal(signal.SIGALRM, previous)
+            if git.poll() is None:
+                git.kill()
+
+    roots = {}
+    for number, record in enumerate(data[:-2].split(b'\0\0'), 1):
+        path, *fields = record.split(b'\0')
+        root = os.fsdecode(path.removeprefix(b'worktree '))
+        if number > 512 or not path.startswith(b'worktree /') or root in roots:
+            raise ValueError
+        flags = {field.partition(b' ')[0] for field in fields}
+        roots[root] = dict(id=number, main=number == 1, selected=False, locked=b'locked' in flags,
+                           prunable=b'prunable' in flags, busy_pids=set())
+    selected = owner(roots, os.path.realpath(directory))
+    if selected is None:
+        raise ValueError
+    selected['selected'] = True
+    return roots
+
+
+def owner(roots, path, pid=None):
+    # Prefer the innermost worktree, but protect occupied ancestors as well.
+    closest = None
+    while roots and path.startswith('/'):
+        if path in roots:
+            closest = closest or roots[path]
+            if pid is not None:
+                roots[path]['busy_pids'].add(pid)
+        path = path.rpartition('/')[0]
+    return closest
+
+
+def sockets(proc, port, partial):
+    listeners = {}
+    for family in ('tcp', 'tcp6'):
+        try:
+            with (proc / 'net' / family).open() as rows:
+                if not next(rows, None):
+                    raise ValueError
+                for n, row in enumerate(rows):
+                    if n >= 32768:
+                        raise ValueError
+                    fields = row.split()
+                    if fields[3] != '0A':
+                        continue
+                    local = int(fields[1].split(':')[1], 16)
+                    own = int(fields[7]) == os.getuid()
+                    if local == port or port is None and own:
+                        listeners[f'socket:[{fields[9]}]'] = (local, family)
+        except (OSError, ValueError, IndexError):
+            partial.add(family)
+    return listeners
+
+
+def suspected(process, removed):
+    if removed:
+        return 'working directory removed'
+    # A daemon, a service or a process adopted by init alone is weak evidence.
+    fields = (process / 'stat').read_bytes().rsplit(b') ', 1)[1].split()
+    parent, group, session, tty = map(int, fields[1:5])
+    age = time.clock_gettime(time.CLOCK_BOOTTIME) - int(fields[19]) / os.sysconf('SC_CLK_TCK')
+    if parent != 1 or tty or age < 3600 or group == int(process.name) or session == int(process.name):
+        return
+    for pid in (group, session):
+        try:
+            (process.parent / str(pid)).stat()
+            return
+        except FileNotFoundError:
+            pass
+    groups = (process / 'cgroup').read_bytes().strip().split(b'/')
+    if not any(g.endswith(b'.service') and not g.startswith(b'user@') for g in groups):
+        return 'age >= 1h, parent PID 1, no terminal, group and session leaders gone'
+
+
+def processes(proc, roots, listeners, partial):
+    owners = {}
+    workers = []
+    remaining = 65536
+    try:
+        with os.scandir(proc) as entries:
+            for n, entry in enumerate(entries):
+                if n >= 16384:
+                    partial.add('process limit')
+                    break
+                if not entry.name.isdigit() or int(entry.name) == os.getpid():
+                    continue
+                pid = int(entry.name)
+                process = proc / entry.name
+                try:
+                    if entry.stat().st_uid != os.getuid():
+                        continue
+                    cwd = os.readlink(process / 'cwd')
+                    removed = cwd.endswith(' (deleted)') and (process / 'cwd').stat().st_nlink == 0
+                    tree = owner(roots, cwd.removesuffix(' (deleted)') if removed else cwd, pid)
+                    exe = os.readlink(process / 'exe').removesuffix(' (deleted)')
+                    owner(roots, exe, pid)
+                    name = os.path.basename(exe)
+                    tool = 'python' if re.fullmatch(r'python3(\.\d+)?', name) else name if name in tools else 'other'
+                    identity = dict(pid=pid, tool=tool, worktree=tree and tree['id'])
+                    with os.scandir(process / 'fd') as files:
+                        for fd in files:
+                            if not remaining:
+                                partial.add('descriptor limit')
+                                break
+                            remaining -= 1
+                            try:
+                                link = os.readlink(fd.path)
+                            except FileNotFoundError:
+                                continue
+                            if link in listeners:
+                                owners.setdefault(link, {})[pid] = identity
+                            elif link.startswith('/'):
+                                owner(roots, link.removesuffix(' (deleted)'), pid)
+                    if tree and tool != 'other' and (reason := suspected(process, removed)):
+                        workers.append(dict(**identity, reason=reason))
+                except FileNotFoundError:
+                    if process.exists():
+                        partial.add('process details')
+                except (OSError, IndexError, ValueError):
+                    partial.add('process details')
+    except OSError:
+        partial.add('process list')
+    return owners, sorted(workers, key=lambda row: row['pid'])
+
+
+def report(directory, port=None, proc=Path('/proc')):
+    partial = set()
+    try:
+        roots = worktrees(directory)
+    except (OSError, ValueError):
+        partial.add('Git worktrees')
+        roots = {}
+    listeners = sockets(proc, port, partial)
+    owners, workers = processes(proc, roots, listeners, partial)
+    rows = []
+    for link, (local, family) in listeners.items():
+        if link not in owners:
+            partial.add('listener owner')
+            rows.append(dict(port=local, family=family, pid=None, tool=None, worktree=None))
+        else:
+            for identity in owners[link].values():
+                rows.append(dict(port=local, family=family, **identity))
+    rows.sort(key=lambda row: (row['port'], row['family'], row['pid'] or 0))
+    for tree in roots.values():
+        tree['busy_pids'] = sorted(tree['busy_pids'])
+        tree['review'] = tree['prunable'] and not (partial or tree['main'] or tree['selected']
+                                                  or tree['locked'] or tree['busy_pids'])
+    return dict(listeners=rows, workers=workers, worktrees=list(roots.values()), partial=sorted(partial))
+
+
+def display(result):
+    def identity(row):
+        if not row['pid']:
+            return 'owner unavailable'
+        return f"PID {row['pid']} {row['tool']}  worktree {row['worktree'] or '?'}"
+
+    if result['partial']:
+        print('Partial evidence for', ', '.join(result['partial']))
+    print(f"TCP listeners ({len(result['listeners'])})")
+    for row in result['listeners']:
+        print(f"  {row['family']} {row['port']}  {identity(row)}")
+    print(f"Suspected abandoned workers ({len(result['workers'])})")
+    for row in result['workers']:
+        print(f"  {identity(row)}  {row['reason']}")
+    print('Worktrees in Git order')
+    for tree in result['worktrees']:
+        flags = [key for key in ('main', 'selected', 'locked', 'prunable') if tree[key]]
+        if tree['busy_pids']:
+            flags.append('busy PIDs ' + ','.join(map(str, tree['busy_pids'])))
+        if tree['review']:
+            flags.append('review metadata')
+        print(f"  {tree['id']}  {'  '.join(flags) or 'no activity observed'}")
+    print('Check ownership and local changes before acting. No cleanup performed.')
+
+
+def main(args):
+    if not os.getuid() or os.getuid() != os.geteuid():
+        sys.exit('Run outpost-workspace as the developer.')
+    if args == ['--help']:
+        print(usage)
+        return
+    try:
+        options, paths = getopt.getopt(args, '', ['json', 'port='])
+        opts = dict(options)
+        if len(paths) > 1 or len(options) != len(opts):
+            raise ValueError
+        port = opts.get('--port')
+        if port is not None and (not re.fullmatch('[1-9][0-9]{0,4}', port) or int(port) > 65535):
+            raise ValueError
+        directory = paths[0] if paths else '.'
+        if not os.path.isdir(directory):
+            raise ValueError
+    except (getopt.GetoptError, ValueError, OSError):
+        sys.exit(usage)
+    result = report(directory, port and int(port))
+    if '--json' in opts:
+        print(json.dumps(result))
+    else:
+        display(result)
+
+
+if __name__ == '__main__':
+    main(sys.argv[1:])
