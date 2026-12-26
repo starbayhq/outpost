@@ -64,4 +64,9 @@ func TestFreshCloudTranscript(t *testing.T) {
 			t.Fatalf("%v: unexpected stdout\n%s", step.args, out)
 		}
 	}
+	// A clean swap plan and the next doctor report must agree.
+	m := inspectJSON(t, f, []string{"doctor"}, 0, true).Measurements
+	if m["swap_total_kib"] != float64(4194300) || m["swap_free_kib"] != m["swap_total_kib"] {
+		t.Fatalf("swap after apply: total %v, free %v", m["swap_total_kib"], m["swap_free_kib"])
+	}
 }

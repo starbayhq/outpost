@@ -87,7 +87,13 @@ func FreshCloud() *Fake {
 		case slices.Equal(argv, []string{"/usr/sbin/mkswap", "--file", "--size", "4G", "/swapfile"}):
 			f.File("/swapfile", "", 0, 0600)
 		case slices.Equal(argv, []string{"systemctl", "enable", "--now", "swapfile.swap"}):
-			f.Nodes["/proc/swaps"].Data = swapHeader + "/swapfile file 4194300 0 -2\n"
+			const size = "4194300"
+			f.Nodes["/proc/swaps"].Data = swapHeader + "/swapfile file " + size + " 0 -2\n"
+			if mem := f.Nodes[paths.Meminfo]; mem != nil {
+				for _, field := range []string{"SwapTotal", "SwapFree"} {
+					mem.Data = strings.Replace(mem.Data, field+": 0 kB", field+": "+size+" kB", 1)
+				}
+			}
 		}
 		if len(argv) > 8 && argv[0] == "apt-get" && argv[1] == "install" && slices.Contains(argv[8:], "fd-find") {
 			f.File(paths.FDFind, "", 0, 0755)
