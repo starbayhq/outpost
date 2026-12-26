@@ -1,6 +1,6 @@
 # Repository guidelines
 
-Starbay Outpost sets up a fresh Ubuntu server for one developer and checks its health on demand. Projects, tools and terminal sessions live on the server. You can use Outpost from the command line or with a coding agent. It works independently of Starbay Pilot.
+Starbay Outpost lets coding agents prepare and operate one developer’s Ubuntu server on their behalf. Verify the target and the scope of the request, do the authorized work, check the outcome and report remaining decisions. The owner can use the same CLI directly. Outpost works independently of Starbay Pilot.
 
 ## Start with the task
 

@@ -5,21 +5,33 @@
 <p align="center">
   <a href="https://outpost.starbayhq.com/">Website</a> &nbsp; ✦ &nbsp;
   <a href="https://outpost.starbayhq.com/handbook/">Outpost’s Handbook</a> &nbsp; ✦ &nbsp;
-  <a href="#try-it">Try it</a> &nbsp; ✦ &nbsp;
   <a href="#ask-an-agent">Ask an agent</a> &nbsp; ✦ &nbsp;
+  <a href="#try-it">Try it</a> &nbsp; ✦ &nbsp;
   <a href="#quick-start">Quick start</a> &nbsp; ✦ &nbsp;
   <a href="#come-back-to-your-work">Come back to your work</a> &nbsp; ✦ &nbsp;
   <a href="#make-it-yours">Make it yours</a> &nbsp; ✦ &nbsp;
   <a href="#guides">Guides</a>
 </p>
 
-<p align="center">
-  <em>Can you close your laptop and pick up the same shell on another computer?</em>
-</p>
+**Starbay Outpost** gives coding agents the tools to set up and operate an Ubuntu VPS on your behalf. You decide what the agent can change. It inspects the server, does the approved work and checks the result.
 
-**Outpost** sets up and maintains your personal, always-on remote development environment. It is part of the Starbay ecosystem.
+Your projects, tools and running jobs live on the server. Outpost is a single Go program with a command line and structured reports. You can run the same commands yourself. [Set up Rex](#come-back-to-your-work) to return to a shell after disconnecting. A reboot ends the shell.
 
-Your projects and tools live on an Ubuntu server you control. [Set up Rex](#come-back-to-your-work) to leave a shell running when you disconnect. You can come back to it from another computer with a Rex client. A reboot ends the shell. Outpost itself is one Go program you run on demand. You can use it directly or have a coding agent prepare a plan for your approval.
+## Ask an agent
+
+Open this checkout in Codex or Claude Code. You can start before you rent a server.
+
+> Prepare a coding box from the personal starter with Codex and a new dev account. Build and test it locally. Show me the login, shell and network changes. Stop before connecting to a server.
+
+The agent follows [AGENTS.md](AGENTS.md) and keeps your machine details in a [private copy](examples/personal/README.md#copy-and-test-locally). If you proceed, its [operator instructions](examples/personal/AGENTS.md) separate approval to install from approval to apply the live plan. You handle sign-ins and first-time trust decisions. Keep credentials out of chat.
+
+Once the [agent VPS build](docs/agent-vps.md) is installed, you can ask the agent to investigate a busy server.
+
+> Find out which checkout is serving port 3000. Tell me whether there’s room to run the tests alongside it. Leave the current preview running.
+
+Use the [operator skill](.agents/skills/starbay-outpost/SKILL.md) with the installed binary. Invoke it with `$starbay-outpost` in Codex or `/starbay-outpost` in Claude Code. [Use the skill from other projects](docs/workbench.md#publication-and-setup)
+
+## Try it
 
 ```console
 $ starbay-outpost version
@@ -29,8 +41,6 @@ Usage: starbay-outpost init [--developer NAME] [--print]
 
 Create /etc/outpost/config.toml. Use --print for a read-only preview.
 ```
-
-## Try it
 
 Start in a reviewed checkout of `starbayhq/outpost` on Linux or macOS with Go 1.27 or newer. Outpost is in development. Build it from source.
 
@@ -65,16 +75,6 @@ The stock build has five components. The [starter written by init](examples/mini
 | Docker | The starter prepares rootless Docker. Review the system service masks and the developer steps after apply. |
 
 </details>
-
-## Ask an agent
-
-Open this checkout in Codex or Claude Code. You can ask for a proposal before you rent a server.
-
-> Prepare a coding box from the personal starter with Codex and a new dev account. Build and test it locally. Show me the login, shell and network changes. Stop before connecting to a server.
-
-The agent follows [AGENTS.md](AGENTS.md) and keeps your machine details in a [private copy](examples/personal/README.md#copy-and-test-locally). If you decide to install it, follow that copy’s [operator instructions](examples/personal/AGENTS.md). Approve the installation and the live plan separately. Handle sign-ins yourself and keep credentials out of chat.
-
-On a machine you already manage with Outpost, use the [operator skill](.agents/skills/starbay-outpost/SKILL.md) with the installed binary. Invoke it with `$starbay-outpost` in Codex or `/starbay-outpost` in Claude Code. [Use the skill from other projects](docs/workbench.md#publication-and-setup)
 
 ## Quick start
 
@@ -146,8 +146,9 @@ Run `starbay-outpost status -i` to [browse findings](docs/cli.md#interactive-sta
 
 ## Make it yours
 
-Import `github.com/starbayhq/outpost` in a Go program and pass your components to `outpost.Main`. They run after the built-ins. [Build on Outpost](docs/build-on-outpost.md) walks through declaring files, services and scripts. Everything compiles into your binary. The stock CLI loads no extensions or runtime plugins.
+Import `github.com/starbayhq/outpost` in a Go program and pass your components to `outpost.Main`. They run after the built-ins. [Build on Outpost](docs/build-on-outpost.md) walks through declaring files, services and scripts. An [extension](docs/extensions.md) is an optional Go package that supplies components or resources. Choose extensions at build time. The stock CLI uses only built-ins.
 
+- [Agent VPS build](docs/agent-vps.md) combines supervised jobs, workspace diagnostics, private previews, temporary desktops and Git recovery. On amd64 it also runs T3 Code on loopback.
 - [Personal starter](examples/personal/README.md) shares a workspace between two builds. The server build also checks a machine claim and starts the developer’s systemd manager.
 - [Discourse](examples/discourse/README.md) adds the user manager, rootless Docker setup and the `dv` CLI.
 - [Webapp](examples/webapp/) includes an echo operation and a separate check of secret file permissions. Supply secrets through protected standard input. A named `run` records an attempt, even for a read-only action.
@@ -159,7 +160,7 @@ Import `github.com/starbayhq/outpost` in a Go program and pass your components t
 | Understand the defaults | [Product and scope](docs/product.md) · [Workbench](docs/workbench.md) · [Host baseline](docs/baseline.md) |
 | Operate or recover a machine | [Operations and recovery](docs/operations.md) · [CLI and configuration](docs/cli.md) |
 | Automate a reviewed change | [Plan IDs and file-only approval](docs/cli.md#apply) · [JSON reports](docs/cli.md#json-reports) · [Trust model](docs/security.md) |
-| Compile a custom build | [Extension API](docs/build-on-outpost.md) · [Extensions](docs/extensions.md) · [Custom installer](docs/build-on-outpost.md#install-a-custom-binary) |
+| Compile a custom build | [Go API](docs/build-on-outpost.md#public-api) · [Extensions](docs/extensions.md) · [Custom installer](docs/build-on-outpost.md#install-a-custom-binary) |
 | Work on Outpost | [Code tour](docs/code-tour.md) · [Architecture](docs/architecture.md) · [Decisions](docs/decisions.md) · [Porting](docs/porting.md) |
 | Work on the website or handbook | [Build and test the site](website/README.md) · [Write a chapter](website/AUTHORING.md) |
 | Check release readiness | [Testing and release](docs/testing.md) · [Roadmap](docs/roadmap.md) · [Contributing](CONTRIBUTING.md) · [Security policy](SECURITY.md) |
