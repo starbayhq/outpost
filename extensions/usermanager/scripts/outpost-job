@@ -1,5 +1,6 @@
 #!/usr/bin/python3 -ISB
 """Run foreground jobs in the developer's systemd user manager."""
+import json
 import os
 from pathlib import Path
 import re
@@ -8,15 +9,20 @@ import subprocess
 import sys
 import time
 
-usage = """Usage: outpost-job start NAME [--timeout SECONDS] [--memory-mib N] -- COMMAND [ARG...]
-       outpost-job list
+usage = """Usage: outpost-job start NAME [--timeout SECONDS] [--memory-mib N] [--json] -- COMMAND [ARG...]
+       outpost-job list [--json]
        outpost-job limits
-       outpost-job wait NAME [--timeout SECONDS]
-       outpost-job {status|log|stop} NAME"""
+       outpost-job wait NAME [--timeout SECONDS] [--expect-id ID] [--json]
+       outpost-job status NAME [--expect-id ID] [--json]
+       outpost-job log NAME [--expect-id ID]
+       outpost-job stop NAME"""
 name_pattern = r'[a-z0-9][a-z0-9-]{0,62}'
+id_pattern = r'[0-9a-f]{32}'
 all_jobs = 'outpost-job-*.service'
 properties = ('Id,LoadState,Transient,RuntimeDirectory,SyslogIdentifier,ActiveState,SubState,'
               'Result,ExecMainCode,ExecMainStatus,StatusText')
+metrics = 'ExecMainStartTimestampMonotonic,ExecMainExitTimestampMonotonic,MemoryPeak'
+json_command = None
 runtime = f'/run/user/{os.getuid()}'
 root = Path('/sys/fs/cgroup')
 job_errors = {
@@ -28,12 +34,19 @@ job_errors = {
 }
 
 
-def error(message):
+def report(code, **fields):
+    print(json.dumps(dict(schema=1, command=json_command, complete=code != 2, exit_code=code, **fields)))
+    sys.exit(code)
+
+
+def error(message, reason='error', **fields):
     print(message, file=sys.stderr)
+    if json_command:
+        report(2, failure=dict(reason=reason), **fields)
     sys.exit(2)
 
 
-def run(tool, *args, timeout=120):
+def run(tool, *args, timeout=120, attempted_job_id=None):
     # Use the local user bus. Pass only PATH and an explicit TMPDIR to the unit.
     env = {'XDG_RUNTIME_DIR': runtime, 'PATH': os.environ['PATH'], 'LC_ALL': 'C.UTF-8'}
     if tool == 'systemd-run' and os.environ.get('TMPDIR'):
@@ -44,10 +57,11 @@ def run(tool, *args, timeout=120):
     except (OSError, subprocess.SubprocessError):
         # Tool diagnostics can include arguments or another unit's description.
         if tool == 'systemd-run':
-            error('Cannot confirm start. Check the command and look for an existing name in outpost-job list.')
+            error('Cannot confirm start. Check the command and look for an existing name in outpost-job list.',
+                  'start-unconfirmed', attempted_job_id=attempted_job_id)
         if tool == 'journalctl':
             error('Cannot read the user journal.')
-        error('Cannot complete the request. Check the systemd user manager.')
+        error('Cannot complete the request. Check the systemd user manager.', 'manager')
 
 
 def current_group():
@@ -59,7 +73,6 @@ def current_group():
 
 def limits():
     """Sample this process, including constraints shared with sibling work."""
-    import json
     import resource
 
     def number(raw):
@@ -149,6 +162,10 @@ def storage_problem(paths):
     return None
 
 
+def storage_reason(problem):
+    return 'storage-unknown' if problem == 'unknown' else problem
+
+
 def supervise(memory, command):
     import ctypes
     import socket
@@ -175,6 +192,7 @@ def supervise(memory, command):
                 error(job_errors['memory'])
         problem = storage_problem(paths)
         if problem:
+            manager.send(f'STATUS={problem}'.encode())
             error(job_errors[problem])
         try:
             pid = os.posix_spawnp(command[0], command, os.environ, setsigdef=(signal.SIGPIPE, signal.SIGXFSZ))
@@ -221,7 +239,7 @@ def start(name, seconds, memory, args):
         error(usage)
     problem = storage_problem(storage_paths(args[1:]).values())
     if problem:
-        error(job_errors[problem])
+        error(job_errors[problem], storage_reason(problem))
     # Keep agent slice limits. A login scope outside the user manager has no user slice to inherit.
     try:
         with open('/proc/self/cgroup', 'rb') as cgroup:
@@ -230,7 +248,8 @@ def start(name, seconds, memory, args):
         error('Cannot determine the calling process group.')
     # StartTransientUnit rejects occupied names atomically. A random directory
     # avoids handing systemd a pre-existing scratch directory to clean up.
-    scratch = 'outpost-job-' + os.urandom(16).hex()
+    job_id = os.urandom(16).hex()
+    scratch = 'outpost-job-' + job_id
     # Track descendants through the deadline. Keep bulky build files off /run.
     run('systemd-run', '--quiet', '--no-ask-password', f'--unit=outpost-job-{name}.service',
         f'--description=Outpost job {name}', '--service-type=notify', '--remain-after-exit',
@@ -244,7 +263,9 @@ def start(name, seconds, memory, args):
         f'--property=SyslogIdentifier={scratch}', '--property=StandardOutput=journal', '--property=StandardError=inherit',
         *(['--slice-inherit'] if managed else []), *(['--setenv=TMPDIR'] if os.environ.get('TMPDIR') else []),
         *([f'--property=MemoryMax={memory}'] if memory else []),
-        '--', os.path.realpath(__file__), '--guard', str(memory), *args[1:])
+        '--', os.path.realpath(__file__), '--guard', str(memory), *args[1:], attempted_job_id=job_id)
+    if json_command:
+        report(0, name=name, job_id=job_id, state='started')
     print(name, 'started')
 
 
@@ -264,8 +285,50 @@ def state(info):
     error('Unexpected job state.')
 
 
+def failure(result, info):
+    # Keep arbitrary unit properties and command output out of both formats.
+    if result == 'timeout':
+        return dict(reason='timeout'), None
+    if result != 'failed':
+        return None, None
+    text, status = info['StatusText'], info['ExecMainStatus']
+    if info['Result'] == 'oom-kill':
+        return dict(reason='oom-kill'), 'The kernel killed a process in this job for lack of memory.'
+    if text in job_errors:
+        return dict(reason=storage_reason(text)), job_errors[text]
+    if info['Result'] == 'watchdog':
+        return dict(reason='watchdog'), 'The job storage monitor stopped responding.'
+    if re.fullmatch('Signal [1-9][0-9]?', text):
+        return dict(reason='signal', signal=int(text[7:])), text
+    if re.fullmatch('[1-9][0-9]{0,2}', status):
+        if info['ExecMainCode'] == '1':
+            return dict(reason='exit-code', exit_code=int(status)), 'Exit code ' + status
+        if info['ExecMainCode'] in ('2', '3'):
+            return dict(reason='signal', signal=int(status)), 'Signal ' + status
+    return dict(reason='unknown'), None
+
+
+def details(name, result, info):
+    def reading(key):
+        raw = info.get(key, '')
+        if re.fullmatch('[0-9]{1,20}', raw) and int(raw) < (1 << 64) - 1:
+            return int(raw)
+        return None
+
+    # The manager reports monotonic microseconds. Never age a retained result.
+    start = reading('ExecMainStartTimestampMonotonic')
+    end = reading('ExecMainExitTimestampMonotonic')
+    if end == 0 and result in ('starting', 'running', 'stopping'):
+        end = time.monotonic_ns() // 1000
+    duration = (end - start) // 1000 if start and end and end >= start else None
+    return dict(name=name, job_id=info['job_id'], state=result, duration_ms=duration,
+                peak_memory_bytes=reading('MemoryPeak'), failure=failure(result, info)[0])
+
+
 def inspect(unit, timeout=120):
-    data = run('systemctl', '--no-pager', 'show', '--all', '--property=' + properties, unit, timeout=timeout)
+    requested = properties + (',' + metrics if json_command else '')
+    required, allowed = set(properties.split(',')), set(requested.split(','))
+    data = run('systemctl', '--no-pager', 'show', '--all', '--property=' + requested, unit, timeout=timeout)
     if not data and unit == all_jobs:
         return
     blocks = data.decode().rstrip('\n').split('\n\n')
@@ -274,7 +337,7 @@ def inspect(unit, timeout=120):
     for block in blocks:
         rows = block.split('\n')
         info = dict(row.split('=', 1) for row in rows)
-        if len(info) != len(rows) or info.keys() != set(properties.split(',')):
+        if len(info) != len(rows) or not required <= info.keys() <= allowed:
             error('Invalid unit properties.')
         if unit != all_jobs and info['Id'] != unit:
             error('Unit name mismatch.')
@@ -282,30 +345,34 @@ def inspect(unit, timeout=120):
             continue
         # Recognize our scratch setting without requesting descriptions or argv.
         match = re.fullmatch(rf'outpost-job-({name_pattern})\.service', info['Id'])
-        scratch = re.fullmatch('outpost-job-[0-9a-f]{32}', info['RuntimeDirectory'])
+        scratch = re.fullmatch(f'outpost-job-({id_pattern})', info['RuntimeDirectory'])
         if not match or info['Transient'] != 'yes' or not scratch:
             if unit == all_jobs:
                 continue
             error('Name belongs to another service.')
         if info['LoadState'] != 'loaded' or info['SyslogIdentifier'] != info['RuntimeDirectory']:
             error('Invalid job identity.')
+        info['job_id'] = scratch[1]
         yield match[1], info
 
 
-def observe(name, seconds):
+def observe(name, seconds, expected):
     deadline = time.monotonic() + seconds
-    identity, delay = None, .25
+    identity, delay = expected, .25
     while True:
         # Allow a final short query at the end of a wait.
         timeout = min(120, max(1, deadline - time.monotonic())) if seconds else 120
         job = next(inspect(f'outpost-job-{name}.service', timeout), None)
         if not job:
+            if json_command:
+                report(3, name=name, job_id=None, state='missing')
             print(name, 'missing')
             sys.exit(3)
         _, info = job
-        if identity and info['RuntimeDirectory'] != identity:
-            error('Job name was reused while waiting. Check outpost-job list.')
-        identity = info['RuntimeDirectory']
+        if identity and info['job_id'] != identity:
+            reason = 'Job ID mismatch.' if expected else 'Job name was reused while waiting.'
+            error(reason + ' Check outpost-job list.', 'id-mismatch')
+        identity = info['job_id']
         result = state(info)
         remaining = deadline - time.monotonic()
         if remaining <= 0 or result in ('succeeded', 'failed', 'timeout'):
@@ -315,6 +382,7 @@ def observe(name, seconds):
 
 
 def main(args):
+    global json_command
     if not os.getuid() or os.getuid() != os.geteuid():
         error('Run outpost-job as the developer.')
     if len(args) > 2 and args[0] == '--guard':
@@ -327,6 +395,9 @@ def main(args):
         return
     if args == ['limits']:
         return limits()
+    if args == ['list', '--json']:
+        json_command = 'list'
+        report(0, jobs=[details(job, state(info), info) for job, info in inspect(all_jobs)])
     if args == ['list']:
         for job, info in inspect(all_jobs):
             print(job, state(info))
@@ -334,10 +405,20 @@ def main(args):
     if len(args) < 2 or not re.fullmatch(name_pattern, args[1]):
         error(usage)
     action, name, *args = args
-    seconds, memory = None, 0
-    while action in ('start', 'wait') and len(args) > 1 and args[0] != '--':
-        option, value, *args = args
-        if option == '--timeout' and seconds is None:
+    seconds, memory, expected = None, 0, None
+    while action in ('start', 'wait', 'status', 'log') and args and args[0] != '--':
+        option, *args = args
+        if option == '--json' and action != 'log' and not json_command:
+            json_command = action
+            continue
+        if not args:
+            error(usage)
+        value, *args = args
+        if option == '--expect-id' and action != 'start' and expected is None:
+            if not re.fullmatch(id_pattern, value):
+                error('Invalid job ID.')
+            expected = value
+        elif option == '--timeout' and action in ('start', 'wait') and seconds is None:
             if not re.fullmatch('[1-9][0-9]{0,4}', value) or int(value) > 86400:
                 error('Timeout must be 1 to 86400 seconds.')
             seconds = value
@@ -351,24 +432,18 @@ def main(args):
         return start(name, seconds or '86400', memory, args)
     if action not in ('status', 'wait', 'log', 'stop') or args:
         error(usage)
-    result, info = observe(name, int(seconds or 30) if action == 'wait' else 0)
+    result, info = observe(name, int(seconds or 30) if action == 'wait' else 0, expected)
     if action in ('status', 'wait'):
-        print(name, result)
+        code = int(result in ('failed', 'timeout'))
         if action == 'wait' and result in ('starting', 'running', 'stopping'):
-            sys.exit(10)
-        if result == 'failed':
-            reason = {'1': 'Exit code', '2': 'Signal', '3': 'Signal'}.get(info['ExecMainCode'])
-            if info['Result'] == 'oom-kill':
-                print('The kernel killed a process in this job for lack of memory.', file=sys.stderr)
-            elif info['StatusText'] in job_errors:
-                print(job_errors[info['StatusText']], file=sys.stderr)
-            elif info['Result'] == 'watchdog':
-                print('The job storage monitor stopped responding.', file=sys.stderr)
-            elif re.fullmatch('Signal [1-9][0-9]?', info['StatusText']):
-                print(info['StatusText'], file=sys.stderr)
-            elif reason and re.fullmatch('[1-9][0-9]{0,2}', info['ExecMainStatus']):
-                print(reason, info['ExecMainStatus'], file=sys.stderr)
-        sys.exit(int(result in ('failed', 'timeout')))
+            code = 10
+        if json_command:
+            report(code, **details(name, result, info))
+        print(name, result)
+        _, message = failure(result, info)
+        if message:
+            print(message, file=sys.stderr)
+        sys.exit(code)
     if action == 'stop':
         verb = 'reset-failed' if info['ActiveState'] == 'failed' else 'stop'
         run('systemctl', '--no-ask-password', verb, info['Id'])

@@ -94,8 +94,9 @@ with TemporaryDirectory() as tmp:
     script = source.replace('/usr/bin/', tmp + '/').replace('/proc/self/cgroup', 'cgroup')
     script = script.replace('/sys/fs/cgroup', str(work / 'groups'))
     probe = '''
-import os, resource
+import os, resource, time
 from pathlib import Path
+time.monotonic_ns = lambda: 9_876_543_210
 os.sched_getaffinity = lambda pid: {1, 2, 3}
 resource.getrlimit = lambda key: (1024, 4096)
 def statvfs(path):
@@ -138,6 +139,8 @@ fail = Path('fail').read_text()
 if fail == tool or (tool == 'systemctl' and fail == sys.argv[3]):
     print('private diagnostic', file=sys.stderr)
     sys.exit(1)
+if tool == 'systemd-run':
+    print('private output')
 if tool == 'systemctl' and 'show' in sys.argv:
     sys.stdout.buffer.write(Path('units').read_bytes())
     if Path('next').exists():
@@ -159,14 +162,27 @@ if tool == 'journalctl':
             env['TMPDIR'] = temp
         r = subprocess.run([sys.executable, '-ISB', helper, *args], cwd=work, env=env,
                            capture_output=True, timeout=5)
-        assert r.returncode == code and r.stdout == stdout.encode(), (args, r.returncode, r.stdout[:200], r.stderr)
+        assert r.returncode == code, (args, r.returncode, r.stdout[:200], r.stderr)
         assert b'private' not in r.stderr and b'Traceback' not in r.stderr, r.stderr
         assert r.stderr if code == 2 and not detail else r.stderr == detail.encode(), r.stderr
-        return [json.loads(line) for line in calls.read_text().splitlines()]
+        commands = [json.loads(line) for line in calls.read_text().splitlines()]
+        if stdout is None:
+            assert b'private' not in r.stdout, r.stdout
+            report = json.loads(r.stdout)
+            assert report.pop('schema') == 1 and report.pop('command') == args[0]
+            assert report.pop('complete') is (code != 2) and report.pop('exit_code') == code
+            return report, commands
+        assert r.stdout == stdout.encode(), (args, r.stdout[:200], r.stderr)
+        return commands
 
-    assert not job('--help', stdout='Usage: outpost-job start NAME [--timeout SECONDS] [--memory-mib N] -- COMMAND [ARG...]\n'
-                   '       outpost-job list\n       outpost-job limits\n       outpost-job wait NAME [--timeout SECONDS]\n'
-                   '       outpost-job {status|log|stop} NAME\n')
+    def structured(*args, **kwargs):
+        return job(*args, stdout=None, **kwargs)
+
+    assert not job('--help', stdout='Usage: outpost-job start NAME [--timeout SECONDS] [--memory-mib N] [--json] -- COMMAND [ARG...]\n'
+                   '       outpost-job list [--json]\n       outpost-job limits\n'
+                   '       outpost-job wait NAME [--timeout SECONDS] [--expect-id ID] [--json]\n'
+                   '       outpost-job status NAME [--expect-id ID] [--json]\n'
+                   '       outpost-job log NAME [--expect-id ID]\n       outpost-job stop NAME\n')
     assert not job('limits', uid=0, code=2)
     assert not job('limits', 'checks', code=2)
     # The leaf has no CPU controller. Sibling work counts against the parent.
@@ -234,10 +250,19 @@ if tool == 'journalctl':
     assert not job('wait', 'x', '--memory-mib', '100', code=2)
     assert not job('wait', 'x', '--', 'true', code=2)
     for bad in ((), ('list', 'x'), ('stop', 'x', 'y'), ('restart', 'x'), ('--guard', 'true'), ('start', 'x'),
-                ('start', 'x', 'true'), ('start', 'x', '--'), ('start', 'x', '--', '')):
+                ('start', 'x', 'true'), ('start', 'x', '--'), ('start', 'x', '--', ''),
+                ('start', 'x', '--expect-id', 'a' * 32, '--', 'true'), ('stop', 'x', '--expect-id', 'a' * 32),
+                ('log', 'x', '--json'), ('stop', 'x', '--json'), ('status', 'x', '--timeout', '1')):
         assert not job(*bad, code=2)
+    for action in ('status', 'wait', 'log'):
+        for bad in ([], [''], ['x' * 32], ['A' * 32], ['0' * 31], ['0' * 33], ['0' * 32 + '\n'],
+                    ['0' * 32, '--expect-id', '0' * 32]):
+            assert not job(action, 'checks', '--expect-id', *bad, code=2)
+    for action in ('status', 'wait', 'start'):
+        assert structured(action, 'checks', '--json', '--json', code=2) == (dict(failure=dict(reason='error')), [])
 
-    literal = ['./program', 'a b', '', '$HOME', '$$', '%n', '*', '$(touch escaped)', 'a\nb', '--unit=other']
+    literal = ['./program', 'a b', '', '$HOME', '$$', '%n', '*', '$(touch escaped)', 'a\nb', '--unit=other',
+               '--json', '--expect-id', 'private']
     unit = 'outpost-job-checks.service'
     scratch = set()
     for flags, seconds, scope, inherit in [
@@ -259,6 +284,13 @@ if tool == 'journalctl':
                          '--property=SyslogIdentifier=' + directory, '--property=StandardOutput=journal',
                          '--property=StandardError=inherit', *inherit, '--', str(helper), '--guard', '0', *literal], start
     assert len(scratch) == 2 and not (work / 'escaped').exists()
+    accepted, (start,) = structured('start', 'checks', '--timeout', '90', '--json', '--memory-mib', '128', '--', *literal)
+    job_id = accepted['job_id']
+    assert re.fullmatch('[0-9a-f]{32}', job_id) and accepted == dict(name='checks', job_id=job_id, state='started')
+    directory = 'outpost-job-' + job_id
+    assert directory not in scratch and '--property=RuntimeDirectory=' + directory in start
+    assert '--property=SyslogIdentifier=' + directory in start and '--property=RuntimeMaxSec=90s' in start
+    assert start[start.index('--guard'):] == ['--guard', '134217728', *literal]
     for flags in (['--memory-mib', '128'], ['--memory-mib', '128', '--timeout', '60'],
                   ['--timeout', '60', '--memory-mib', '128']):
         start, = job('start', 'checks', *flags, '--', *literal, stdout='checks started\n')
@@ -280,6 +312,8 @@ if tool == 'journalctl':
             limits(None, None, None, None, temp=temp, **{role: problem})
             assert not job('start', 'x', '--', 'true', temp=temp, code=2, detail=detail)
     assert not job('start', 'x', '--', 'env', 'TMPDIR=' + scratch, 'true', code=2, detail=errors['unknown'])
+    assert structured('start', 'x', '--json', '--', 'private', temp=scratch, code=2) == (
+        dict(failure=dict(reason='storage-unknown')), [])
     for problem in ('small', 'dynamic'):
         pressure.write_text(f'.:{problem}')
         job('start', 'x', '--', 'true', stdout='x started\n')
@@ -288,6 +322,11 @@ if tool == 'journalctl':
     collision, = job('start', 'checks', '--', 'private', fail='systemd-run', code=2,
                      detail='Cannot confirm start. Check the command and look for an existing name in outpost-job list.\n')
     assert collision[0] == 'systemd-run'
+    refused, (collision,) = structured('start', 'checks', '--json', '--', 'private', fail='systemd-run', code=2)
+    attempted = refused.pop('attempted_job_id')
+    assert re.fullmatch('[0-9a-f]{32}', attempted) and attempted != job_id
+    assert '--property=RuntimeDirectory=outpost-job-' + attempted in collision
+    assert refused == dict(failure=dict(reason='start-unconfirmed')) and collision[0] == 'systemd-run'
     (work / 'cgroup').unlink()
     assert not job('start', 'checks', '--', 'true', code=2)
 
@@ -356,6 +395,60 @@ if tool == 'journalctl':
     assert job('log', 'checks', units=reply(**expired), stdout='a' * 65534 + '?\n') == exact + [journal]
     assert job('log', 'checks', units=reply(), fail='journalctl', code=2) == exact + [journal]
 
+    # A separate invocation can pin the start acknowledgement, including for
+    # journal reads. A reused name must never reveal the replacement's output.
+    guard_id = ['--expect-id', job_id]
+    other_id = 'b' * 32
+    other = dict(RuntimeDirectory='outpost-job-' + other_id, SyslogIdentifier='outpost-job-' + other_id)
+    assert job('log', 'checks', *guard_id, units=reply(), stdout='a' * 65534 + '?\n') == exact + [journal]
+    for action in ('status', 'wait', 'log'):
+        assert job(action, 'checks', *guard_id, units=reply(**other), code=2,
+                   detail='Job ID mismatch. Check outpost-job list.\n') == exact
+    query = show[:-1] + [show[-1] + ',ExecMainStartTimestampMonotonic,ExecMainExitTimestampMonotonic,MemoryPeak']
+    single, many = [query + [unit]], [query + ['outpost-job-*.service']]
+    mismatch = dict(failure=dict(reason='id-mismatch'))
+    for action in ('status', 'wait'):
+        assert structured(action, 'checks', '--json', *guard_id, units=reply(**other), code=2) == (mismatch, single)
+        assert structured(action, 'checks', *guard_id, '--json', units=reply(LoadState='not-found'), code=3) == (
+            dict(name='checks', job_id=None, state='missing'), single)
+    (work / 'next').write_text(reply(**done, **other))
+    assert structured('wait', 'checks', '--json', *guard_id, units=reply(), code=2) == (mismatch, single * 2)
+
+    live = dict(ExecMainStartTimestampMonotonic='1234000', ExecMainExitTimestampMonotonic='0', MemoryPeak='4194304')
+    finished = dict(live, ExecMainExitTimestampMonotonic='1357999')
+    running = dict(name='checks', job_id=job_id, state='running', duration_ms=8642, peak_memory_bytes=4194304, failure=None)
+    success = dict(running, state='succeeded', duration_ms=123)
+    assert structured('status', 'checks', *guard_id, '--json', units=reply(**live)) == (running, single)
+    result, polls = structured('wait', 'checks', *guard_id, '--timeout', '1', '--json', units=reply(**live), code=10)
+    assert result == running and len(polls) > 1 and polls == single * len(polls)
+    (work / 'next').write_text(reply(**done, **finished))
+    assert structured('wait', 'checks', '--json', *guard_id, units=reply(**live)) == (success, single * 2)
+    for fields in ({}, dict(live, MemoryPeak='[not set]'),
+                   dict(finished, ExecMainStartTimestampMonotonic='0', MemoryPeak=str((1 << 64) - 1)),
+                   dict(finished, ExecMainExitTimestampMonotonic='1', MemoryPeak='-1'),
+                   dict(finished, ExecMainExitTimestampMonotonic='private', MemoryPeak='9' * 5000)):
+        assert structured('status', 'checks', '--json', units=reply(**done, **fields)) == (
+            dict(success, duration_ms=None, peak_memory_bytes=None), single)
+    for fields, why in [(expired, dict(reason='timeout')), (failed, dict(reason='exit-code', exit_code=7)),
+                        (dict(failed, StatusText='Signal 15', ExecMainStatus='143'), dict(reason='signal', signal=15)),
+                        (dict(done, ExecMainCode='3', ExecMainStatus='6'), dict(reason='signal', signal=6)),
+                        (dict(failed, Result='watchdog'), dict(reason='watchdog')),
+                        (dict(failed, Result='oom-kill', StatusText='private'), dict(reason='oom-kill')),
+                        (dict(failed, StatusText='private', ExecMainStatus='private'), dict(reason='unknown')),
+                        (dict(failed, StatusText='unknown'), dict(reason='storage-unknown')),
+                        *((dict(failed, StatusText=key), dict(reason=key)) for key in ('memory', 'exec', 'space', 'inodes'))]:
+        expected = dict(success, state='timeout' if fields == expired else 'failed', failure=why)
+        assert structured('wait', 'checks', '--json', units=reply(**fields, **finished), code=1) == (expected, single)
+    assert structured('list', '--json') == (dict(jobs=[]), many)
+    units = '\n'.join([reply(**live), reply('old', **done, **finished, **other), reply('foreign', RuntimeDirectory='private'),
+                       reply('broken', **failed, StatusText='private', **finished)])
+    broken = dict(success, name='broken', state='failed', failure=dict(reason='exit-code', exit_code=7))
+    assert structured('list', '--json', units=units) == (
+        dict(jobs=[running, dict(success, name='old', job_id=other_id), broken]), many)
+    assert structured('list', '--json', fail='systemctl', code=2) == (dict(failure=dict(reason='manager')), many)
+    assert structured('list', '--json', units=units + '\n' + reply(StatusText='private', SyslogIdentifier='private'),
+                      code=2) == (dict(failure=dict(reason='error')), many)
+
     # Exercise the real supervisor with a private notification socket. Only
     # the test children run here. No signal goes to a unit or another job.
     with socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM) as manager:
@@ -408,7 +501,7 @@ time.sleep(.4)''', code=7)
         for path in (scratch, '/run/user/1234'):
             for problem, detail in errors.items():
                 pressure.write_text(f'{path}:{problem}')
-                assert guard('raise AssertionError', code=2, detail=detail) == []
+                assert guard('raise AssertionError', code=2, detail=detail) == [f'STATUS={problem}']
                 pressure.unlink()
                 child = f"import pathlib; pathlib.Path('pressure').write_text({path!r} + ':{problem}')"
                 assert guard(child, code=1, detail=detail) == ['READY=1', f'STATUS={problem}\nWATCHDOG=trigger']

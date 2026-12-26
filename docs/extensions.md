@@ -75,9 +75,44 @@ scratch=$(mktemp -d "$HOME/.build-XXXXXXXX") || exit 1
 
 Once `outpost-job wait build-42` reports `succeeded`, `failed` or `timeout`, check the peak before releasing the name. As the developer, run `/usr/bin/systemctl --user show outpost-job-build-42.service -p MemoryPeak -p MemoryMax`. Replace `build-42` with your job name. `MemoryPeak` shows peak usage in bytes including the supervisor. `MemoryMax` shows the job’s configured ceiling. Treat unavailable readings as unknown. Leave margin for the next build. A running service can already show `Result=success`, so use `wait` to confirm completion.
 
-Use `wait NAME` when the next step depends on success. It returns 0 only for `succeeded`, 1 on job failure or job timeout, 2 on errors (including name reuse during the wait) and 3 for a missing job. Exit 10 means the job was still starting, running or stopping when checked. Wait again without starting a duplicate. The default wait is 30 seconds. Pass `--timeout SECONDS` from 1 to 86400 to change the wait. Allow up to one extra second for the final status check. This never changes the job’s deadline or stops it. A wait tracks the job present on the first check, so use unique names across sessions.
+Use `wait NAME` when the next step depends on success. It returns 0 only for `succeeded`, 1 on job failure or job timeout, 2 on errors (including name reuse during the wait) and 3 for a missing job. Exit 10 means the job was still starting, running or stopping when checked. Wait again without starting a duplicate. The default wait is 30 seconds. Pass `--timeout SECONDS` from 1 to 86400 to change the wait. Allow up to one extra second for the final status check. This never changes the job’s deadline or stops it. A wait tracks the job present on the first check. Use the saved ID to guard that first check after reconnecting.
 
 `list` and `status` show the job name and state. `status` exits 0 for running, starting, stopping or succeeded, 1 for failed or timeout, 3 for missing and 2 on error. For a failure, it reports the exit code, signal or an out-of-memory kill on stderr when systemd identifies one. `log` shows up to 100 recent stdout and stderr entries, capped at 64 KiB. Each start sets a fresh journal identifier so a reused name shows only the new run. It needs a readable [persistent user journal](https://www.freedesktop.org/software/systemd/man/259/journalctl.html). Wait for `succeeded` before treating the command as a pass. The foreground command must propagate any child failures. Run `outpost-job stop checks` only to cancel the job or clear its retained result. Names stay reserved until then. Jobs and results do not survive reboot.
+
+### Resume a job
+
+Check the installed helper’s `--help` for `--expect-id`. Run commands as the developer. Save the machine, job name and `job_id` from a successful start. A new job gets a new ID even if it uses the same name.
+
+```sh
+outpost-job start checks --timeout 300 --json -- git diff --check
+```
+
+After reconnecting, set `id` to the **saved** 32-character lowercase hexadecimal ID. Look up the original job before starting another copy.
+
+```sh
+outpost-job list --json
+outpost-job wait checks --expect-id "$id" --timeout 30 --json
+outpost-job status checks --expect-id "$id" --json
+outpost-job log checks --expect-id "$id"
+```
+
+`start`, `list`, `status` and `wait` accept `--json` and return `schema` 1, `command`, `complete` and `exit_code`. Check these against the request and process result. Usage or identity errors can occur before a report. Keep logs private.
+
+| Result | How to continue |
+| --- | --- |
+| Start exits 0 | `state` is `started`. Save `name` and `job_id` and wait for the outcome. |
+| Start exits 2 with `failure.reason` of `start-unconfirmed` | The manager may have retained a failed job. Use `attempted_job_id` with `status --expect-id` to check this attempt. Never assume the current holder of the name belongs to you. |
+| List exits 0 | `jobs` contains active and retained rows. An empty list is `[]`. |
+| Status or wait exits 1 | The job failed or timed out. Check `failure` before retrying. |
+| Status or wait exits 3 | `state` is `missing` and `job_id` is `null`. The outcome is unknown. |
+| Wait exits 10 | The wait ended while the job was still in progress. Repeat with the same ID. |
+| Wait exits 0 | The job succeeded. Verify the intended result. |
+
+List rows and individual status and wait reports contain `name`, `job_id`, `state` and, for observed jobs, `duration_ms`, `peak_memory_bytes` and `failure`. States are `starting`, `running`, `stopping`, `succeeded`, `failed` and `timeout`. Duration measures the supervisor’s monotonic lifetime. Peak memory includes the supervisor and job processes. An unavailable measurement is `null`. The peak of a running job can increase.
+
+`failure` is `null` unless the job failed or timed out. Its `reason` can be `exit-code` (with `exit_code`), `signal` (with the signal number), `timeout`, `oom-kill`, `exec`, `memory`, `space`, `inodes`, `storage-unknown`, `watchdog` or `unknown`. `memory` means the requested limit could not be verified.
+
+On exit 2, treat the observation as incomplete. A stale ID or reuse during a wait gives `id-mismatch` without returning the newer job. A guarded log request also refuses a mismatch. Never retry a mismatched request by dropping the ID. `stop` targets a name alone. Coordinate ownership before releasing or cancelling a job. The manager offers no atomic check of this ID when stopping a unit.
 
 ### Check session limits
 
