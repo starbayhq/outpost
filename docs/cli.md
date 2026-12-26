@@ -15,7 +15,7 @@ The examples use the default command `starbay-outpost`. For a [custom build](bui
 | `version [--json]` | No | No | Release, configuration schema and extra components. [JSON](#version) also gives the target platform and status selectors |
 | `init` | Yes, unless the file exists | Creates `/etc/outpost/config.toml` if absent | One result line |
 | `init --print` | No | No | The starter configuration |
-| `doctor` | No. Some checks need root | No | Fourteen findings, plus pending packages with `--updates` |
+| `doctor` | No. Some checks need root | No | Nineteen findings on a supported host, plus pending packages with `--updates` |
 | `plan` | No. Run as root or as the developer | No | Each resource with its state, then a count |
 | `status [COMPONENT \| COMPONENT/NAME]` | Same as `plan` | No | Resource state, checks and last attempts across the machine, for one configured component or for one compiled script |
 | `apply` | Yes | Yes | The plan, a prompt, the log path, progress and any next steps |
