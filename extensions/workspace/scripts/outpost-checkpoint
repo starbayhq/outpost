@@ -1,0 +1,152 @@
+#!/usr/bin/python3 -ISB
+"""Save one Git worktree without a commit. Recover into a new checkout."""
+import hashlib
+import os
+from pathlib import Path
+import re
+import stat
+import subprocess
+import sys
+import tempfile
+
+usage = """Usage: outpost-checkpoint save BUNDLE [UNTRACKED_FILE ...]
+       outpost-checkpoint restore BUNDLE SHA256 NEW_DIRECTORY"""
+env = dict(PATH='/usr/bin:/bin', LC_ALL='C', GIT_CONFIG_GLOBAL='/dev/null', GIT_CONFIG_NOSYSTEM='1',
+           GIT_ALLOW_PROTOCOL='', GIT_NO_LAZY_FETCH='1', GIT_TERMINAL_PROMPT='0')
+refs = ('HEAD', 'refs/outpost/index', 'refs/outpost/worktree')
+
+
+def git(*args, data=b'', cwd=None, **extra):
+    cmd = ['/usr/bin/git', '--no-pager', '--no-optional-locks', '--no-replace-objects',
+           '--literal-pathspecs', '-c', 'core.hooksPath=/dev/null', '-c', 'core.fsmonitor=false']
+    return subprocess.run([*cmd, *args], env=env | extra, cwd=cwd, input=data,
+                          capture_output=True, check=True, timeout=900).stdout
+
+
+def digest(path):
+    with path.open('rb') as f:
+        return hashlib.file_digest(f, 'sha256').hexdigest()
+
+
+def raw_files(repo):
+    # Snapshot bytes, even when the repository requests Git's line-ending,
+    # encoding, ident or filter conversions. Override only in our new repos.
+    attrs = repo / 'info/attributes'
+    attrs.parent.mkdir(exist_ok=True)
+    attrs.write_text('* -text -crlf -ident -filter !working-tree-encoding\n')
+    return attrs
+
+
+def save(target, files):
+    root = Path.cwd()
+    if target.parent.resolve().is_relative_to(root):
+        sys.exit('Choose a destination outside the worktree.')
+    if os.path.lexists(target):
+        sys.exit('Choose a new bundle name.')
+    if git('rev-parse', '--show-prefix', '--is-inside-work-tree', '--is-shallow-repository') != b'\ntrue\nfalse\n':
+        sys.exit('Run from the root of a complete Git checkout.')
+    # Reading a split index updates sharedindex timestamps, even without locks.
+    metadata = Path(os.fsdecode(git('rev-parse', '--absolute-git-dir')[:-1]))
+    common = Path(os.fsdecode(git('rev-parse', '--path-format=absolute', '--git-common-dir')[:-1]))
+    if target.parent.resolve().is_relative_to(common.resolve()) or any(metadata.glob('sharedindex.*')):
+        sys.exit('Keep bundles outside Git storage and use a checkout without a split index.')
+    head = git('rev-parse', '--verify', 'HEAD')
+    changes = ('diff', '--cached', '--no-renames', '--name-status', '-z')
+    if git(*changes, '--ita-visible-in-index') != git(*changes, '--ita-invisible-in-index'):
+        sys.exit('Finish staging intent-to-add files before saving.')
+    index = git('ls-files', '-v', '--stage', '-z')
+    rows = index.split(b'\0')[:-1]
+    if any(not re.match(rb'H (100644|100755|120000) [0-9a-f]+ 0\t', row) for row in rows):
+        sys.exit('Resolve conflicts and use a full index without submodules or hidden changes.')
+    others = set(git('ls-files', '--others', '--exclude-standard', '-z').split(b'\0')[:-1])
+    selected = set(map(os.fsencode, files))
+    if not selected <= others or any(not (Path(p).is_symlink() or Path(p).is_file()) for p in files):
+        sys.exit('Name each new file exactly as Git lists it. Ignored files are excluded.')
+    objects = os.fsdecode(git('rev-parse', '--path-format=absolute', '--git-path', 'objects')[:-1])
+    if ':' in objects:
+        sys.exit('Unsupported Git object directory.')
+    fmt = git('rev-parse', '--show-object-format').strip().decode()
+    # Build both trees in a private repository. No refs, index writes, hooks
+    # or new objects in the developer's checkout, even on failure.
+    with tempfile.TemporaryDirectory(dir=target.parent) as tmp:
+        repo, bundle = Path(tmp) / 'git', Path(tmp) / 'checkpoint'
+        git('init', '--template=', '--bare', '--object-format=' + fmt, str(repo))
+
+        raw_files(repo)
+        isolated = dict(GIT_DIR=str(repo), GIT_WORK_TREE=str(root))
+
+        def scratch(*args, data=b''):
+            return git(*args, data=data, **isolated)
+
+        scratch('update-index', '-z', '--index-info', data=b''.join(row[2:] + b'\0' for row in rows))
+        scratch('update-ref', refs[1], scratch('write-tree', '--missing-ok').strip())
+        scratch('add', '-u', '--', '.')
+        if files:
+            scratch('add', '--', *files)
+        scratch('update-ref', refs[2], scratch('write-tree', '--missing-ok').strip())
+        # Earlier writes must not freshen loose objects in the original repository.
+        isolated['GIT_ALTERNATE_OBJECT_DIRECTORIES'] = objects
+        scratch('update-ref', '--no-deref', 'HEAD', head.strip())
+        scratch('bundle', 'create', str(bundle), *refs)
+        scratch('diff-files', '--quiet', '--')
+        if git('rev-parse', '--verify', 'HEAD') != head or git('ls-files', '-v', '--stage', '-z') != index:
+            sys.exit('The checkout changed during capture. Pause other writers and try again.')
+        checksum = digest(bundle)
+        os.link(bundle, target)
+    print('SHA256', checksum)
+    print('Untracked files included:', len(selected), 'omitted:', len(others - selected))
+
+
+def restore(bundle, expected, destination):
+    if not re.fullmatch('[a-f0-9]{64}', expected) or not stat.S_ISREG(bundle.lstat().st_mode) or digest(bundle) != expected:
+        sys.exit('Check the bundle and the separately saved SHA-256.')
+    # A new directory is mandatory even for a retry. Never reset an existing checkout.
+    destination.mkdir()
+    listing = git('bundle', 'list-heads', str(bundle), cwd=destination)
+    heads = {name: oid for oid, name in (row.split() for row in listing.decode().splitlines())}
+    if set(heads) != set(refs) or not all(re.fullmatch('[0-9a-f]{40}([0-9a-f]{24})?', v) for v in heads.values()):
+        sys.exit('Expected an Outpost checkpoint.')
+    head, index, worktree = (heads[r] for r in refs)
+    fmt = 'sha256' if len(head) == 64 else 'sha1'
+
+    def recover(*args):
+        return git(*args, cwd=destination)
+
+    recover('init', '--template=', '--object-format=' + fmt)
+    if recover('bundle', 'unbundle', str(bundle)) != listing or digest(bundle) != expected:
+        sys.exit('The bundle changed during recovery.')
+    recover('update-ref', '--no-deref', 'HEAD', head)
+    attrs = raw_files(destination / '.git')
+    try:
+        recover('read-tree', worktree)
+        recover('checkout-index', '--all', '--index')
+        recover('diff-files', '--quiet', '--')
+    finally:
+        attrs.unlink()
+    recover('read-tree', index)
+    if recover('write-tree').strip().decode() != index:
+        sys.exit('The recovered index does not match.')
+    print('Restored at detached HEAD', head)
+
+
+def main(args):
+    if args == ['--help']:
+        print(usage)
+        return
+    if not os.getuid() or os.getuid() != os.geteuid():
+        sys.exit('Run outpost-checkpoint as the developer.')
+    os.umask(0o077)
+    if len(args) >= 2 and args[0] == 'save':
+        return save(Path(args[1]).absolute(), args[2:])
+    if len(args) == 4 and args[0] == 'restore':
+        return restore(Path(args[1]).absolute(), args[2], Path(args[3]).absolute())
+    sys.exit(usage)
+
+
+if __name__ == '__main__':
+    try:
+        main(sys.argv[1:])
+    except FileExistsError:
+        sys.exit('Destination already exists. Choose a new path.')
+    except (OSError, ValueError, subprocess.SubprocessError):
+        sys.exit('Checkpoint failed. Check Git state, paths and free space. Treat partial output as incomplete.')

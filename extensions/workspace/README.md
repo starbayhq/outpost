@@ -2,6 +2,8 @@
 
 Add `workspace.Report()` from `github.com/starbayhq/outpost/extensions/workspace` to a component in a custom Starbay Outpost build. It installs `/usr/local/bin/outpost-workspace` as an owned file. The command uses Linux `/proc`, Python 3 at `/usr/bin/python3` and Core’s Git at `/usr/bin/git`. Run it as the developer. It refuses root and mismatched real and effective user IDs.
 
+For unfinished work, [checkpoint and restore a checkout](checkpoint.md) with the separately selectable `workspace.Checkpoint()` resource.
+
 Before starting another preview or build, check what already owns the port. The directory defaults to the current one. A subdirectory of any checkout works.
 
 ```sh

@@ -12,7 +12,7 @@ import (
 func TestWorkspace(t *testing.T) {
 	const path = "/usr/local/bin/outpost-workspace"
 	factory := func(outpost.Config) outpost.Component {
-		return outpost.Component{Name: "tools", Resources: []outpost.Resource{Report()}}
+		return outpost.Component{Name: "tools", Resources: []outpost.Resource{Report(), Checkpoint()}}
 	}
 	f := testsupport.Workbench()
 	f.VendorHost()
@@ -32,6 +32,9 @@ func TestWorkspace(t *testing.T) {
 	run(0, "apply", "--yes")
 	if file := f.Nodes[path]; file == nil || !file.RootOwnedFile() || file.Mode != 0755 || file.Data != report {
 		t.Fatal("missing or incorrect workspace helper")
+	}
+	if file := f.Nodes["/usr/local/bin/outpost-checkpoint"]; file == nil || !file.RootOwnedFile() || file.Mode != 0755 || file.Data != checkpoint {
+		t.Fatal("missing or incorrect checkpoint helper")
 	}
 	run(0, "plan", "--exit-code")
 	run(0, "status", "--exit-code")

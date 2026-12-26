@@ -1,4 +1,4 @@
-// Package workspace adds developer commands for inspecting Git worktrees.
+// Package workspace adds developer commands for inspecting and recovering Git worktrees.
 package workspace
 
 import (
@@ -10,7 +10,15 @@ import (
 //go:embed scripts/outpost-workspace
 var report string
 
+//go:embed scripts/outpost-checkpoint
+var checkpoint string
+
 // Report installs read-only diagnostics for listeners, processes and worktrees.
 func Report() outpost.Resource {
 	return outpost.OwnedFile("/usr/local/bin/outpost-workspace", report, 0755)
+}
+
+// Checkpoint installs the Git bundle save and restore command.
+func Checkpoint() outpost.Resource {
+	return outpost.OwnedFile("/usr/local/bin/outpost-checkpoint", checkpoint, 0755)
 }
