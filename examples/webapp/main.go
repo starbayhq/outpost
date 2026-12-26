@@ -6,7 +6,7 @@ import (
 	"time"
 
 	"github.com/starbayhq/outpost"
-	"github.com/starbayhq/outpost/recipes/systemd"
+	"github.com/starbayhq/outpost/extensions/systemd"
 )
 
 func main() {

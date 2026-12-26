@@ -74,14 +74,14 @@ func compose(
 			return composition{}, usage("Component name differs from its compile-time declaration: " + declared.extraNames[index])
 		}
 		if c.Name == "" || componentIndex(c.Name) >= 0 {
-			return composition{}, usage("Invalid or duplicate extension name: " + c.Name)
+			return composition{}, usage("Invalid or duplicate component name: " + c.Name)
 		}
 		// A displayed component must round-trip as one literal status operand,
 		// never as a flag, a script ID or a different redacted name.
 		if !utf8.ValidString(c.Name) || strings.TrimSpace(c.Name) != c.Name ||
 			strings.HasPrefix(c.Name, "-") || strings.ContainsAny(c.Name, "/*?[]") ||
 			strings.ContainsFunc(c.Name, func(r rune) bool { return !unicode.IsPrint(r) }) || output.Redact(c.Name) != c.Name {
-			return composition{}, usage("Invalid extension name. Use a printable name without surrounding spaces, " +
+			return composition{}, usage("Invalid component name. Use a printable name without surrounding spaces, " +
 				"options, paths, patterns or sensitive text.")
 		}
 		for _, required := range c.Requires {

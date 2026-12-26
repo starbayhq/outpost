@@ -100,7 +100,7 @@ func TestNextStepsFollowBuiltInWork(t *testing.T) {
 	}
 }
 
-func TestExtensionNameValidation(t *testing.T) {
+func TestComponentNameValidation(t *testing.T) {
 	for _, args := range [][]string{{"version"}, {"--help"}, {"init", "--print"}, {"doctor"}, {"plan"}, {"apply"}} {
 		for _, names := range [][]string{{""}, {"webapp", "webapp"}, {"workbench"}, {"core"}} {
 			f := testsupport.Ubuntu()
@@ -115,7 +115,7 @@ func TestExtensionNameValidation(t *testing.T) {
 				})
 			}
 			code := cli.RunContext(context.Background(), nil, args, f, nil, &out, &stderr, factories...)
-			want := "Invalid or duplicate extension name: " + names[len(names)-1]
+			want := "Invalid or duplicate component name: " + names[len(names)-1]
 			if code != 2 || len(f.Calls) != 0 || out.Len() != 0 || !strings.Contains(stderr.String(), want) {
 				t.Fatalf("%v %q: code=%d stdout=%q stderr=%q calls=%v", args, names, code, &out, &stderr, f.Calls)
 			}
@@ -123,7 +123,7 @@ func TestExtensionNameValidation(t *testing.T) {
 	}
 }
 
-func TestActualExtensionNameValidation(t *testing.T) {
+func TestActualComponentNameValidation(t *testing.T) {
 	for _, command := range []string{"plan", "apply"} {
 		f := testsupport.Ubuntu()
 		var out, stderr bytes.Buffer

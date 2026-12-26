@@ -20,7 +20,7 @@ Run these from the repository root while editing. With dependencies cached, `exp
 | Status, interactive views and JSON | [Command selection](../internal/cli/configured.go), [report fields](../internal/cli/json.go), [browser](../internal/cli/interactive.go) | `go test -count=1 ./internal/cli ./internal/output` |
 | Plan and apply | [Engine](../internal/engine/), [resources](../internal/resources/) | `go test -count=1 ./internal/engine ./internal/resources` |
 | Workbench and host queries | [Components](../internal/components/), [system boundary](../internal/system/) | `go test -count=1 ./internal/components ./internal/system` |
-| Recipe scripts on Linux | [User manager](../recipes/usermanager/) | `go test -count=1 ./recipes/usermanager`, `bash recipes/usermanager/scripts_test.sh` and `python3 -IB recipes/usermanager/scripts_test.py` |
+| Extension scripts on Linux | [User manager](../extensions/usermanager/) | `go test -count=1 ./extensions/usermanager`, `bash extensions/usermanager/scripts_test.sh` and `python3 -IB extensions/usermanager/scripts_test.py` |
 | Personal starter | [Example module](../examples/personal/) | `go -C examples/personal test -count=1 ./...` |
 
 For read-only reports, clear the [fake host](../internal/system/systemtest/fake.go)'s `Calls` after setup, compare which queries the command issued and check that `Mutations()` is empty. Run the [full checks](../CONTRIBUTING.md#run-the-checks) before review.

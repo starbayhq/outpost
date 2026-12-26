@@ -62,7 +62,7 @@ def responses():
     }
 
 
-class Recipe(unittest.TestCase):
+class Extension(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.pem = RUN(["/usr/bin/openssl", "genpkey", "-algorithm", "RSA",

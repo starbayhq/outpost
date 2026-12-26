@@ -4,7 +4,7 @@ To work on Starbay Outpost, start with the [code tour](docs/code-tour.md), [arch
 
 ## Run the checks
 
-Use Go 1.27 or newer, Bash, shasum and Python 3. With Go dependencies cached, one offline command checks formatting, vets and tests the root module and all three examples, tests a custom command name, vets both Linux targets and verifies the approved artwork against its checksums. In a Git checkout it runs ShellCheck when available. Linux also runs all recipe fixtures with Python 3.11 or newer and needs `git`, `jq`, `openssl` and `python3` in `/usr/bin`.
+Use Go 1.27 or newer, Bash, shasum and Python 3. With Go dependencies cached, one offline command checks formatting, vets and tests the root module and all three examples, tests a custom command name, vets both Linux targets and verifies the approved artwork against its checksums. In a Git checkout it runs ShellCheck when available. Linux also runs all extension fixtures with Python 3.11 or newer and needs `git`, `jq`, `openssl` and `python3` in `/usr/bin`.
 
 ```sh
 bash tests/check.sh
@@ -12,7 +12,7 @@ bash tests/check.sh
 
 Use Go for component and CLI tests against the in-memory host. Check command arguments and exit codes in Bash with fake commands. Reuse Python’s standard library for structured fixtures such as release archives. Run [the relevant checks](docs/testing.md#test-layers) before review.
 
-`gofmt -l .` should print nothing. Use `bash tests/shellcheck.sh` to lint scripts alone, including new recipe bodies and probes before staging. CI requires ShellCheck, builds for Linux amd64 and arm64 and runs unit tests on macOS and Linux. Run integration tests only through [the runner](tests/integration/README.md), which creates and deletes its own guests. Never run `apply` on this machine or a real server.
+`gofmt -l .` should print nothing. Use `bash tests/shellcheck.sh` to lint scripts alone, including new extension bodies and probes before staging. CI requires ShellCheck, builds for Linux amd64 and arm64 and runs unit tests on macOS and Linux. Run integration tests only through [the runner](tests/integration/README.md), which creates and deletes its own guests. Never run `apply` on this machine or a real server.
 
 For changes to the public API or CLI, also [check a dependent build](docs/testing.md#check-a-dependent-build) when you have one. Keep its configuration, fixtures and results outside this checkout.
 
@@ -20,7 +20,8 @@ Estimate and report non-test Go lines for each named requirement across Core, Wo
 
 ```sh
 git ls-files -co --exclude-standard '*.go' | grep -v '_test\.go$' \
-  | grep -Ev '^(examples|testsupport|internal/system/systemtest)/' | xargs cat | wc -l
+  | grep -Ev '^(examples|testsupport|internal/system/systemtest)/' \
+  | while IFS= read -r file; do if test -f "$file"; then cat "$file"; fi; done | wc -l
 ```
 
 Report the raw count and each subtraction. Exclude embedded seeds, pin data and test helpers from the comparable product count. Count examples and fixtures separately. Attribute each added or removed product line once and compare the net change with the estimate for each piece and for the total. Explain variances greater than 20% and any growth against a zero estimate. Prefer removing unnecessary code. The fixed line cap was retired on 2026-12-10. [Decision](docs/decisions.md#compiled-scripts-and-line-accounting)

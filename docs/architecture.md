@@ -41,7 +41,7 @@ Each rule names the code that enforces it and the test that checks it.
 | Stock apply installs pinned Workbench tools without executing them as root | `installTool` uses `tar` or `gzip` to unpack archives, checks members with `Lstat` and links the tools. Vendor apt packages can run maintainer scripts as root | `TestToolPublication`, `TestMutationCommandPolicy` |
 | Developer-home work runs as the developer | `homeItem` and `CreateAuthorizedKeys` use only `DevQuery` and `DevRun`, which wrap `runuser` | `TestDeveloperCommandPolicy`, `TestWorkbenchEditsBashrcAsDeveloper`, scenario 08 |
 | Read-only commands stay read-only | The CLI passes `system.NewReadOnly(s)` to `doctor`, `plan`, `status` and `init --print`; it exposes no write method | `TestReadOnlyBoundary`, `TestReadOnlyCommandEntryPoints`, `TestDoctorConfigAtCommandBoundary`, scenarios 01, 06, 10 |
-| Only `internal/system` touches the OS | AST scan of module-root Go files, `cmd/`, `internal/`, `recipes/` and `testsupport/` | `TestOnlySystemAccessesHost`, `TestBoundaryScannerControls` |
+| Only `internal/system` touches the OS | AST scan of module-root Go files, `cmd/`, `internal/`, `extensions/` and `testsupport/` | `TestOnlySystemAccessesHost`, `TestBoundaryScannerControls` |
 
 ## Repository map
 
@@ -59,7 +59,7 @@ Repository files and directories
 | `tests/integration/` | Harness for disposable guests and release checks, with its scenarios and fixtures |
 | `.github/workflows/ci.yml` | CI jobs |
 | `docs/` | [Product](product.md), [architecture](architecture.md), [code tour](code-tour.md), [CLI](cli.md), [security](security.md), [roadmap](roadmap.md), [testing](testing.md), [operations](operations.md), [decisions](decisions.md), [workbench pins](workbench.md), [host baseline](baseline.md) and [Build on Outpost](build-on-outpost.md) |
-| `recipes/` | Optional components imported only by custom builds |
+| `extensions/` | Optional components imported only by custom builds |
 | `branding/` | [Approved satellite artwork and checksums](../branding/README.md). The binary does not load these files. |
 | `go.mod`, `go.sum` | Module `github.com/starbayhq/outpost`; one dependency, `github.com/BurntSushi/toml` v1.6.0 |
 | `AGENTS.md`, `CONTRIBUTING.md`, `SECURITY.md` | Agent rules, contributor guide, vulnerability reporting |
@@ -184,7 +184,7 @@ The read-only wrapper rejects unlisted `Query` and `DevQuery` vectors with code 
 
 ### Import and call bans
 
-Outside `internal/system`, `TestOnlySystemAccessesHost` parses the module-root Go files and every Go file under `cmd/`, `internal/`, `recipes/` and `testsupport/`, and rejects imports of `os/exec`, `os/user`, `syscall`, `net` and `net/*` except `net/url` and `net/netip`; any `os.X` selector; and `filepath.Walk`, `WalkDir`, `Glob`, `EvalSymlinks` and `Abs`, including through aliases and dot imports. `outpost.go`, `internal/cli` and `cmd/` may use `os.Args`, `os.Stdin`, `os.Stdout`, `os.Stderr` and `os.Exit`. `TestBoundaryScannerControls` proves the scanner catches each form. `packaging/` is outside the scan: it is the release builder, a development tool that is not part of the product binary.
+Outside `internal/system`, `TestOnlySystemAccessesHost` parses the module-root Go files and every Go file under `cmd/`, `internal/`, `extensions/` and `testsupport/`, and rejects imports of `os/exec`, `os/user`, `syscall`, `net` and `net/*` except `net/url` and `net/netip`; any `os.X` selector; and `filepath.Walk`, `WalkDir`, `Glob`, `EvalSymlinks` and `Abs`, including through aliases and dot imports. `outpost.go`, `internal/cli` and `cmd/` may use `os.Args`, `os.Stdin`, `os.Stdout`, `os.Stderr` and `os.Exit`. `TestBoundaryScannerControls` proves the scanner catches each form. `packaging/` is outside the scan: it is the release builder, a development tool that is not part of the product binary.
 
 ### Platform gate
 
@@ -450,7 +450,7 @@ Each `starbay-outpost-<version>-linux-<arch>.tar.gz` is a PAX archive with fixed
 
 `packaging/install.sh` installs an unpacked, verified release offline. It requires root, Ubuntu 26.04, systemd as PID 1 and a matching ELF architecture read with `od` (never executed). It checks the exact archive layout, root ownership of every input and ancestor, and the trusted parents `/`, `/opt`, `/usr`, `/usr/local` and `/usr/local/bin`. It takes `flock` on `/opt`, refuses a foreign launcher or a differing installed version, stages under `/opt/outpost/.install.*`, and publishes with `mv -nT`. A default reinstall preserves an existing active selection. `--activate` selects an already-installed release after its contents match the verified unpacked source. `--dry-run` prints the planned steps. Exit codes are 1, 2 and 3. [Install and upgrade](operations.md#install-and-upgrade)
 
-CI (`.github/workflows/ci.yml`, actions pinned by commit) runs five jobs. They cover `lint` (`gofmt -l`, `go vet` on the host and for Linux amd64 and arm64), `unit` (`go test` on Ubuntu and macOS), `build` (static Linux binaries), `example` (vet, test and static amd64 builds of `examples/webapp` under both command names) and `shellcheck`. The Linux unit job checks the installer fixture, recipes, artwork and a synthetic release. Building the production archives and running disposable guests are separate steps. See [testing and release](testing.md).
+CI (`.github/workflows/ci.yml`, actions pinned by commit) runs five jobs. They cover `lint` (`gofmt -l`, `go vet` on the host and for Linux amd64 and arm64), `unit` (`go test` on Ubuntu and macOS), `build` (static Linux binaries), `example` (vet, test and static amd64 builds of `examples/webapp` under both command names) and `shellcheck`. The Linux unit job checks the installer fixture, extensions, artwork and a synthetic release. Building the production archives and running disposable guests are separate steps. See [testing and release](testing.md).
 
 ## Testing architecture
 

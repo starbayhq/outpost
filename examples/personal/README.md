@@ -9,11 +9,11 @@ Keep machine details in your private copy. Its [AGENTS.md](AGENTS.md) maps each 
 | Development box | [machines/dev/main.go](machines/dev/main.go) | `workspace` | None |
 | Always-on server | [machines/server/main.go](machines/server/main.go) | `workspace, user-manager` | `server` |
 
-Both builds include all five built-ins. The shared [workspace component](components/workspace/workspace.go) creates `~/projects/scratch` and publishes `workspace/space`, a developer operation that shows free space on the home filesystem. Only the server adds the user manager recipe. Its setup enables lingering and starts the developer’s systemd user manager so services can run without a login.
+Both builds include all five built-ins. The shared [workspace component](components/workspace/workspace.go) creates `~/projects/scratch` and publishes `workspace/space`, a developer operation that shows free space on the home filesystem. Only the server adds the user manager extension. Its setup enables lingering and starts the developer’s systemd user manager so services can run without a login.
 
 ## Copy and test locally
 
-Use Go 1.27 or newer. From the root of a reviewed checkout, create a **new** sibling directory. If the owner already has a machine repository, work there instead. Outpost and its recipes come from the same checkout.
+Use Go 1.27 or newer. From the root of a reviewed checkout, create a **new** sibling directory. If the owner already has a machine repository, work there instead. Outpost and its extensions come from the same checkout.
 
 ```sh
 source_dir=${PWD##*/}
@@ -138,7 +138,7 @@ Repeat plan and run `starbay-outpost status --exit-code --json` separately. Chec
 
 ## Optional GitHub App checkout
 
-Neither binary needs a GitHub account. [TestOptionalGitHubApp](machines_test.go) demonstrates adding `githubapp.Options` from `github.com/starbayhq/outpost/recipes/githubapp` to the development build. To opt in, set the options in your private copy, append `app.Component` to the entry point and its matching tests, then update the expected extras and operation list. Use the GitHub App recipe instructions in the reviewed Outpost checkout at `recipes/githubapp/README.md`. The key is accessible to the developer, so use a dedicated App limited to the one private repository.
+Neither binary needs a GitHub account. [TestOptionalGitHubApp](machines_test.go) demonstrates adding `githubapp.Options` from `github.com/starbayhq/outpost/extensions/githubapp` to the development build. To opt in, set the options in your private copy, append `app.Component` to the entry point and its matching tests, then update the expected extras and operation list. Use the GitHub App extension instructions in the reviewed Outpost checkout at `extensions/githubapp/README.md`. The key is accessible to the developer, so use a dedicated App limited to the one private repository.
 
 An approved first apply can install the helper while `github-app/checkout` remains `waiting`. Waiting alone leaves both `--exit-code` reports at 0. In JSON, check `waiting` even if the row state says `attention`. The operator supplies protected inputs separately and explicitly authorizes `github-app/install-key`. Review the new plan before approving checkout setup. `github-app/verify` is a separate named operation. Neither the tests nor discovery contacts GitHub.
 

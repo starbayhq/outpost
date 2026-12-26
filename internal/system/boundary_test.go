@@ -80,7 +80,8 @@ func boundaryViolations(file *ast.File, cli bool) []string {
 const modulePath = "github.com/starbayhq/outpost"
 
 // Check the stock binary's full dependency graph, including internal/system
-// and packages outside the source scan. Only direct recipe imports are restricted.
+// and packages outside the source scan. The source scan separately checks
+// which packages the extensions themselves import.
 func checkStockDependencies(t *testing.T) map[string]bool {
 	t.Helper()
 	cmd := exec.Command("go", "list", "-deps", "-mod=readonly", "-buildvcs=false", "-f", "{{.Standard}} {{.ImportPath}}", "std", "./cmd/starbay-outpost")
@@ -100,7 +101,7 @@ func checkStockDependencies(t *testing.T) map[string]bool {
 		if path == modulePath {
 			sawRoot = true
 		}
-		if path == modulePath+"/recipes" || strings.HasPrefix(path, modulePath+"/recipes/") {
+		if path == modulePath+"/extensions" || strings.HasPrefix(path, modulePath+"/extensions/") {
 			t.Errorf("stock binary depends on %s", path)
 		}
 	}
@@ -115,7 +116,7 @@ func TestOnlySystemAccessesHost(t *testing.T) {
 	std := checkStockDependencies(t)
 	scanned := map[string]bool{}
 	// "." is the module-root package only. packaging/ is the release builder, not part of the product binary.
-	for _, tree := range []string{".", "cmd", "internal", "recipes", "testsupport"} {
+	for _, tree := range []string{".", "cmd", "internal", "extensions", "testsupport"} {
 		err := filepath.WalkDir(filepath.Join(root, tree), func(path string, e fs.DirEntry, err error) error {
 			if err != nil {
 				return err
@@ -131,11 +132,11 @@ func TestOnlySystemAccessesHost(t *testing.T) {
 				return err
 			}
 			scanned[filepath.ToSlash(path)] = true
-			if tree == "recipes" {
+			if tree == "extensions" {
 				for _, imp := range file.Imports {
 					p, _ := strconv.Unquote(imp.Path.Value)
 					if !std[p] && p != modulePath && !(strings.HasSuffix(path, "_test.go") && p == modulePath+"/testsupport") {
-						t.Errorf("%s imports %s outside the recipe API", path, p)
+						t.Errorf("%s imports %s outside the extension API", path, p)
 					}
 				}
 			}
@@ -149,7 +150,7 @@ func TestOnlySystemAccessesHost(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	for _, want := range []string{"../../outpost.go", "../../testsupport/fake.go", "../../cmd/starbay-outpost/main.go", "../../recipes/usermanager/usermanager.go"} {
+	for _, want := range []string{"../../outpost.go", "../../testsupport/fake.go", "../../cmd/starbay-outpost/main.go", "../../extensions/usermanager/usermanager.go"} {
 		if !scanned[want] {
 			t.Errorf("boundary scan skipped %s", want)
 		}

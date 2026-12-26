@@ -44,7 +44,7 @@ func run(t *testing.T, f *testsupport.Fake, want int, args ...string) string {
 	t.Helper()
 	f.Calls = nil
 	var out bytes.Buffer
-	code := testsupport.Run(args, f, nil, &out, &out, recipes...)
+	code := testsupport.Run(args, f, nil, &out, &out, components...)
 	if code != want {
 		t.Fatalf("%v exit %d, want %d\n%s", args, code, want, out.String())
 	}

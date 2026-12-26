@@ -146,7 +146,7 @@ Run `starbay-outpost status -i` to [browse findings](docs/cli.md#interactive-sta
 
 ## Make it yours
 
-Import `github.com/starbayhq/outpost` in a Go program and pass your components to `outpost.Main`. They run after the built-ins. [Build on Outpost](docs/build-on-outpost.md) walks through declaring files, services and scripts. Everything compiles into your binary. The stock CLI loads no recipes or runtime plugins.
+Import `github.com/starbayhq/outpost` in a Go program and pass your components to `outpost.Main`. They run after the built-ins. [Build on Outpost](docs/build-on-outpost.md) walks through declaring files, services and scripts. Everything compiles into your binary. The stock CLI loads no extensions or runtime plugins.
 
 - [Personal starter](examples/personal/README.md) shares a workspace between two builds. The server build also checks a machine claim and starts the developer’s systemd manager.
 - [Discourse](examples/discourse/README.md) adds the user manager, rootless Docker setup and the `dv` CLI.
@@ -159,7 +159,7 @@ Import `github.com/starbayhq/outpost` in a Go program and pass your components t
 | Understand the defaults | [Product and scope](docs/product.md) · [Workbench](docs/workbench.md) · [Host baseline](docs/baseline.md) |
 | Operate or recover a machine | [Operations and recovery](docs/operations.md) · [CLI and configuration](docs/cli.md) |
 | Automate a reviewed change | [Plan IDs and file-only approval](docs/cli.md#apply) · [JSON reports](docs/cli.md#json-reports) · [Trust model](docs/security.md) |
-| Compile a custom build | [Extension API](docs/build-on-outpost.md) · [Recipes](docs/recipes.md) · [Custom installer](docs/build-on-outpost.md#install-a-custom-binary) |
+| Compile a custom build | [Extension API](docs/build-on-outpost.md) · [Extensions](docs/extensions.md) · [Custom installer](docs/build-on-outpost.md#install-a-custom-binary) |
 | Work on Outpost | [Code tour](docs/code-tour.md) · [Architecture](docs/architecture.md) · [Decisions](docs/decisions.md) · [Porting](docs/porting.md) |
 | Work on the website or handbook | [Build and test the site](website/README.md) · [Write a chapter](website/AUTHORING.md) |
 | Check release readiness | [Testing and release](docs/testing.md) · [Roadmap](docs/roadmap.md) · [Contributing](CONTRIBUTING.md) · [Security policy](SECURITY.md) |

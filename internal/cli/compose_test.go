@@ -19,7 +19,7 @@ func TestComponentNameDisplay(t *testing.T) {
 		"core ", " core", "core\u00a0", "co\u200bre", "co\u200dre", "core\u200f", "\u202ecore", "co\u2066re", "core\xff",
 	} {
 		out, diag := scriptCLI(t, f, named(name), 2, "status", "--json")
-		if out != "" || len(f.Calls) != 0 || !strings.Contains(diag, "Invalid extension name") {
+		if out != "" || len(f.Calls) != 0 || !strings.Contains(diag, "Invalid component name") {
 			t.Fatalf("%q: stdout %q, diagnostics %q, calls %v", name, out, diag, f.Calls)
 		}
 	}

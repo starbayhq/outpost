@@ -19,7 +19,7 @@ const (
 	v2     = dir + "cgroup-v2.check"
 )
 
-// Recipes cannot import one another. Stand in for the earlier manager row.
+// Extensions cannot import one another. Stand in for the earlier manager row.
 func manager(outpost.Config) outpost.Component {
 	return outpost.Component{Name: "user-manager", Resources: []outpost.Resource{
 		outpost.RootFile("/etc/manager-ready", ""),

@@ -1,14 +1,14 @@
 # A Discourse development machine
 
-Build a custom Starbay Outpost command for Discourse development. Three optional recipes start the developer’s systemd user manager, set up rootless Docker and install the Discourse `dv` CLI. The [entry point](main.go) and [tests](main_test.go) use the same factories in the same order. You can run the tests on your computer without a server or Docker.
+Build a custom Starbay Outpost command for Discourse development. Three optional extensions start the developer’s systemd user manager, set up rootless Docker and install the Discourse `dv` CLI. The [entry point](main.go) and [tests](main_test.go) use the same factories in the same order. You can run the tests on your computer without a server or Docker.
 
 If you only want `dv`, use `outpost.Main(discoursedev.Component)` in a separate build and omit the Docker switch. Arrange Docker independently for container work.
 
 ## Review before building
 
-Review Outpost, the Go dependencies, the recipes and their embedded scripts. Compiled code has the privileges of the process. Outpost checks files and command vectors but cannot sandbox authors or guarantee that probes and their children are observational. The Docker switch adds a signed vendor apt source. Package maintainer scripts run as root. Setup and operation streams pass through unredacted.
+Review Outpost, the Go dependencies, the extensions and their embedded scripts. Compiled code has the privileges of the process. Outpost checks files and command vectors but cannot sandbox authors or guarantee that probes and their children are observational. The Docker switch adds a signed vendor apt source. Package maintainer scripts run as root. Setup and operation streams pass through unredacted.
 
-Use Go 1.27 or newer. [go.mod](go.mod) has one direct requirement, `github.com/starbayhq/outpost`. The local replacement supplies Outpost and all three recipes from the same reviewed checkout. The version `v0.0.0` is a placeholder. From the checkout root, copy the example to a temporary directory and build for both Linux targets.
+Use Go 1.27 or newer. [go.mod](go.mod) has one direct requirement, `github.com/starbayhq/outpost`. The local replacement supplies Outpost and all three extensions from the same reviewed checkout. The version `v0.0.0` is a placeholder. From the checkout root, copy the example to a temporary directory and build for both Linux targets.
 
 ```sh
 (
@@ -32,7 +32,7 @@ Use Go 1.27 or newer. [go.mod](go.mod) has one direct requirement, `github.com/s
 )
 ```
 
-**Before distribution**, once the source is published, remove the replacement and pin Outpost to a reviewed commit’s Go pseudo-version or a published tag containing the recipes. Refresh and review `go.mod` and `go.sum`. Repeat vet, tests and both static builds outside the checkout with `GOWORK=off` and no replacement. Retest every upgrade.
+**Before distribution**, once the source is published, remove the replacement and pin Outpost to a reviewed commit’s Go pseudo-version or a published tag containing the extensions. Refresh and review `go.mod` and `go.sum`. Repeat vet, tests and both static builds outside the checkout with `GOWORK=off` and no replacement. Retest every upgrade.
 
 ## Prepare a disposable guest
 

@@ -11,7 +11,7 @@ go -C examples/webapp run -mod=readonly . operations webapp/echo
 
 ## Author guide
 
-Start from the [personal starter](../examples/personal/README.md#copy-and-test-locally) for a private server build. To reuse a component across builds, see [Recipes](recipes.md) and the [Discourse example](../examples/discourse/README.md).
+Start from the [personal starter](../examples/personal/README.md#copy-and-test-locally) for a private server build. To reuse a component across builds, see [Extensions](extensions.md) and the [Discourse example](../examples/discourse/README.md).
 
 1. For a new module, put an empty directory beside a reviewed checkout named `starbay-outpost`. Run these commands from the new directory.
 

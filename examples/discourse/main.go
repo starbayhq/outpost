@@ -3,17 +3,17 @@ package main
 
 import (
 	"github.com/starbayhq/outpost"
-	"github.com/starbayhq/outpost/recipes/discoursedev"
-	"github.com/starbayhq/outpost/recipes/rootlessdocker"
-	"github.com/starbayhq/outpost/recipes/usermanager"
+	"github.com/starbayhq/outpost/extensions/discoursedev"
+	"github.com/starbayhq/outpost/extensions/rootlessdocker"
+	"github.com/starbayhq/outpost/extensions/usermanager"
 )
 
-var recipes = []func(outpost.Config) outpost.Component{
+var components = []func(outpost.Config) outpost.Component{
 	usermanager.Component,
 	rootlessdocker.Component,
 	discoursedev.Component,
 }
 
 func main() {
-	outpost.Main(recipes...)
+	outpost.Main(components...)
 }

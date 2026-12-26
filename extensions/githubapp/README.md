@@ -1,17 +1,17 @@
 # GitHub App access for one checkout
 
-With this optional recipe, Starbay Outpost clones a public project’s default branch into a fresh developer checkout. It gives that checkout a second HTTPS remote named `private`, backed by a separate private repository under a personal GitHub account. The recipe never pushes, updates an existing checkout or writes global Git settings.
+With this optional extension, Starbay Outpost clones a public project’s default branch into a fresh developer checkout. It gives that checkout a second HTTPS remote named `private`, backed by a separate private repository under a personal GitHub account. The extension never pushes, updates an existing checkout or writes global Git settings.
 
-## Compile the recipe
+## Compile the extension
 
-Add the recipe to a [custom build](../../docs/build-on-outpost.md). Use the exact case of GitHub’s names. The example uses fictional values. Keep the actual names in your own build. They appear in the binary, installed scripts and plan.
+Add the extension to a [custom build](../../docs/build-on-outpost.md). Use the exact case of GitHub’s names. The example uses fictional values. Keep the actual names in your own build. They appear in the binary, installed scripts and plan.
 
 ```go
 package main
 
 import (
     "github.com/starbayhq/outpost"
-    "github.com/starbayhq/outpost/recipes/githubapp"
+    "github.com/starbayhq/outpost/extensions/githubapp"
 )
 
 func main() {
@@ -28,7 +28,7 @@ func main() {
 
 The App slug uses lowercase ASCII letters, digits and single interior hyphens. Account names also accept uppercase letters. The limits are 100 characters for the slug and 39 for an account. Repository names and the single directory below `~/projects` start with an ASCII letter or digit, may also contain dots, underscores or hyphens and have a 100-character limit. Omit `.git` suffixes. Consecutive dots, trailing dots and identical public and private repositories are refused. Invalid options return an empty component name, so `version` rejects the build before host inspection.
 
-Use Outpost’s configured `machine.developer`. The recipe requires a matching non-root account with UID at least 1000, excluding 65534, and a real developer-owned home. The built-ins supply [Git 2.53 on Ubuntu 26.04](https://packages.ubuntu.com/en/resolute/git), CA certificates and `~/projects`. The recipe declares Ubuntu’s [Python 3](https://packages.ubuntu.com/en/resolute/python3), [OpenSSL](https://packages.ubuntu.com/en/resolute/openssl) and [GNU coreutils](https://packages.ubuntu.com/en/resolute/amd64/gnu-coreutils/filelist) packages. The built-in developer checks already need the GNU commands, including `gnuenv` and `gnutest`, before the recipe can run. Use an image that supplies them. Scripts use the Linux `memfd_create` and `renameat2` interfaces.
+Use Outpost’s configured `machine.developer`. The extension requires a matching non-root account with UID at least 1000, excluding 65534, and a real developer-owned home. The built-ins supply [Git 2.53 on Ubuntu 26.04](https://packages.ubuntu.com/en/resolute/git), CA certificates and `~/projects`. The extension declares Ubuntu’s [Python 3](https://packages.ubuntu.com/en/resolute/python3), [OpenSSL](https://packages.ubuntu.com/en/resolute/openssl) and [GNU coreutils](https://packages.ubuntu.com/en/resolute/amd64/gnu-coreutils/filelist) packages. The built-in developer checks already need the GNU commands, including `gnuenv` and `gnutest`, before the extension can run. Use an image that supplies them. Scripts use the Linux `memfd_create` and `renameat2` interfaces.
 
 ## Install the key and checkout
 
@@ -58,7 +58,7 @@ The [secret slot](../../docs/security.md#secret-storage) is `/etc/outpost/secret
 
 ## What gets checked
 
-On installation and on each credential request, the recipe signs a short-lived [App JWT](https://docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app/generating-a-json-web-token-jwt-for-a-github-app) with OpenSSL. It checks the [App and installation](https://docs.github.com/en/rest/apps/apps) against the compiled slug, owner and permissions. The single active installation must match the same personal account and select repositories individually. A metadata-only token lets the helper [list every accessible repository](https://docs.github.com/en/rest/apps/installations#list-repositories-accessible-to-the-app-installation) before requesting a [Contents write token](https://docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app/generating-an-installation-access-token-for-a-github-app) scoped to that sole repository’s numeric ID. API redirects, pagination and unexpected credentials fail the check. The helper accepts both [opaque and JWT-format installation tokens](https://github.blog/changelog/2026-05-15-github-app-installation-tokens-per-request-override-header/). Tokens stay in memory.
+On installation and on each credential request, the extension signs a short-lived [App JWT](https://docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app/generating-a-json-web-token-jwt-for-a-github-app) with OpenSSL. It checks the [App and installation](https://docs.github.com/en/rest/apps/apps) against the compiled slug, owner and permissions. The single active installation must match the same personal account and select repositories individually. A metadata-only token lets the helper [list every accessible repository](https://docs.github.com/en/rest/apps/installations#list-repositories-accessible-to-the-app-installation) before requesting a [Contents write token](https://docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app/generating-an-installation-access-token-for-a-github-app) scoped to that sole repository’s numeric ID. API redirects, pagination and unexpected credentials fail the check. The helper accepts both [opaque and JWT-format installation tokens](https://github.blog/changelog/2026-05-15-github-app-installation-tokens-per-request-override-header/). Tokens stay in memory.
 
 The root-owned helper at `/var/lib/outpost/github-app-credential` handles [Git’s credential protocol](https://git-scm.com/docs/gitcredentials) only for the exact `https://github.com/OWNER/REPOSITORY.git` destination. A successful `get` returns the installation token as the HTTP password to Git. It ignores `store` and `erase`. Avoid printing credentials with `git credential fill` or running the helper by hand.
 
@@ -68,10 +68,10 @@ The probe checks file metadata, the helper digest, the checkout’s local settin
 
 ## Conflicts and recovery
 
-The recipe refuses unsafe owners, writable-by-others directories and files, links and conflicting configuration. System and developer Git files may contain one setting each for `user.name`, `user.email`, `init.defaultBranch`, `core.editor`, `color.ui` and `pull.rebase`. Includes, extra helpers, URL rewrites, `~/.netrc` and custom transports require manual resolution. Probe exit 2 means inspection could not establish a safe checkout. An occupied target is preserved. Keep other writers out during setup and rotation. After an interruption, inspect the target and any temporary directories before retrying.
+The extension refuses unsafe owners, writable-by-others directories and files, links and conflicting configuration. System and developer Git files may contain one setting each for `user.name`, `user.email`, `init.defaultBranch`, `core.editor`, `color.ui` and `pull.rebase`. Includes, extra helpers, URL rewrites, `~/.netrc` and custom transports require manual resolution. Probe exit 2 means inspection could not establish a safe checkout. An occupied target is preserved. Keep other writers out during setup and rotation. After an interruption, inspect the target and any temporary directories before retrying.
 
 For rotation, store the new key, run `github-app/install-key` with the App ID again, then run `github-app/verify` before revoking the previous key. A failed API check leaves the installed developer credential unchanged. The root slot already holds the new input. A changed App or private repository needs manual retirement of the previous developer credential and a fresh checkout. Changing the build or deleting a local file does not revoke credentials on GitHub.
 
 ## Offline checks
 
-Run `go test ./recipes/githubapp` and, on Linux with Git, Python 3.10 or newer and OpenSSL, `python3 -IB recipes/githubapp/scripts_test.py` from the repository root. The Go tests exercise the catalog, identities and read-only CLI against the fake host. Script tests use a generated RSA key, simulated HTTPS responses and a temporary local Git repository. Real account switching, GitHub authentication and a live checkout still need verification on a disposable host.
+Run `go test ./extensions/githubapp` and, on Linux with Git, Python 3.10 or newer and OpenSSL, `python3 -IB extensions/githubapp/scripts_test.py` from the repository root. The Go tests exercise the catalog, identities and read-only CLI against the fake host. Script tests use a generated RSA key, simulated HTTPS responses and a temporary local Git repository. Real account switching, GitHub authentication and a live checkout still need verification on a disposable host.

@@ -10,7 +10,7 @@ if [[ $(uname -s) == Linux ]]; then
         if [[ ! -x $tool ]]; then missing+=("$tool"); fi
     done
     if ((${#missing[@]})); then
-        echo "Linux recipe fixtures need ${missing[*]}." >&2
+        echo "Linux extension fixtures need ${missing[*]}." >&2
         exit 1
     fi
 fi
@@ -37,8 +37,8 @@ done
 shasum -a 256 -c branding/SHA256SUMS
 if [[ $(uname -s) == Linux ]]; then
     python3 -IB tests/install_custom.py
-    for check in recipes/*/scripts_test.sh; do bash "$check"; done
-    for check in recipes/*/scripts_test.py; do python3 -IB "$check"; done
+    for check in extensions/*/scripts_test.sh; do bash "$check"; done
+    for check in extensions/*/*_test.py; do python3 -IB "$check"; done
 else
-    echo 'Skipping Linux-only installer and recipe tests.'
+    echo 'Skipping Linux-only installer and extension tests.'
 fi

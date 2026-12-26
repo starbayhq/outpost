@@ -98,7 +98,7 @@ Stock apply and upgrade verify and unpack pinned Workbench tools without executi
 
 ## Writes in the developer’s home
 
-Outpost checks each path as the developer and rejects components longer than 255 bytes. It tests the home for a symlink first. Within a read-only report it may reuse that negative result for the same account after verifying the root-owned, searchable parent chain again. Checks below the home stay live. Each GNU `test` on a path step verifies a searchable parent directory and rejects a linked child before descent. The policy also admits two fixed same-path access checks for the GitHub App recipe.
+Outpost checks each path as the developer and rejects components longer than 255 bytes. It tests the home for a symlink first. Within a read-only report it may reuse that negative result for the same account after verifying the root-owned, searchable parent chain again. Checks below the home stay live. Each GNU `test` on a path step verifies a searchable parent directory and rejects a linked child before descent. The policy also admits two fixed same-path access checks for the GitHub App extension.
 
 For a create-only leaf, a report may first try `stat --printf=. PATH` as the developer. Success establishes occupancy without following the final link or reading the contents. After ruling out a child symlink, one fixed `test` expression checks write and search access to the parent and absence of that direct child. A failed test cannot establish safe creation. The Bash PATH edit and apply always use the full checks. Each developer command rechecks the account.
 

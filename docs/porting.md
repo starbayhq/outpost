@@ -2,7 +2,7 @@
 
 Outpost targets Ubuntu Server 26.04 on amd64. Arm64 on that release requires `--allow-experimental-platform`. Run `starbay-outpost version --json` anywhere to see the compiled `target`. Run `doctor --json` on the intended machine to check its actual platform.
 
-A nearby target with apt, dpkg, GNU coreutils and systemd can reuse the CLI, TOML schema, resource engine, plan confirmation, command log and script catalog. A different package manager also needs a new package implementation. A system without systemd needs changes to service operations, timers, user sessions, the host baseline and several optional recipes.
+A nearby target with apt, dpkg, GNU coreutils and systemd can reuse the CLI, TOML schema, resource engine, plan confirmation, command log and script catalog. A different package manager also needs a new package implementation. A system without systemd needs changes to service operations, timers, user sessions, the host baseline and several optional extensions.
 
 ## Start with the target data
 
@@ -14,7 +14,7 @@ A nearby target with apt, dpkg, GNU coreutils and systemd can reuse the CLI, TOM
 | Access and services | [Baseline](../internal/components/baseline.go) and [Docker preparation](../internal/components/docker.go) | OpenSSH configuration and service name, [UFW settings and rule templates](../internal/ufw/config.go), both [nftables INPUT policies](../internal/doctor/firewall.go) with and without the `nft` executable, systemd failed unit counts, memory PSI, swap, sysctl, service masks, linger, cgroups and the available kernel modules. |
 | Vendor packages | [Source definitions](../internal/distro/ubuntu/) and [source tests](../internal/distro/ubuntu_test.go) | Validate each vendor's distribution, suite, signing key and package names independently. Keep each repository behind its own reviewed opt-in. |
 | Installation | [Stock installer](../packaging/install.sh), [custom installer](../packaging/install-custom.sh) and [target tests](../packaging/target_test.go) | Each standalone installer must check the target before installing or running the payload. Review any private bootstrap gate too. |
-| Extensions | [Build on Outpost](build-on-outpost.md#public-api) and [recipes](recipes.md) | Use `outpost.GNUCoreutilsPackage` and `outpost.WithGNUCoreutils` when a script requires the GNU implementation. Check pinned releases, architecture support, service names and paths of every selected recipe. |
+| Extensions | [Build on Outpost](build-on-outpost.md#public-api) and [extensions](extensions.md) | Use `outpost.GNUCoreutilsPackage` and `outpost.WithGNUCoreutils` when a script requires the GNU implementation. Check pinned releases, architecture support, service names and paths of every selected extension. |
 
 The profile supplies data at build time. Only [the system boundary](architecture.md#platform-and-boundary) reads the host or runs commands on behalf of Go code. Keep command construction and admission together. Retain the live identity checks before developer commands and the separate permission checks before writes.
 

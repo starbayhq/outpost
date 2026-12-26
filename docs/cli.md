@@ -157,7 +157,7 @@ Add `pending` and `current_attention` for current findings. Report `history_only
 
 The JSON report gives the release in `version`, the TOML schema in `config_schema_version` and the compiled extensions in `extra_components`. Check `status_selectors` for the accepted forms, currently `["component","script"]`. The stock build understands both forms and has no compiled scripts.
 
-The `target` object describes Outpost’s compiled platform checks. Its fields are `id` (`ubuntu`), `version_id` (`26.04`), `required_init` (`systemd` for changes), `stable_arch` (`amd64`) and `experimental_arch` (`arm64`). Verify the binary architecture and any narrower recipe requirements separately. For example, the [T3 Code installer](../recipes/t3code/scripts/cli) requires x86-64.
+The `target` object describes Outpost’s compiled platform checks. Its fields are `id` (`ubuntu`), `version_id` (`26.04`), `required_init` (`systemd` for changes), `stable_arch` (`amd64`) and `experimental_arch` (`arm64`). Verify the binary architecture and any narrower extension requirements separately. For example, the [T3 Code installer](../extensions/t3code/scripts/cli) requires x86-64.
 
 For automation, require a complete `version` report and check the target, expected components and selector support before requesting a narrower report. A command name alone cannot identify a custom build.
 

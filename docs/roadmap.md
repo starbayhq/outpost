@@ -6,7 +6,7 @@ Starbay Outpost is at `0.1.0-dev`. Build it from a reviewed checkout. There is n
 
 - The [stock CLI](cli.md) checks a host, plans changes and applies an approved plan. It can create a developer account, install the [Workbench tools](workbench.md) and configure the [host baseline](baseline.md).
 - The [personal starter](../examples/personal/README.md) shows how to prepare and test a build without a server. The [operator skill](../.agents/skills/starbay-outpost/SKILL.md) explains how to inspect an installation and ask for approval.
-- [Custom builds](build-on-outpost.md) add components and compiled scripts after the five built-ins. [Recipes](recipes.md) are optional.
+- [Custom builds](build-on-outpost.md) add components and compiled scripts after the five built-ins. [Extensions](extensions.md) are optional.
 - Ubuntu Server 26.04 LTS on amd64 with systemd is the target for a fresh installation. Arm64 remains experimental. There is no migration path from another provisioning tool.
 
 ## Before the first release

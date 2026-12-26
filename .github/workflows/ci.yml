@@ -49,12 +49,12 @@ jobs:
         with:
           go-version-file: go.mod
       - run: go test ./...
-      - name: Check installers, recipe scripts and artwork offline
+      - name: Check installers, extension scripts and artwork offline
         if: runner.os == 'Linux'
         run: |
           python3 -IB tests/install_custom.py
-          for check in recipes/*/scripts_test.sh; do bash "$check"; done
-          for check in recipes/*/scripts_test.py; do python3 -IB "$check"; done
+          for check in extensions/*/scripts_test.sh; do bash "$check"; done
+          for check in extensions/*/*_test.py; do python3 -IB "$check"; done
           shasum -a 256 -c branding/SHA256SUMS
           bash tests/integration/test-release.sh
       - run: go test -ldflags '-X github.com/starbayhq/outpost/internal/paths.Command=ops-outpost' ./internal/cli
@@ -97,8 +97,8 @@ jobs:
           CGO_ENABLED: '0'
         run: |
           deps=$(go list -deps ./cmd/starbay-outpost)
-          if grep -E '^github\.com/starbayhq/outpost/recipes(/|$)' <<< "$deps"; then
-            echo 'The stock binary must stay independent of recipes.' >&2
+          if grep -E '^github\.com/starbayhq/outpost/extensions(/|$)' <<< "$deps"; then
+            echo 'The stock binary must stay independent of extensions.' >&2
             exit 1
           fi
           go build -trimpath -o "$RUNNER_TEMP/starbay-outpost" ./cmd/starbay-outpost

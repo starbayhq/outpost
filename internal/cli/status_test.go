@@ -181,7 +181,7 @@ func TestComponentSelectorFiltering(t *testing.T) {
 		}
 		f.Calls = nil
 		if out, diag := scriptCLI(t, f, extra, 2, "status", "--json"); out != "" || len(f.Calls) != 0 ||
-			!strings.Contains(diag, "Invalid extension name") || strings.Contains(diag, "private-fixture") {
+			!strings.Contains(diag, "Invalid component name") || strings.Contains(diag, "private-fixture") {
 			t.Fatal(out, diag, f.Calls)
 		}
 	}

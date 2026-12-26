@@ -11,12 +11,12 @@ import (
 
 	"example.com/personal/components/workspace"
 	"github.com/starbayhq/outpost"
-	"github.com/starbayhq/outpost/recipes/aptupdate"
-	"github.com/starbayhq/outpost/recipes/githubapp"
-	"github.com/starbayhq/outpost/recipes/gitupdate"
-	"github.com/starbayhq/outpost/recipes/misepin"
-	"github.com/starbayhq/outpost/recipes/systemd"
-	"github.com/starbayhq/outpost/recipes/usermanager"
+	"github.com/starbayhq/outpost/extensions/aptupdate"
+	"github.com/starbayhq/outpost/extensions/githubapp"
+	"github.com/starbayhq/outpost/extensions/gitupdate"
+	"github.com/starbayhq/outpost/extensions/misepin"
+	"github.com/starbayhq/outpost/extensions/systemd"
+	"github.com/starbayhq/outpost/extensions/usermanager"
 	"github.com/starbayhq/outpost/testsupport"
 )
 
@@ -224,8 +224,8 @@ func TestOperationHistory(t *testing.T) {
 	}
 }
 
-// TestOptionalGitHubApp adds the recipe only to this fake development machine.
-func TestOptionalRecipes(t *testing.T) {
+// TestOptionalGitHubApp adds the extension only to this fake development machine.
+func TestOptionalExtensions(t *testing.T) {
 	app := gitupdate.Checkout{Dir: "app", Origin: "https://example.com/dev/app.git"}
 	op := gitupdate.Operation([]gitupdate.Checkout{app}, "projects/active")
 	if op.As != "developer" || !strings.Contains(op.Body, "app "+app.Origin+" projects/active\n") {
