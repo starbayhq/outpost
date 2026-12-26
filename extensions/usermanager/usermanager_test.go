@@ -77,6 +77,45 @@ func TestEnableReusesExistingScriptName(t *testing.T) {
 	}
 }
 
+func TestJobs(t *testing.T) {
+	const path = "/usr/local/bin/outpost-job"
+	factory := func(outpost.Config) outpost.Component {
+		return outpost.Component{Name: "work", Resources: []outpost.Resource{Jobs()}}
+	}
+	f := testsupport.Workbench()
+	check := func(want int, args ...string) {
+		t.Helper()
+		f.Calls = nil
+		var out bytes.Buffer
+		code := testsupport.Run(args, f, nil, &out, &out, factory)
+		if code != want || args[0] != "apply" && len(f.Mutations()) != 0 {
+			t.Fatalf("%v exit %d: %s", args, code, &out)
+		}
+		for _, c := range f.Calls {
+			if c.Method == "Execute" || c.Method == "DevExecute" || c.Method == "ObserveScript" {
+				t.Fatal("unexpected job execution", c)
+			}
+		}
+	}
+	if Jobs().ID() != "file:"+path {
+		t.Fatal(Jobs().ID())
+	}
+	check(10, "plan", "--exit-code")
+	check(0, "apply", "--yes")
+	if n := f.Nodes[path]; n == nil || !n.RootOwnedFile() || n.Mode != 0755 || n.Data != jobs ||
+		!strings.HasPrefix(n.Data, "#!/usr/bin/python3 -ISB\n") {
+		t.Fatal("expected the embedded job helper")
+	}
+	check(0, "plan", "--exit-code")
+	check(0, "status", "--exit-code")
+	f.Nodes[path].Data = "old"
+	check(10, "plan", "--exit-code")
+	check(0, "apply", "--yes")
+	if f.Nodes[path].Data != jobs {
+		t.Fatal("expected replacement of the old job helper")
+	}
+}
+
 func TestMemoryLimits(t *testing.T) {
 	const path = "/var/lib/outpost/scripts/work/memory"
 	factory := func(high, maximum uint32) func(outpost.Config) outpost.Component {

@@ -1,0 +1,158 @@
+#!/usr/bin/python3 -ISB
+"""Run foreground jobs in the developer's systemd user manager."""
+import os
+import re
+import subprocess
+import sys
+
+usage = """Usage: outpost-job start NAME [--timeout SECONDS] -- COMMAND [ARG...]
+       outpost-job list
+       outpost-job {status|log|stop} NAME"""
+name_pattern = r'[a-z0-9][a-z0-9-]{0,62}'
+all_jobs = 'outpost-job-*.service'
+properties = ('Id,LoadState,Transient,RuntimeDirectory,SyslogIdentifier,ActiveState,SubState,'
+              'Result,ExecMainCode,ExecMainStatus')
+runtime = f'/run/user/{os.getuid()}'
+
+
+def error(message):
+    print(message, file=sys.stderr)
+    sys.exit(2)
+
+
+def run(tool, *args):
+    # Use the local user bus. Never copy the login environment into the unit.
+    env = {'XDG_RUNTIME_DIR': runtime, 'PATH': os.environ['PATH'], 'LC_ALL': 'C.UTF-8'}
+    try:
+        return subprocess.run(['/usr/bin/' + tool, '--user', *args], env=env, check=True,
+                              stdin=subprocess.DEVNULL, capture_output=True, timeout=120).stdout
+    except (OSError, subprocess.SubprocessError):
+        # Tool diagnostics can include arguments or another unit's description.
+        if tool == 'systemd-run':
+            error('Cannot confirm start. Check for a name collision with outpost-job list.')
+        if tool == 'journalctl':
+            error('Cannot read the user journal.')
+        error('Cannot complete the request. Check the systemd user manager.')
+
+
+def start(name, args):
+    seconds = '86400'
+    if len(args) > 1 and args[0] == '--timeout':
+        seconds, *args = args[1:]
+        if not re.fullmatch('[1-9][0-9]{0,4}', seconds) or int(seconds) > 86400:
+            error('Timeout must be 1 to 86400 seconds.')
+    if len(args) < 2 or args[0] != '--' or not args[1]:
+        error(usage)
+    # Keep agent slice limits. A login scope outside the user manager has no user slice to inherit.
+    try:
+        with open('/proc/self/cgroup', 'rb') as cgroup:
+            managed = f'/user@{os.getuid()}.service/'.encode() in cgroup.read()
+    except OSError:
+        error('Cannot determine the calling process group.')
+    # StartTransientUnit rejects occupied names atomically. A random directory
+    # avoids handing systemd a pre-existing scratch directory to clean up.
+    scratch = 'outpost-job-' + os.urandom(16).hex()
+    # Track descendants through the deadline. Keep bulky build files off /run.
+    run('systemd-run', '--quiet', '--no-ask-password', f'--unit=outpost-job-{name}.service',
+        f'--description=Outpost job {name}', '--service-type=exec', '--remain-after-exit',
+        '--same-dir', '--setenv=PATH', '--expand-environment=no',
+        f'--property=RuntimeMaxSec={seconds}s', f'--property=RuntimeDirectory={scratch}',
+        '--property=RuntimeDirectoryMode=0700', '--property=ExitType=cgroup',
+        # Journald can lose unit metadata if the process exits before it looks up the PID.
+        f'--property=SyslogIdentifier={scratch}', '--property=StandardOutput=journal', '--property=StandardError=inherit',
+        *(['--slice-inherit'] if managed else []), *args)
+    print(name, 'started')
+
+
+def state(info):
+    active, sub = info['ActiveState'], info['SubState']
+    if active == 'failed':
+        return 'timeout' if info['Result'] == 'timeout' else 'failed'
+    if active in ('activating', 'deactivating'):
+        return 'starting' if active == 'activating' else 'stopping'
+    if active == 'active' and sub == 'running':
+        return 'running'
+    if active == 'active' and sub == 'exited':
+        # systemd also treats some signals as clean exits. Require exit(0).
+        if (info['Result'], info['ExecMainCode'], info['ExecMainStatus']) == ('success', '1', '0'):
+            return 'succeeded'
+        return 'failed'
+    error('Unexpected job state.')
+
+
+def inspect(unit):
+    data = run('systemctl', '--no-pager', 'show', '--all', '--property=' + properties, unit)
+    if not data and unit == all_jobs:
+        return
+    blocks = data.decode().rstrip('\n').split('\n\n')
+    if unit != all_jobs and len(blocks) != 1:
+        error('Expected one unit.')
+    for block in blocks:
+        rows = block.split('\n')
+        info = dict(row.split('=', 1) for row in rows)
+        if len(info) != len(rows) or info.keys() != set(properties.split(',')):
+            error('Invalid unit properties.')
+        if unit != all_jobs and info['Id'] != unit:
+            error('Unit name mismatch.')
+        if info['LoadState'] == 'not-found':
+            continue
+        # Recognize our scratch setting without requesting descriptions or argv.
+        match = re.fullmatch(rf'outpost-job-({name_pattern})\.service', info['Id'])
+        scratch = re.fullmatch('outpost-job-[0-9a-f]{32}', info['RuntimeDirectory'])
+        if not match or info['Transient'] != 'yes' or not scratch:
+            if unit == all_jobs:
+                continue
+            error('Name belongs to another service.')
+        if info['LoadState'] != 'loaded' or info['SyslogIdentifier'] != info['RuntimeDirectory']:
+            error('Invalid job identity.')
+        yield match[1], info
+
+
+def main(args):
+    if not os.getuid() or not os.geteuid():
+        error('Run outpost-job as the developer.')
+    if args == ['--help']:
+        print(usage)
+        return
+    if args == ['list']:
+        for job, info in inspect(all_jobs):
+            print(job, state(info))
+        return
+    if len(args) < 2 or not re.fullmatch(name_pattern, args[1]):
+        error(usage)
+    action, name, *args = args
+    if action == 'start':
+        return start(name, args)
+    if action not in ('status', 'log', 'stop') or args:
+        error(usage)
+    unit = f'outpost-job-{name}.service'
+    job = next(inspect(unit), None)
+    if not job:
+        print(name, 'missing')
+        sys.exit(3)
+    _, info = job
+    result = state(info)
+    if action == 'status':
+        print(name, result)
+        if result == 'failed':
+            reason = {'1': 'Exit code', '2': 'Signal', '3': 'Signal'}.get(info['ExecMainCode'])
+            if info['Result'] == 'oom-kill':
+                print('The kernel killed a process in this job for lack of memory.', file=sys.stderr)
+            elif reason and re.fullmatch('[1-9][0-9]{0,2}', info['ExecMainStatus']):
+                print(reason, info['ExecMainStatus'], file=sys.stderr)
+        sys.exit(int(result in ('failed', 'timeout')))
+    if action == 'stop':
+        verb = 'reset-failed' if info['ActiveState'] == 'failed' else 'stop'
+        run('systemctl', '--no-ask-password', verb, unit)
+        print(name, 'stopped')
+        return
+    data = run('journalctl', '--quiet', '--no-pager', '--lines=100', '--output=cat',
+               '_TRANSPORT=stdout', f'_UID={os.getuid()}', 'SYSLOG_IDENTIFIER=' + info['SyslogIdentifier'])
+    text = data[-65536:].decode(errors='ignore')
+    sys.stdout.write(''.join(c if c.isprintable() or c in '\t\n' else '?' for c in text))
+
+
+try:
+    main(sys.argv[1:])
+except (KeyError, ValueError):
+    error('Check PATH and systemd unit properties.')

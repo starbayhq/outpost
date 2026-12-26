@@ -27,6 +27,14 @@ var (
 //go:embed scripts/memory.py
 var memory string
 
+//go:embed scripts/outpost-job
+var jobs string
+
+// Jobs installs a command developers can use to run jobs under their user manager.
+func Jobs() outpost.Resource {
+	return outpost.OwnedFile("/usr/local/bin/outpost-job", jobs, 0755)
+}
+
 // MemoryLimits follows setup of the developer's user manager. The limits are
 // in MiB. A zero maximum leaves the hard limit alone.
 func MemoryLimits(cfg outpost.Config, high, max uint32) outpost.Resource {
