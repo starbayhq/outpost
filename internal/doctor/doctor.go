@@ -29,6 +29,8 @@ type Diagnosis struct {
 // Measurements distinguishes a measured zero from an unavailable or omitted check.
 type Measurements struct {
 	Filesystems      map[string]filesystem `json:"filesystems,omitempty"`
+	OnlineCPUs       int                   `json:"online_cpus,omitempty"`
+	MemTotalKiB      *uint64               `json:"mem_total_kib,omitempty"`
 	MemAvailableKiB  *uint64               `json:"mem_available_kib,omitempty"`
 	SwapTotalKiB     *uint64               `json:"swap_total_kib,omitempty"`
 	SwapFreeKiB      *uint64               `json:"swap_free_kib,omitempty"`
@@ -76,7 +78,6 @@ func Run(ctx context.Context, s system.Facts, configPath string, experimental, c
 	developer, sudo := access(s, cfg)
 	var d Diagnosis
 	login, firewallStatus, updates := d.packageFindings(s)
-	memory, swap := d.memory(s)
 	base := Finding{"Platform", pass, platform.Target + " " + host.Arch + "."}
 	if host.Arch == platform.ExperimentalArch {
 		base.Status = warn
@@ -84,10 +85,9 @@ func Run(ctx context.Context, s system.Facts, configPath string, experimental, c
 	}
 	d.Findings = []Finding{
 		base, systemd(s, host.PIDOne), configStatus, developer, sudo, login, firewallStatus,
-		d.disk(s), memory, swap, d.oomKills(s), d.pressure(s, "memory", "Memory pressure"),
-		d.pressure(s, "cpu", "CPU pressure"), d.pressure(s, "io", "I/O pressure"),
-		d.watches(s), d.failedUnits(s, host.PIDOne), packageAudit(s), updates, reboot(s),
 	}
+	d.Findings = append(d.Findings, d.Workload(s)...)
+	d.Findings = append(d.Findings, d.failedUnits(s, host.PIDOne), packageAudit(s), updates, reboot(s))
 	if checkUpdates {
 		d.Findings = append(d.Findings, d.pendingUpdates(s))
 	}

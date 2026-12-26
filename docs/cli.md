@@ -203,7 +203,8 @@ These warning thresholds are Outpost defaults. A measurement describes the host.
 | Field | Unit or value |
 | --- | --- |
 | `filesystems` | Per measured path, `available_bytes` and, where known, `used_percent` and `inodes_used_percent` |
-| `mem_available_kib`, `swap_total_kib`, `swap_free_kib` | KiB |
+| `online_cpus` | Online logical CPUs reported by the host. A session can have a lower CPU quota or a narrower affinity mask. |
+| `mem_total_kib`, `mem_available_kib`, `swap_total_kib`, `swap_free_kib` | KiB |
 | `oom_kills_since_boot`, `inotify_max_user_watches`, `inotify_max_user_instances` | Count |
 | `cpu_some_avg60`, `memory_some_avg60`, `memory_full_avg60`, `io_some_avg60`, `io_full_avg60` | Percent |
 | `failed_units`, `pending_updates` | Count. Pending updates require `--updates` |

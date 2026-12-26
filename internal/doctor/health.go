@@ -18,6 +18,20 @@ type filesystem struct {
 	InodesUsedPercent *int   `json:"inodes_used_percent,omitempty"`
 }
 
+var cpuRecord = regexp.MustCompile(`(?m)^cpu[0-9]+[ \t]+[0-9]`)
+
+// Workload measures local capacity and pressure without service or package queries.
+func (m *Measurements) Workload(s system.Facts) []Finding {
+	if data, err := s.ReadFile("/proc/stat"); err == nil {
+		m.OnlineCPUs = len(cpuRecord.FindAll(data, -1))
+	}
+	memory, swap := m.memory(s)
+	return []Finding{
+		m.disk(s), memory, swap, m.oomKills(s), m.pressure(s, "memory", "Memory pressure"),
+		m.pressure(s, "cpu", "CPU pressure"), m.pressure(s, "io", "I/O pressure"), m.watches(s),
+	}
+}
+
 func (m *Measurements) disk(s system.Facts) Finding {
 	const title = "Disk"
 	const gib = 1 << 30
@@ -97,6 +111,7 @@ func (m *Measurements) memory(s system.Facts) (Finding, Finding) {
 		return ram, swap
 	}
 	text := string(data)
+	m.MemTotalKiB = counter(text, "MemTotal: ", " kB")
 	if available := counter(text, "MemAvailable: ", " kB"); available != nil {
 		m.MemAvailableKiB = available
 		ram.Status, ram.Message = pass, mib(*available)+" MiB available."
