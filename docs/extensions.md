@@ -58,7 +58,7 @@ outpost-job log checks
 
 Use a unique name of up to 63 lowercase letters, digits and hyphens, starting with a letter or digit. Run a foreground command. [systemd-run](https://www.freedesktop.org/software/systemd/man/259/systemd-run.html) keeps the working directory, literal arguments, `PATH` and an explicit `TMPDIR`. The job gets the user manager’s environment and a private [`RUNTIME_DIRECTORY`](https://www.freedesktop.org/software/systemd/man/259/systemd.exec.html#RuntimeDirectory=) for small files and sockets. When launched from an agent in a systemd user slice, the job stays in that slice and shares its limits. A login outside the user manager uses the manager’s default slice. The runtime limit covers processes left in the job’s cgroup. Keep secrets out of names, arguments and output. Systemd records the command. Omit `--timeout` for 24 hours or pass 1 to 86400 seconds.
 
-If a start fails, check `outpost-job list` and `outpost-job status NAME` before retrying. A missing command, missing interpreter or non-executable file can leave a failed job under that name. Review the failure before using `outpost-job stop NAME` to release your own job’s name.
+If a start fails, check `outpost-job list` and `outpost-job status NAME` before retrying. A missing command, missing interpreter or non-executable file can leave a failed job under that name. Review the failure and [match the attempt’s ID](#resume-a-job) before releasing the name.
 
 The helper checks available space and inodes at launch, roughly four times a second while running and at exit. It checks `/`, the launch directory, the developer’s home, `/run/user/UID` and `TMPDIR` (default `/tmp`). Each filesystem needs 10% free up to 1 GiB, plus 10% of its inode pool up to 16,384 inodes where available. If a check fails, the helper refuses the start or asks systemd to terminate that job and its descendants. A watchdog covers a stalled monitor. Check `status` for the reason and inspect the files before restarting.
 
@@ -83,7 +83,7 @@ Once `outpost-job wait build-42` reports `succeeded`, `failed` or `timeout`, che
 
 Use `wait NAME` when the next step depends on success. It returns 0 only for `succeeded`, 1 on job failure or job timeout, 2 on errors (including name reuse during the wait) and 3 for a missing job. Exit 10 means the job was still starting, running or stopping when checked. Wait again without starting a duplicate. The default wait is 30 seconds. Pass `--timeout SECONDS` from 1 to 86400 to change the wait. Allow up to one extra second for the final status check. This never changes the job’s deadline or stops it. A wait tracks the job present on the first check. Use the saved ID to guard that first check after reconnecting.
 
-`list` and `status` show the job name and state. `status` exits 0 for running, starting, stopping or succeeded, 1 for failed or timeout, 3 for missing and 2 on error. For a failure, it reports the exit code, signal or an out-of-memory kill on stderr when systemd identifies one. `log` shows up to 100 recent stdout and stderr entries, capped at 64 KiB. Each start sets a fresh journal identifier so a reused name shows only the new run. It needs a readable [persistent user journal](https://www.freedesktop.org/software/systemd/man/259/journalctl.html). Wait for `succeeded` before treating the command as a pass. The foreground command must propagate any child failures. Run `outpost-job stop checks` only to cancel the job or clear its retained result. Names stay reserved until then. Jobs and results do not survive reboot.
+`list` and `status` show the job name and state. `status` exits 0 for running, starting, stopping or succeeded, 1 for failed or timeout, 3 for missing and 2 on error. For a failure, it reports the exit code, signal or an out-of-memory kill on stderr when systemd identifies one. `log` shows up to 100 recent stdout and stderr entries, capped at 64 KiB. Each start sets a fresh journal identifier so a reused name shows only the new run. It needs a readable [persistent user journal](https://www.freedesktop.org/software/systemd/man/259/journalctl.html). Wait for `succeeded` before treating the command as a pass. The foreground command must propagate any child failures. Names stay reserved until you cancel the job or clear its retained result. Jobs and results do not survive reboot.
 
 ### Resume a job
 
@@ -102,7 +102,7 @@ outpost-job status checks --expect-id "$id" --json
 outpost-job log checks --expect-id "$id"
 ```
 
-`start`, `list`, `status` and `wait` accept `--json` and return `schema` 1, `command`, `complete` and `exit_code`. Check these against the request and process result. Usage or identity errors can occur before a report. Keep logs private.
+`start`, `list`, `status`, `wait` and ID-guarded `stop` accept `--json` and return `schema` 1, `command`, `complete` and `exit_code`. Check these against the request and process result. Usage or identity errors can occur before a report. Keep logs private.
 
 | Result | How to continue |
 | --- | --- |
@@ -110,15 +110,27 @@ outpost-job log checks --expect-id "$id"
 | Start exits 2 with `failure.reason` of `start-unconfirmed` | The manager may have retained a failed job. Use `attempted_job_id` with `status --expect-id` to check this attempt. Never assume the current holder of the name belongs to you. |
 | List exits 0 | `jobs` contains active and retained rows. An empty list is `[]`. |
 | Status or wait exits 1 | The job failed or timed out. Check `failure` before retrying. |
-| Status or wait exits 3 | `state` is `missing` and `job_id` is `null`. The outcome is unknown. |
+| Status, wait or stop exits 3 | `state` is `missing` and `job_id` is `null`. The outcome is unknown. |
 | Wait exits 10 | The wait ended while the job was still in progress. Repeat with the same ID. |
 | Wait exits 0 | The job succeeded. Verify the intended result. |
+| Stop exits 0 | `state` is `stopped` for the saved `job_id`. `previous_state` records the state observed before the request. Only `wait` confirms a successful run. |
+| Stop exits 2 or the connection drops | Check `status` with the saved ID. A `stop-unconfirmed` error can mean the request reached the manager. Retry only for the original job if still needed. |
 
 List rows and individual status and wait reports contain `name`, `job_id`, `state` and, for observed jobs, `duration_ms`, `peak_memory_bytes` and `failure`. States are `starting`, `running`, `stopping`, `succeeded`, `failed` and `timeout`. Duration measures the supervisor’s monotonic lifetime. Peak memory includes the supervisor and job processes. An unavailable measurement is `null`. The peak of a running job can increase.
 
 `failure` is `null` unless the job failed or timed out. Its `reason` can be `exit-code` (with `exit_code`), `signal` (with the signal number), `timeout`, `oom-kill`, `exec`, `memory`, `space`, `inodes`, `storage-unknown`, `watchdog` or `unknown`. `memory` means the requested limit could not be verified.
 
-On exit 2, treat the observation as incomplete. A stale ID or reuse during a wait gives `id-mismatch` without returning the newer job. A guarded log request also refuses a mismatch. Never retry a mismatched request by dropping the ID. `stop` targets a name alone. Coordinate ownership before releasing or cancelling a job. The manager offers no atomic check of this ID when stopping a unit.
+On exit 2, treat the observation as incomplete. A stale ID or reuse during a wait gives `id-mismatch` without returning the newer job. A guarded log request also refuses a mismatch. Never retry a mismatched request by dropping the ID.
+
+### Cancel a job or release its result
+
+Check that the **stop line** of `outpost-job --help` lists `--expect-id`. Some older helpers support the flag only for reading. Once you have permission to cancel the work or have finished reviewing the result, use the ID saved at launch.
+
+```sh
+outpost-job stop checks --expect-id "$id" --json
+```
+
+The helper checks the ID and uses `busctl --user` to address that specific systemd invocation. It waits for confirmation before reporting success. If the name changes hands, the replacement is left alone. `stop NAME` still selects whoever holds the name when the command begins. Agents should always supply the saved ID. If the installed helper lacks guarded stop, leave the job in place and coordinate with its owner.
 
 ### Check a job budget
 
@@ -154,7 +166,7 @@ Each margin subtracts usage at the same level as the limit, including sibling wo
 
 Each storage result is `ok`, `space`, `inodes` or `unknown`. Only `ok` meets both reserves. Check from the intended working directory with the same temporary directory, for example `TMPDIR="$scratch" outpost-job limits`. A single mount can back several locations. Use `df -hT -- . "$HOME" "${TMPDIR:-/tmp}"` to check filesystem types. Large writes to `tmpfs` can consume the memory needed by a build.
 
-To measure inside an approved job, use `outpost-job start sample -- /usr/local/bin/outpost-job limits` with an unused name. Wait for success, read `outpost-job log sample` and release it with `outpost-job stop sample`. The result describes that job at the time it ran. A future job can have a different budget.
+To measure inside an approved job, use `outpost-job start sample --json -- /usr/local/bin/outpost-job limits` with an unused name. [Save the job ID](#resume-a-job), wait for success, read the log and release the result with that ID. The result describes that job at the time it ran. A future job can have a different budget.
 
 ## Headless browser checks
 

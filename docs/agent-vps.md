@@ -70,6 +70,8 @@ Choose a fresh name for each job. Check `/usr/local/bin/outpost-job --help` for 
 
 Save the returned `job_id` with the machine and name. After reconnecting, set `id` to that saved value and run `/usr/local/bin/outpost-job wait checks --expect-id "$id" --timeout 30 --json`. Exit 0 confirms success. Exit 10 means the job is still in progress. Repeat the same wait. Check [other results and log access](extensions.md#resume-a-job) before retrying. Stop on an ID mismatch.
 
+To cancel a job or release its result after review, check the `stop` line in `--help` for `--expect-id`. Use `/usr/local/bin/outpost-job stop checks --expect-id "$id" --json` with the saved ID. If interrupted, [check the original job](extensions.md#cancel-a-job-or-release-its-result) before retrying.
+
 For a trusted app already running on `http://127.0.0.1:3000/`, use `/usr/local/bin/outpost-browser http://127.0.0.1:3000/` for a [single screenshot](extensions.md#headless-browser-checks). When someone needs to interact with the same window, [open a temporary desktop](../extensions/browser/desktop.md) and pause agent input during handoff. The shared developer account is one trust boundary.
 
 Use [workspace diagnostics](../extensions/workspace/README.md) to identify a listener or review an abandoned checkout. Never treat a quiet worktree as permission to delete it. Before rebuilding the server, [save and restore a checkpoint](../extensions/workspace/checkpoint.md) for unfinished Git work. Keep an independent copy off the machine and test it before relying on it.

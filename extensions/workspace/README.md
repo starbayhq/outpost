@@ -32,7 +32,7 @@ The handoff adds these fields to the [workspace evidence](#read-the-evidence).
 - Each job has `name`, `job_id`, `state`, supervisor `pid`, `worktree` and `cwd`. The last three can be `null`. The directory is a live reference such as `/proc/1234/cwd`. If you started outside Git, you can pass that reference as the directory to a second handoff while the job is alive. PIDs and names can be reused. Match the original job ID and verify the directory and checkout independently before working there.
 - Each worktree has a `checkout` of `branch`, `detached`, `unborn`, `bare` or `unknown`. `head` is the full Git object ID when available. The text view shortens it. Check local edits separately in a trusted checkout. Matching revisions can have different uncommitted work.
 
-The helper reads selected unit properties with `/usr/bin/systemctl --user` and matches the listener’s cgroup to a live supervisor. It needs no job helper to take this snapshot. It reads no job log or command line. Before resuming, check `outpost-job status NAME --expect-id ID --json` against the name and ID saved at launch. Stop on a mismatch.
+The helper reads selected unit properties with `/usr/bin/systemctl --user` and matches the listener’s cgroup to a live supervisor. It needs no job helper to take this snapshot. It reads no job log or command line. Before resuming, check `outpost-job status NAME --expect-id ID --json` against the name and ID saved at launch. Stop on a mismatch. For [authorized cancellation](../../docs/extensions.md#cancel-a-job-or-release-its-result), use the saved ID. A workspace snapshot cannot authorize stopping a job.
 
 ## Read the evidence
 

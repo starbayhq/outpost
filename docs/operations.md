@@ -119,6 +119,7 @@ When supported, use [`outpost-job check --memory-mib 2048 --json`](extensions.md
 | A build disappears | Compare OOM counts on the same boot. A rise means a kernel kill occurred somewhere on the host. Check the job result and any user slice memory limits |
 | A file watcher stops | Compare inotify limits. Exclude generated directories and find duplicate dev servers before asking for higher limits |
 | A preview is unavailable | Use [`outpost-workspace --handoff --port 3000`](../extensions/workspace/README.md#pick-up-another-session) with the expected port. Check for partial results and compare the job ID and checkout. On older helpers, check `outpost-job list` and `outpost-workspace --port 3000` |
+| The connection drops during cancellation | [Check the original job](extensions.md#cancel-a-job-or-release-its-result) with `outpost-job status NAME --expect-id ID --json`. Leave any replacement alone. A missing job cannot confirm the work succeeded. |
 | A job stops for storage | Inspect free bytes and inodes in the working, home, runtime and temporary directories. [The guard](extensions.md#developer-jobs) samples shared filesystems. Check other writers before retrying |
 | A local app needs review | Use a [browser check](extensions.md#headless-browser-checks) for one page or a [private desktop](../extensions/browser/desktop.md) for live control. Pause agent input and screenshots during handoff |
 

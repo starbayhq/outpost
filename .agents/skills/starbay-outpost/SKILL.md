@@ -27,7 +27,7 @@ Match the compiled target and extra components to the inventory. Stop on a missi
 
 ## Pick the smallest relevant check
 
-On a configured host with `info` in help, start with `"$r" info --json` for tools, host pressure and jobs. Only `jobs_status` of `available` confirms the list. `null` means the queue is unknown. When `outpost-job --help` lists `--expect-id`, save `name` and `job_id` from `start --json`. Use the [same ID](../../../docs/extensions.md#resume-a-job) with `wait`, `status` and `log` after reconnecting. Stop on a mismatch. `stop` uses only the name, so confirm ownership first.
+On a configured host with `info` in help, start with `"$r" info --json` for tools, host pressure and jobs. Only `jobs_status` of `available` confirms the list. `null` means the queue is unknown. When `outpost-job --help` lists `--expect-id`, save `name` and `job_id` from `start --json`. Use the [same ID](../../../docs/extensions.md#resume-a-job) with `wait`, `status` and `log` after reconnecting. Stop on a mismatch. For authorized cancellation or cleanup, check the `stop` line in `--help` for `--expect-id`. Use `outpost-job stop NAME --expect-id ID --json`. If interrupted, check the original ID with `status`. Never fall back to the name alone.
 
 For a developer helper, check the full resource rows. On the [agent VPS build](../../../docs/agent-vps.md), run `"$r" status agents --exit-code --json`. For another build use its owning component, or full status when uncertain. Look for the exact ID `COMPONENT/file:/usr/local/bin/outpost-NAME` for `job`, `workspace`, `checkpoint`, `browser` or `desktop`. The operations catalog lists scripts only.
 
