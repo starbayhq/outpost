@@ -86,6 +86,23 @@ func DeveloperVector(u User, argv []string) []string {
 	return developerArgv(u, argv, true)
 }
 
+// JobHelper is the only managed helper queried by info, after verifying its installed file.
+const JobHelper = "/usr/local/bin/outpost-job"
+
+// DeveloperJobs keeps the fixed list query out of the general developer command policy.
+func DeveloperJobs(s Facts, u User) Result {
+	if ro, ok := s.(readOnly); ok {
+		s = ro.Facts
+	}
+	host, ok := s.(interface{ ListDeveloperJobs(User) Result })
+	if ok && (s.Euid() == 0 || s.Euid() == u.UID) && u.UID >= 1000 && homePath(u, u.Home) {
+		if actual, err := s.LookupUID(u.UID); err == nil && actual == u {
+			return host.ListDeveloperJobs(u)
+		}
+	}
+	return Result{Code: -1}
+}
+
 // SeedAuthorizedKeys reserves .ssh with one exclusive mkdir as the developer.
 // Only the caller that created the directory may write the initial key file.
 func SeedAuthorizedKeys(ctx context.Context, s System, u User, data []byte) error {

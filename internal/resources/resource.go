@@ -58,6 +58,21 @@ func underlying(r Resource) Resource {
 	return r
 }
 
+// AgentHelper identifies installed commands by declaration, never by display ID.
+func AgentHelper(r Resource) string {
+	file, ok := underlying(r).(RootFile)
+	if !ok || !file.Replace || file.Mode != 0755 {
+		return ""
+	}
+	if file.JobHelper || slices.Contains([]string{
+		"/usr/local/bin/outpost-workspace", "/usr/local/bin/outpost-checkpoint",
+		"/usr/local/bin/outpost-browser", "/usr/local/bin/outpost-desktop",
+	}, file.Path) {
+		return file.Path
+	}
+	return ""
+}
+
 func filePaths(r Resource) []string {
 	switch item := underlying(r).(type) {
 	case Symlink:

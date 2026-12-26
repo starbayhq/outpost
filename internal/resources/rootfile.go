@@ -38,6 +38,8 @@ type RootFile struct {
 	// Replace allows missing parents to be created and eligible files to be updated.
 	// An eligible file is regular, owned by root:root, and has a single link.
 	Replace bool
+	// JobHelper opts the fixed job command into read-only discovery.
+	JobHelper bool
 	// Validation runs before publication for a validated owned file.
 	Validation *Validation
 	// Then lists the root commands to run in order after a successful write.

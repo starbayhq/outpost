@@ -3,6 +3,7 @@
 package system
 
 import (
+	"cmp"
 	"context"
 	"io/fs"
 	"slices"
@@ -38,6 +39,18 @@ func (s realSystem) DevQuery(u User, a ...string) Result {
 		return Result{Code: -1, Err: "developer path or identity unavailable"}
 	}
 	return s.query(homeArgv(u, a, s.Euid() == 0))
+}
+
+func (s realSystem) ListDeveloperJobs(u User) Result {
+	argv := developerArgv(u, []string{JobHelper, "list", "--json"}, s.Euid() == 0)
+	if argv == nil || !s.developer(u) {
+		return Result{Code: -1}
+	}
+	result, err := execute(cmp.Or(s.queryCtx, context.Background()), argv, queryTimeout, nil, foreground)
+	if err != nil {
+		return Result{Code: -1}
+	}
+	return result
 }
 
 // DevRun checks root and the current developer before running a fixed home operation.

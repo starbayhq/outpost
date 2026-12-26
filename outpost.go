@@ -202,6 +202,14 @@ func OwnedFile(path, content string, mode fs.FileMode, then ...[]string) Resourc
 	return resources.WithID(file, "file:"+path)
 }
 
+// JobHelper declares the supervised job command. Unlike an ordinary OwnedFile,
+// this opts into info running "list --json" as the developer. That command
+// must be observational. Prefer usermanager.Jobs in extension builds.
+func JobHelper(content string) Resource {
+	file := resources.RootFile{Path: system.JobHelper, Content: content, Mode: 0755, Replace: true, JobHelper: true}
+	return resources.WithID(file, "file:"+file.Path)
+}
+
 // Validation declares the candidate path, validator command and public summary.
 // Before optionally checks a prerequisite at apply before invoking the validator.
 type Validation = resources.Validation
