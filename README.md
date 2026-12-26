@@ -136,6 +136,7 @@ Leave the shell running when you disconnect. [Check that you’re back in the sa
 
 | Ask | Or run on the server |
 | --- | --- |
+| “Which tools are installed, what’s running and how much room is left?” | [`starbay-outpost info`](docs/cli.md#info) |
 | “Does the server need a reboot?” | `starbay-outpost doctor` |
 | “What would change if I applied this configuration?” | `starbay-outpost plan --exit-code --json` |
 | “Which tools and home files need attention?” | `starbay-outpost status workbench` |

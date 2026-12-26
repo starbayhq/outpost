@@ -27,6 +27,8 @@ Match the compiled target and extra components to the inventory. Stop on a missi
 
 ## Pick the smallest relevant check
 
+On a configured host with `info` in help, start with `"$r" info --json` for tools, host pressure and jobs. Only `jobs_status` of `available` confirms the list. `null` means the queue is unknown. When `outpost-job --help` lists `--expect-id`, save `name` and `job_id` from `start --json`. Use the [same ID](../../../docs/extensions.md#resume-a-job) with `wait`, `status` and `log` after reconnecting. Stop on a mismatch. `stop` uses only the name, so confirm ownership first.
+
 For a developer helper, check the full resource rows. On the [agent VPS build](../../../docs/agent-vps.md), run `"$r" status agents --exit-code --json`. For another build use its owning component, or full status when uncertain. Look for the exact ID `COMPONENT/file:/usr/local/bin/outpost-NAME` for `job`, `workspace`, `checkpoint`, `browser` or `desktop`. The operations catalog lists scripts only.
 
 Require a complete, correctly scoped status report as described below. A missing row gives no evidence of installation. A pending row needs creation or replacement. Use only a `present` row without `preserved`, `skipped` or `waiting`. An occupied path can be preserved even at exit 0. Run the verified absolute path with `--help` as the developer and check its runtime prerequisites before use.
@@ -35,7 +37,8 @@ Use direct commands. Reserve `status -i` for people at a terminal. Exact selecto
 
 | Request | Read-only command |
 | --- | --- |
-| Slow builds, lost jobs, host health or reboot | `"$r" doctor --json` |
+| Tools, developer jobs and host pressure | `"$r" info --json` |
+| Slow builds, host health or reboot | `"$r" doctor --json` |
 | Pending packages from local APT lists | `"$r" doctor --updates --json` |
 | All configured resources | `"$r" status --exit-code --json` |
 | One component | `"$r" status COMPONENT --exit-code --json` |

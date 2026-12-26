@@ -46,11 +46,12 @@ In the fresh developer login, verify the installed build and check the helper fi
 ```sh
 r=/usr/local/bin/starbay-outpost
 "$r" version --json
+"$r" info --json
 "$r" status agents --exit-code --json
 "$r" doctor --json
 ```
 
-Run these separately and follow the [report checks](../.agents/skills/starbay-outpost/SKILL.md#pick-the-smallest-relevant-check). Match the extras to the table. For example, `agents/file:/usr/local/bin/outpost-job` must be present with no preserved, skipped or waiting flag before using that file. Full developer status can exit 10 because `user-manager/enable` needs root. Cross-check that row against the root report. Use the verified absolute paths for the developer commands below.
+Run these separately and follow the [report checks](../.agents/skills/starbay-outpost/SKILL.md#pick-the-smallest-relevant-check). Match the extras to the table. [Info](cli.md#info) reports tools, host pressure and jobs. Look for `jobs_status` of `available` before treating the job list as complete. Use `status` for exact resource details. For example, `agents/file:/usr/local/bin/outpost-job` must be present with no preserved, skipped or waiting flag before using that file. Full developer status can exit 10 because `user-manager/enable` needs root. Cross-check that row against the root report. Use the verified absolute paths for the developer commands below.
 
 From a Git checkout, check the preview port, project runtimes and [session limits](extensions.md#check-session-limits). If `storage` reports a problem, inspect the affected location. On a small VPS, check whether `/tmp` uses memory before unpacking a large archive.
 
@@ -59,13 +60,13 @@ From a Git checkout, check the preview port, project runtimes and [session limit
 /usr/local/bin/outpost-job limits
 ```
 
-Choose a fresh name for each job. For a large build, check the installed helper’s `--help`. If listed, `--memory-mib N` before `--` sets a hard limit for that job in MiB. Allow room for the supervisor and other work. The following small check looks for whitespace errors and conflict markers in unstaged changes.
+Choose a fresh name for each job. Check `/usr/local/bin/outpost-job --help` for `--json` and `--expect-id` before using the handoff below. If listed, `--memory-mib N` before `--` sets a hard limit for that job in MiB. Allow room for the supervisor and other work. The following small check looks for whitespace errors and conflict markers in unstaged changes.
 
 ```sh
-/usr/local/bin/outpost-job start checks --timeout 300 -- git diff --check
+/usr/local/bin/outpost-job start checks --timeout 300 --json -- git diff --check
 ```
 
-After reconnecting, use `/usr/local/bin/outpost-job list` and `/usr/local/bin/outpost-job wait checks --timeout 30`. Only exit 0 confirms success. Exit 10 means the wait ended with work still in progress. Wait again on the same job. Inspect `/usr/local/bin/outpost-job log checks` privately. After recording the outcome, release your finished job with `/usr/local/bin/outpost-job stop checks`. Stop only your own work. Keep one worktree and one loopback port per concurrent task. A [storage guard](extensions.md#developer-jobs) can stop a job before the deadline. Inspect failures before retrying. Use [Rex](operations.md#reconnect-to-a-coding-session) for interactive work. A reboot ends these sessions.
+Save the returned `job_id` with the machine and name. After reconnecting, set `id` to that saved value and run `/usr/local/bin/outpost-job wait checks --expect-id "$id" --timeout 30 --json`. Exit 0 confirms success. Exit 10 means the job is still in progress. Repeat the same wait. Check [other results and log access](extensions.md#resume-a-job) before retrying. Stop on an ID mismatch.
 
 For a trusted app already running on `http://127.0.0.1:3000/`, use `/usr/local/bin/outpost-browser http://127.0.0.1:3000/` for a [single screenshot](extensions.md#headless-browser-checks). When someone needs to interact with the same window, [open a temporary desktop](../extensions/browser/desktop.md) and pause agent input during handoff. The shared developer account is one trust boundary.
 
