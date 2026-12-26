@@ -53,6 +53,9 @@ def job(*args, code=0, detail=None):
 
 assert job('status', 'page') == 'page running'
 job('start', 'page', '--', 'true', code=2)
+job('start', 'missing', '--', './nonexistent-command', code=2)
+assert job('status', 'missing', code=1, detail='Cannot execute the job command. Check its name, permissions and interpreter.') == 'missing failed'
+assert job('stop', 'missing') == 'missing stopped'
 url = 'http://127.0.0.1:8765/'
 for _ in range(50):
     server = http.client.HTTPConnection('127.0.0.1', 8765, timeout=2)

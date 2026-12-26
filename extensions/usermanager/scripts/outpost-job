@@ -15,7 +15,8 @@ all_jobs = 'outpost-job-*.service'
 properties = ('Id,LoadState,Transient,RuntimeDirectory,SyslogIdentifier,ActiveState,SubState,'
               'Result,ExecMainCode,ExecMainStatus,StatusText')
 runtime = f'/run/user/{os.getuid()}'
-storage_errors = {
+job_errors = {
+    'exec': 'Cannot execute the job command. Check its name, permissions and interpreter.',
     'space': 'Low free space. Jobs require 10% free or 1 GiB, whichever is smaller.',
     'inodes': 'Low free inodes. Jobs require 10% free or 16384 inodes, whichever is smaller.',
     'unknown': 'Cannot measure available job storage.',
@@ -38,7 +39,7 @@ def run(tool, *args):
     except (OSError, subprocess.SubprocessError):
         # Tool diagnostics can include arguments or another unit's description.
         if tool == 'systemd-run':
-            error('Cannot confirm start. Check for a name collision with outpost-job list.')
+            error('Cannot confirm start. Check the command and look for an existing name in outpost-job list.')
         if tool == 'journalctl':
             error('Cannot read the user journal.')
         error('Cannot complete the request. Check the systemd user manager.')
@@ -91,8 +92,12 @@ def supervise(command):
         manager.connect(os.environ.pop('NOTIFY_SOCKET'))
         problem = storage_problem(paths)
         if problem:
-            error(storage_errors[problem])
-        pid = os.posix_spawnp(command[0], command, os.environ, setsigdef=(signal.SIGPIPE, signal.SIGXFSZ))
+            error(job_errors[problem])
+        try:
+            pid = os.posix_spawnp(command[0], command, os.environ, setsigdef=(signal.SIGPIPE, signal.SIGXFSZ))
+        except OSError:
+            manager.send(b'STATUS=exec')
+            error(job_errors['exec'])
         manager.send(b'READY=1')
         children = {signal.SIGCHLD}
         signal.pthread_sigmask(signal.SIG_BLOCK, children)
@@ -117,7 +122,7 @@ def supervise(command):
         # Check fast jobs too. Only systemd signals the job's own cgroup.
         problem = problem or storage_problem(paths)
         if problem:
-            print(storage_errors[problem], file=sys.stderr)
+            print(job_errors[problem], file=sys.stderr)
             manager.send(f'STATUS={problem}\nWATCHDOG=trigger'.encode())
             sys.exit(1)
         if result is None:
@@ -138,7 +143,7 @@ def start(name, args):
         error(usage)
     problem = storage_problem(storage_paths(args[1:]))
     if problem:
-        error(storage_errors[problem])
+        error(job_errors[problem])
     # Keep agent slice limits. A login scope outside the user manager has no user slice to inherit.
     try:
         with open('/proc/self/cgroup', 'rb') as cgroup:
@@ -243,8 +248,8 @@ def main(args):
             reason = {'1': 'Exit code', '2': 'Signal', '3': 'Signal'}.get(info['ExecMainCode'])
             if info['Result'] == 'oom-kill':
                 print('The kernel killed a process in this job for lack of memory.', file=sys.stderr)
-            elif info['StatusText'] in storage_errors:
-                print(storage_errors[info['StatusText']], file=sys.stderr)
+            elif info['StatusText'] in job_errors:
+                print(job_errors[info['StatusText']], file=sys.stderr)
             elif info['Result'] == 'watchdog':
                 print('The job storage monitor stopped responding.', file=sys.stderr)
             elif re.fullmatch('Signal [1-9][0-9]?', info['StatusText']):

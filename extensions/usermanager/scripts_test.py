@@ -213,7 +213,8 @@ if tool == 'journalctl':
         job('start', 'x', '--', 'true', stdout='x started\n')
     pressure.unlink()
     # The manager refuses occupied names. Never stop or retry on a failed start.
-    collision, = job('start', 'checks', '--', 'private', fail='systemd-run', code=2)
+    collision, = job('start', 'checks', '--', 'private', fail='systemd-run', code=2,
+                     detail='Cannot confirm start. Check the command and look for an existing name in outpost-job list.\n')
     assert collision[0] == 'systemd-run'
     (work / 'cgroup').unlink()
     assert not job('start', 'checks', '--', 'true', code=2)
@@ -238,6 +239,7 @@ if tool == 'journalctl':
                                 ('stopping', dict(ActiveState='deactivating'), 0)]:
         assert job('status', 'checks', units=reply(**fields), code=code, stdout=f'checks {state}\n') == exact
     for fields, detail in [(failed, 'Exit code 7\n'),
+                           (dict(failed, StatusText='exec'), 'Cannot execute the job command. Check its name, permissions and interpreter.\n'),
                            (dict(failed, StatusText='private'), 'Exit code 7\n'),
                            (dict(failed, StatusText='Signal 15', ExecMainStatus='143'), 'Signal 15\n'),
                            (dict(failed, Result='watchdog'), 'The job storage monitor stopped responding.\n'),
@@ -276,11 +278,11 @@ if tool == 'journalctl':
         manager.bind(address)
         manager.setblocking(False)
 
-        def guard(child, code=0, detail='', stdout='', mock=''):
+        def guard(child, code=0, detail='', stdout='', mock='', executable=sys.executable):
             env = dict(PATH='/usr/bin', HOME='/home/dev', TMPDIR=scratch, NOTIFY_SOCKET=address, WATCHDOG_USEC='5000000')
             body = "import os\nos.environ['WATCHDOG_PID'] = str(os.getpid())\n" + mock + script
             helper.write_text(body.replace('os.getuid()', '1234').replace('os.geteuid()', '1234'))
-            p = subprocess.run([sys.executable, '-ISB', helper, '--guard', sys.executable, '-ISB', '-c',
+            p = subprocess.run([sys.executable, '-ISB', helper, '--guard', executable, '-ISB', '-c',
                                 child, *literal], cwd=work, env=env, capture_output=True, text=True, timeout=5)
             assert (p.returncode, p.stdout, p.stderr) == (code, stdout, detail), p
             messages = []
@@ -293,6 +295,8 @@ if tool == 'journalctl':
         assert guard('''import sys, os, json
 assert not any(k in os.environ for k in ('NOTIFY_SOCKET', 'WATCHDOG_USEC', 'WATCHDOG_PID'))
 print(json.dumps(sys.argv[1:]))''', stdout=json.dumps(literal) + '\n') == ['READY=1']
+        assert guard('', code=2, executable='./private-missing',
+                     detail='Cannot execute the job command. Check its name, permissions and interpreter.\n') == ['STATUS=exec']
         assert guard('raise SystemExit(125)', code=125) == ['READY=1']
         assert guard('import os; os.kill(os.getpid(), 15)', code=143) == ['READY=1', 'STATUS=Signal 15']
         # A grandchild in a new session must keep the supervisor checking,
