@@ -77,9 +77,11 @@ Here are the relevant rows on a fresh <Term id="simulated-server">simulated serv
 
 <Transcript name="plan" lines="41-45" />
 
-**SSH.** With `baseline.ssh` on, Outpost looks for settings that permit key access for root and a supported plain public key in root’s authorized files. Without both, it leaves SSH alone, even if `dev` can log in. A key with restrictions such as `from=` doesn’t count. Keep those restrictions. Investigate the login policy before going further. <Source file="internal/resources/keys.go" />
+**SSH.** With `baseline.ssh` on, Outpost looks for settings that permit key access for root and a supported plain public key in root’s authorized files. Without both, it leaves SSH alone, even if `dev` can log in. A key with restrictions such as `from=` doesn’t count. Keep those restrictions and review the login policy. <Source file="internal/resources/keys.go" />
 
-The file requests key access for root and turns off passwords, keyboard-interactive authentication and X11 forwarding. Other SSH rules can affect the result. Outpost checks that the proposed settings still allow public key authentication for root. It creates the file, asks systemd to reload or restart SSH, then checks the settings on disk for root. It never replaces an existing file at that path. <Source file="internal/components/baseline.go" />
+If SSH limits logins by user or group, names a revocation list or requires more than a public key, Outpost won’t count root’s keys. A key must also match the algorithms the server accepts. For RSA, Outpost checks the configured minimum key size and requires support for an RSA signature with SHA-2. <Source file="internal/resources/keys.go" />
+
+The file requests key access for root and turns off passwords, keyboard-interactive authentication and X11 forwarding. Other SSH rules can affect the result. Before writing, Outpost checks key eligibility again with the proposed settings. It creates the file, asks systemd to reload or restart SSH, then checks the settings on disk for root. It never replaces an existing file at that path. <Source file="internal/components/baseline.go" />
 
 A normal [SSH reload](https://man.openbsd.org/sshd.8) leaves established sessions running. Only a new connection tests your login. Review any [rules that depend on the client address or require a second authentication method](https://man.openbsd.org/sshd_config.5) before approving.
 

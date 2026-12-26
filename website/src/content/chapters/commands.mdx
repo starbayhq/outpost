@@ -83,7 +83,9 @@ For an interactive [apply](/handbook/apply-and-verify/), use a terminal for both
 starbay-outpost apply
 ```
 
-After approval, look for the command log path, progress and, on a normal full run, next steps. `--compact` groups progress by component, with a separate line for each setup script. A standard compact run keeps the login reminder if account creation, SSH or the firewall is enabled. A file-only run ends with a request to check plan and status. Already completed changes survive a failure. [Recover from the log](/handbook/recovery/) before trying again. <Source file="internal/engine/apply.go" /> <Source file="internal/output/output.go" />
+After approval, look for the command log path and progress. `--compact` groups progress by component, with a separate line for each setup script. Already completed changes survive a failure. [Recover from the log](/handbook/recovery/) before trying again. <Source file="internal/engine/apply.go" /> <Source file="internal/output/output.go" />
+
+A full report includes first-login tips when the plan had work for `account`, `baseline`, `workbench` or `docker`. Both formats remind you to test a login when the plan had account or baseline work and account creation, SSH or the firewall is enabled. A file-only run ends with a request to check plan and status. <Source file="internal/cli/configured.go" />
 
 For an agent, [review and approval](/handbook/approval/) come first. After approval of the whole plan, run `starbay-outpost apply --yes --expect-plan ID` as root on the same server with the same configuration. Replace `ID` with the original `plan_id` from that review, 64 lowercase hexadecimal characters. The stock ID doesn’t identify the server. If the ID is missing or refused, stop for a new review and approval. `--yes` alone accepts whatever the new plan finds. <Source file="internal/cli/confirmation.go" /> <Source file="internal/cli/configured.go" />
 

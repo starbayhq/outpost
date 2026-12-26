@@ -33,6 +33,8 @@ If SSH stopped accepting logins after a reload, check [how to undo the SSH chang
 
 An <Term id="apply">apply</Term> can keep running after a disconnect because it ignores the hangup signal. It can also stop when it tries to print progress to a closed terminal, or a child command can fail. Check for a running process before retrying. <Source file="internal/system/host.go" />
 
+On <Kbd>Ctrl+C</Kbd> or a timeout, Outpost normally stops the foreground command and other processes in its group. It lets an active `apt-get install`, `ufw` or `useradd` finish, even past the deadline. Check what’s still running before starting another apply. <Source file="internal/system/command_linux.go" />
+
 If SSH times out, use the console on the running system to check what’s listening, which port SSH expects and what the firewall reports.
 
 ```bash where="root"

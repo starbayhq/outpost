@@ -324,7 +324,7 @@ To change an illustration, edit [scripts/draw.mjs](scripts/draw.mjs) or its help
 
 ## Check against Outpost
 
-The handbook describes Outpost 0.1.0-dev at [`3cdadf4c54c51521adf6e60e90db25cdec0c571b`](https://github.com/starbayhq/outpost/commit/3cdadf4c54c51521adf6e60e90db25cdec0c571b). The `outpost` object in [src/data/handbook.ts](src/data/handbook.ts) controls the pin. Two development builds can have the same version and different behavior.
+The handbook describes Outpost 0.1.0-dev at [`0d245e0542db72223573ec691f26047344162eab`](https://github.com/starbayhq/outpost/commit/0d245e0542db72223573ec691f26047344162eab). The `outpost` object in [src/data/handbook.ts](src/data/handbook.ts) controls the pin. Two development builds can have the same version and different behavior.
 
 For a full check, install Git, tar and the Go version required by Outpost’s `go.mod` (currently Go 1.27.0 or later). Go may need to fetch its module dependencies on the first run.
 

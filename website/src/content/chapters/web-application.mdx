@@ -3,8 +3,8 @@ sources:
   - examples/webapp/main.go
   - examples/webapp/lifecycle_test.go
   - outpost.go
-  - recipes/systemd/systemd.go
-  - recipes/systemd/health.sh
+  - extensions/systemd/systemd.go
+  - extensions/systemd/health.sh
   - internal/cli/secret.go
 ---
 
@@ -83,7 +83,7 @@ Keep this build in a new directory. All paths in the file titles start at the ro
 
 4. Compile the program text and the unit into the Outpost binary. Reserve these two destinations for this component. It can replace regular files with one link and owner and group `root:root`. <Source file="outpost.go" />
 
-   The [systemd extension](/handbook/recipes/#keep-a-service-running) supplies the health check. The import below uses `recipes/systemd`, the path in the [revision used by this handbook](/handbook/try-it-locally/#get-the-source). <Source file="examples/webapp/main.go" />
+   The [systemd extension](/handbook/recipes/#keep-a-service-running) supplies the health check. <Source file="examples/webapp/main.go" />
 
    ```go title="machines/preview/main.go"
    package main
@@ -93,7 +93,7 @@ Keep this build in a new directory. All paths in the file titles start at the ro
        "time"
 
        "github.com/starbayhq/outpost"
-       "github.com/starbayhq/outpost/recipes/systemd"
+       "github.com/starbayhq/outpost/extensions/systemd"
    )
 
    //go:embed pantry.py
@@ -126,7 +126,7 @@ Keep this build in a new directory. All paths in the file titles start at the ro
 
 ## A clean plan before the service starts
 
-Apply writes the files and publishes `preview/deploy`. The <Term id="operation">operation</Term> reloads systemd’s unit definitions and restarts Pantry only when requested. During status the separate `preview/pantry` probe runs as root. It asks whether the unit is active and whether `/healthz` returns HTTP 200. It can report a problem with nothing pending in the plan. <Source file="recipes/systemd/systemd.go" /> <Source file="recipes/systemd/health.sh" />
+Apply writes the files and publishes `preview/deploy`. The <Term id="operation">operation</Term> reloads systemd’s unit definitions and restarts Pantry only when requested. During status the separate `preview/pantry` probe runs as root. It asks whether the unit is active and whether `/healthz` returns HTTP 200. It can report a problem with nothing pending in the plan. <Source file="extensions/systemd/systemd.go" /> <Source file="extensions/systemd/health.sh" />
 
 Test that distinction on a simulated machine with Python already installed. Start with the probe failing and then supply a healthy result. The test runs neither Python nor systemd.
 

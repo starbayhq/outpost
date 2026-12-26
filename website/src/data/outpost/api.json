@@ -72,6 +72,56 @@
     ],
     "measurements": [
       {
+        "name": "filesystems",
+        "type": "object",
+        "optional": true
+      },
+      {
+        "name": "mem_available_kib",
+        "type": "number",
+        "optional": true
+      },
+      {
+        "name": "swap_total_kib",
+        "type": "number",
+        "optional": true
+      },
+      {
+        "name": "swap_free_kib",
+        "type": "number",
+        "optional": true
+      },
+      {
+        "name": "oom_kills_since_boot",
+        "type": "number",
+        "optional": true
+      },
+      {
+        "name": "inotify_max_user_watches",
+        "type": "number",
+        "optional": true
+      },
+      {
+        "name": "inotify_max_user_instances",
+        "type": "number",
+        "optional": true
+      },
+      {
+        "name": "cpu_some_avg60",
+        "type": "number",
+        "optional": true
+      },
+      {
+        "name": "io_some_avg60",
+        "type": "number",
+        "optional": true
+      },
+      {
+        "name": "io_full_avg60",
+        "type": "number",
+        "optional": true
+      },
+      {
         "name": "memory_some_avg60",
         "type": "number",
         "optional": true
@@ -455,6 +505,12 @@
       "doc": "Facts provides the read-only host observations and queries available to Inspect.\n"
     },
     {
+      "name": "File",
+      "kind": "type",
+      "decl": "type File = system.File",
+      "doc": "File describes one entry returned by Lstat, such as its mode, owner and link count.\n"
+    },
+    {
       "name": "Resource",
       "kind": "type",
       "decl": "type Resource = resources.Resource",
@@ -579,8 +635,8 @@
     {
       "name": "CheckDestinations",
       "kind": "func",
-      "decl": "func CheckDestinations(components []Component) error",
-      "doc": "CheckDestinations rejects overlapping file declarations even behind guards.\nGuard results can change between inspections.\n"
+      "decl": "func CheckDestinations(components []Component, reserved ...string) error",
+      "doc": "CheckDestinations rejects overlapping file declarations and Outpost's own state, even behind guards.\nGuard results can change between inspections. Reserve the active configuration and executable too.\n"
     },
     {
       "name": "Command",
@@ -597,8 +653,8 @@
     {
       "name": "RootKeyLogin",
       "kind": "func",
-      "decl": "func RootKeyLogin(f system.Facts) string",
-      "doc": "RootKeyLogin reports why root has no supported plain login key, or an empty string when it has one.\n"
+      "decl": "func RootKeyLogin(f system.Facts, query []string) string",
+      "doc": "RootKeyLogin reports why root has no supported plain login key under the settings that\nquery prints, or an empty string when it has one.\n"
     },
     {
       "name": "RootSSHSettings",
@@ -823,12 +879,6 @@
       "doc": "AttemptPath returns the last-attempt record path for the bound operation.\n"
     },
     {
-      "name": "Script.Attention",
-      "kind": "func",
-      "decl": "func (s Script) Attention() bool",
-      "doc": "Attention reports whether the most recent status inspection found no actionable work.\nIt distinguishes status-only attention when Inspect returned true.\n"
-    },
-    {
       "name": "Script.BindCalls",
       "kind": "func",
       "decl": "func (s Script) BindCalls(\n\tb system.ScriptBinder, developer string, streams *system.Streams, action, probe bool,\n)",
@@ -963,6 +1013,12 @@
       "doc": "Architecture reads the host's package architecture, independent of the binary's target.\n"
     },
     {
+      "name": "CheckTool",
+      "kind": "func",
+      "decl": "func CheckTool(s Facts, t Tool, a Asset) error",
+      "doc": "CheckTool validates a pin and the directories InstallTool publishes to, so a plan\nreports either problem before apply changes anything.\n"
+    },
+    {
       "name": "CheckWrite",
       "kind": "func",
       "decl": "func CheckWrite(s Facts, path string, missingParents bool) error",
@@ -1035,6 +1091,12 @@
       "doc": "MissingPackages returns missing packages in declaration order, even when dpkg sorts the rows.\n"
     },
     {
+      "name": "NotifyWait",
+      "kind": "func",
+      "decl": "func NotifyWait(ctx context.Context, program string)",
+      "doc": "NotifyWait names a program that is still finishing after ctx ended.\n"
+    },
+    {
       "name": "PackageAudit",
       "kind": "func",
       "decl": "func PackageAudit() []string",
@@ -1063,6 +1125,12 @@
       "kind": "func",
       "decl": "func RejectsRootVector(argv []string) bool",
       "doc": "RejectsRootVector reports whether an active invocation excludes argv from root execution.\n"
+    },
+    {
+      "name": "RootSSH",
+      "kind": "func",
+      "decl": "func RootSSH() []string",
+      "doc": "RootSSH requests sshd's effective settings for a root login.\n"
     },
     {
       "name": "RootScriptDeveloper",
@@ -1113,6 +1181,12 @@
       "doc": "WithCommandLog attaches a recorder for command vectors to ctx.\n"
     },
     {
+      "name": "WithWaitNotice",
+      "kind": "func",
+      "decl": "func WithWaitNotice(ctx context.Context, notify func(program string)) context.Context",
+      "doc": "WithWaitNotice attaches the function that names a step still finishing after ctx ended.\n"
+    },
+    {
       "name": "Asset",
       "kind": "type",
       "decl": "type Asset struct {\n\t// URL is the HTTPS download location. SHA256 is the expected hexadecimal digest.\n\tURL, SHA256 string\n\t// Launchers maps each command name to its relative path inside the release.\n\tLaunchers map[string]string\n}",
@@ -1140,7 +1214,7 @@
       "name": "ReportFacts",
       "kind": "func",
       "decl": "func ReportFacts(s Facts) Facts",
-      "doc": "ReportFacts shares package observations and protected home entry checks within one report.\n"
+      "doc": "ReportFacts shares package and sshd observations and protected home entry checks within one report.\n"
     },
     {
       "name": "WithReportPackages",
@@ -1187,7 +1261,7 @@
     {
       "name": "BindIdentity",
       "kind": "func",
-      "decl": "func BindIdentity(f Facts, path, developer string, action bool,\n\tstart func(context.Context, []string) (int, error),\n) ScriptCall",
+      "decl": "func BindIdentity(s System, path, developer string, action bool,\n\tstart func(context.Context, []string) (int, error),\n) ScriptCall",
       "doc": "BindIdentity captures a compiled path and resolves its account at each call.\nAn earlier resource may create the developer after the script is bound.\n"
     },
     {
@@ -1205,7 +1279,7 @@
     {
       "name": "System",
       "kind": "type",
-      "decl": "type System interface {\n\tFacts\n\n\t// ExecuteContext runs an admitted root command for up to timeout.\n\t// Its result carries the command status and output. A failure also returns an error.\n\tExecuteContext(ctx context.Context, argv []string, timeout time.Duration) (Result, error)\n\t// AcquireLock takes a nonblocking exclusive lock. Close the handle to release it.\n\tAcquireLock(path string) (io.Closer, error)\n\t// NewLog creates a root-owned 0640 log exclusively.\n\tNewLog(path string) (io.WriteCloser, error)\n\t// WriteFileAtomic publishes data at path. Replacement requires a root-owned,\n\t// single-link regular file and returns fs.ErrNotExist if path is missing.\n\t// Creation returns fs.ErrExist if another entry takes its place.\n\tWriteFileAtomic(path string, data []byte, mode fs.FileMode, replace bool) error\n\t// SymlinkAtomic creates a symlink at path pointing to target. Linux requires\n\t// an absolute target and replace set to false.\n\tSymlinkAtomic(path, target string, replace bool) error\n\t// MkdirAll creates missing directories below trusted parents with the requested mode.\n\tMkdirAll(path string, mode fs.FileMode) error\n\t// CreateAuthorizedKeys seeds the new developer's .ssh directory with the supplied keys.\n\tCreateAuthorizedKeys(ctx context.Context, developer User, data []byte) error\n\t// DevRun runs a fixed home operation as the developer. Only dd accepts stdin.\n\tDevRun(ctx context.Context, developer User, stdin []byte, argv ...string) error\n\t// DevExecute runs a declared command as the developer. Command failures return\n\t// both the command result and an error.\n\tDevExecute(ctx context.Context, developer User, argv []string, timeout time.Duration) (Result, error)\n\t// InstallTool verifies and publishes the host architecture's pinned asset and launchers.\n\tInstallTool(ctx context.Context, tool Tool) error\n}",
+      "decl": "type System interface {\n\tFacts\n\n\t// ExecuteContext runs an admitted root command for up to timeout. After that, or once ctx\n\t// ends, apt-get install, ufw and useradd still finish and the call waits for them.\n\t// Its result carries the command status and output. A failure also returns an error.\n\tExecuteContext(ctx context.Context, argv []string, timeout time.Duration) (Result, error)\n\t// AcquireLock takes a nonblocking exclusive lock. Close the handle to release it.\n\tAcquireLock(path string) (io.Closer, error)\n\t// NewLog creates a root-owned 0640 log exclusively.\n\tNewLog(path string) (io.WriteCloser, error)\n\t// WriteFileAtomic publishes data at path. Replacement requires a root-owned,\n\t// single-link regular file and returns fs.ErrNotExist if path is missing.\n\t// Creation returns fs.ErrExist if another entry takes its place.\n\tWriteFileAtomic(path string, data []byte, mode fs.FileMode, replace bool) error\n\t// SymlinkAtomic creates a symlink at path pointing to target. Linux requires\n\t// an absolute target and replace set to false.\n\tSymlinkAtomic(path, target string, replace bool) error\n\t// MkdirAll creates missing directories below trusted parents with the requested mode.\n\tMkdirAll(path string, mode fs.FileMode) error\n\t// CreateAuthorizedKeys seeds the new developer's .ssh directory with the supplied keys.\n\tCreateAuthorizedKeys(ctx context.Context, developer User, data []byte) error\n\t// DevRun runs a fixed home operation as the developer. Only dd accepts stdin.\n\tDevRun(ctx context.Context, developer User, stdin []byte, argv ...string) error\n\t// DevExecute runs a declared command as the developer. Command failures return\n\t// both the command result and an error.\n\tDevExecute(ctx context.Context, developer User, argv []string, timeout time.Duration) (Result, error)\n\t// InstallTool verifies and publishes the host architecture's pinned asset and launchers.\n\tInstallTool(ctx context.Context, tool Tool) error\n}",
       "doc": "System adds changes to the host, its files and the developer's home.\n"
     },
     {

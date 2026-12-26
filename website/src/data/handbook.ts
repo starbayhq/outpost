@@ -16,10 +16,10 @@ export const handbook = {
 /** The revision of Outpost that every explanation, quote and source link was checked against. */
 export const outpost = {
   version: '0.1.0-dev',
-  checked: '2026-12-22',
+  checked: '2026-12-26',
   repo: 'https://github.com/starbayhq/outpost',
   /** Links to GitHub point at this commit, and `pnpm source:sync` copies it into .source/. */
-  commit: '3cdadf4c54c51521adf6e60e90db25cdec0c571b'
+  commit: '0d245e0542db72223573ec691f26047344162eab'
 } as const;
 
 /** One color for each place where something runs or is kept. See --layer-* in tokens.css. */
@@ -181,7 +181,7 @@ export const chapters: Chapter[] = [
   },
   {
     slug: 'doctor', part: 'operate', title: 'Read the doctor report', kind: 'guide', effect: 'inspect',
-    summary: 'What each of the fourteen findings looks at, which one --updates adds, and what to do about a warning.'
+    summary: 'How to read the health checks, see what --updates adds and decide whether to start another build.'
   },
   {
     slug: 'change-the-configuration', part: 'operate', title: 'Change the configuration', kind: 'guide', effect: 'change',
@@ -277,7 +277,7 @@ export const chapters: Chapter[] = [
   },
   {
     slug: 'recipes', part: 'build', title: 'Outpost Extensions', kind: 'explain', effect: 'read',
-    summary: 'Choose from eight optional Go packages for Docker, user services, GitHub access and more.'
+    summary: 'Choose Go packages for jobs, private previews, user services, updates and checkouts.'
   },
   {
     slug: 'discourse', part: 'build', title: 'A machine for Discourse', kind: 'guide', effect: 'change',

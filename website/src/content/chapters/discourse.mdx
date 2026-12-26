@@ -3,10 +3,10 @@ sources:
   - examples/discourse/README.md
   - examples/discourse/main.go
   - examples/discourse/main_test.go
-  - recipes/usermanager/scripts/enable
-  - recipes/rootlessdocker/scripts/setup
-  - recipes/discoursedev/scripts/dv
-  - recipes/discoursedev/scripts/update-dv
+  - extensions/usermanager/scripts/enable
+  - extensions/rootlessdocker/scripts/setup
+  - extensions/discoursedev/scripts/dv
+  - extensions/discoursedev/scripts/update-dv
 ---
 
 <Lede>
@@ -33,7 +33,7 @@ You can ask an agent to stop after the local checks.
 
 <Prompt id="discourse" />
 
-For the same work by hand, review the three [extensions](/handbook/recipes/) and their embedded scripts. The handbook’s revision keeps them under `recipes/`. The example uses `Main`, so there’s no <Term id="machine-claim">machine claim</Term>. The program’s compiled command name will be `discourse-outpost`. <Source file="examples/discourse/main.go" />
+For the same work by hand, review the three [extensions](/handbook/recipes/) and their embedded scripts. The example uses `Main`, so there’s no <Term id="machine-claim">machine claim</Term>. The program’s compiled command name will be `discourse-outpost`. <Source file="examples/discourse/main.go" />
 
 <Steps>
 
@@ -126,7 +126,7 @@ discourse-outpost plan --exit-code
 
 Expect exit 10 for <Term id="pending">pending</Term> work. Review the account and tools first. If Outpost will create `dev`, check how many keys it can copy. An account with no eligible key will need another way to log in. <Source file="internal/resources/account.go" />
 
-Built-in [Docker preparation](/handbook/rootless-docker/) masks the system units, prepares `nf_tables`, adds Docker’s apt source, installs packages and seeds lingering. The `rootless-docker` setup stops inspection on a conflict that would make the built-in skip Docker. <Source file="internal/components/docker.go" /> <Source file="recipes/rootlessdocker/rootlessdocker.go" />
+Built-in [Docker preparation](/handbook/rootless-docker/) masks the system units, prepares `nf_tables`, adds Docker’s apt source, installs packages and seeds lingering. The `rootless-docker` setup stops inspection on a conflict that would make the built-in skip Docker. <Source file="internal/components/docker.go" /> <Source file="extensions/rootlessdocker/rootlessdocker.go" />
 
 | Additional row | What to approve |
 | --- | --- |
@@ -137,11 +137,11 @@ Built-in [Docker preparation](/handbook/rootless-docker/) masks the system units
 | `discourse-dev/dv` | As `dev`, use mise to install the CLI and record the selection in `~/.config/mise/conf.d/dv.toml`. |
 | `discourse-dev/update-dv` | Install an operation for a later update. |
 
-With no existing pin, setup uses the reviewed <Term id="mise">mise</Term> 2026.12.6 to fetch `dv_1.0.116_linux_amd64.tar.gz` from the [dv 1.0.116 release](https://github.com/discourse/dv/releases/tag/v1.0.116) with the expected SHA-256. It runs the downloaded executable’s version command and checks which file mise selects. A later apply keeps a newer managed pin. <Source file="recipes/discoursedev/scripts/action.py" /> <Source file="recipes/discoursedev/scripts/common.py" />
+With no existing pin, setup uses the reviewed <Term id="mise">mise</Term> 2026.12.6 to fetch `dv_1.0.116_linux_amd64.tar.gz` from the [dv 1.0.116 release](https://github.com/discourse/dv/releases/tag/v1.0.116) with the expected SHA-256. It runs the downloaded executable’s version command and checks which file mise selects. A later apply keeps a newer managed pin. <Source file="extensions/discoursedev/scripts/action.py" /> <Source file="extensions/discoursedev/scripts/common.py" />
 
-Docker runs as the developer’s `docker.service` and listens on a Unix socket. These extensions don’t clone Discourse, pull an image, start a site or publish a web port. <Source file="recipes/rootlessdocker/scripts/setup" /> <Source file="examples/discourse/README.md" />
+Docker runs as the developer’s `docker.service` and listens on a Unix socket. These extensions don’t clone Discourse, pull an image, start a site or publish a web port. <Source file="extensions/rootlessdocker/scripts/setup" /> <Source file="examples/discourse/README.md" />
 
-Keep the workbench Node settings. Another mise release, extra configuration or a second `dv` in `~/.local/bin` can prevent setup. Check these before replacing a tool by hand. <Source file="recipes/discoursedev/scripts/common.py" />
+Keep the workbench Node settings. Another mise release, extra configuration or a second `dv` in `~/.local/bin` can prevent setup. Check these before replacing a tool by hand. <Source file="extensions/discoursedev/scripts/common.py" />
 
 ## Apply only after review
 
@@ -157,7 +157,7 @@ If setup fails, earlier changes stay in place. Read the failed row and [recover 
 
 The rootless Docker extension needs at least 65,536 subordinate user IDs and as many group IDs for the developer. A probe result of 3 calls for manual review of `/etc/subuid` and `/etc/subgid`. Outpost reports the failed inspection with exit 1.
 
-With a recognized user unit, another approved apply can finish enabling the service or selecting its context. The probe expects the exact unit bytes reviewed against Docker 29.10.2. A different unit or an existing context without the unit can stop setup. Inspect the conflict before trying again. Avoid forcing a second installation. <Source file="recipes/rootlessdocker/scripts/probe" />
+With a recognized user unit, another approved apply can finish enabling the service or selecting its context. The probe expects the exact unit bytes reviewed against Docker 29.10.2. A different unit or an existing context without the unit can stop setup. Inspect the conflict before trying again. Avoid forcing a second installation. <Source file="extensions/rootlessdocker/scripts/probe" />
 
 </DeepDive>
 
@@ -193,7 +193,7 @@ mise which dv
 DV_SKIP_UPDATE_CHECK=1 dv version
 ```
 
-Expect `~/.local/share/mise/installs/github-discourse-dv/VERSION/dv` with the pinned version in place of `VERSION`. Compare it with the version the program reports. The setup probe runs that executable directly with update checks off, bypassing mise and the shim. <Source file="docs/recipes.md" />
+Expect `~/.local/share/mise/installs/github-discourse-dv/VERSION/dv` with the pinned version in place of `VERSION`. Compare it with the version the program reports. The setup probe runs that executable directly with update checks off, bypassing mise and the shim. <Source file="docs/extensions.md" />
 
 </Check>
 
@@ -205,9 +205,9 @@ Inspect the one available operation first.
 discourse-outpost operations discourse-dev/update-dv --json
 ```
 
-The updater asks GitHub for the latest stable release and trusts the digest published there. For a newer version it downloads the archive through mise, runs the version check and verifies resolution before switching the pin. An identical release leaves the pin alone. A downgrade or a changed digest for the same version fails. <Source file="recipes/discoursedev/scripts/update-dv" />
+The updater asks GitHub for the latest stable release and trusts the digest published there. For a newer version it downloads the archive through mise, runs the version check and verifies resolution before switching the pin. An identical release leaves the pin alone. A downgrade or a changed digest for the same version fails. <Source file="extensions/discoursedev/scripts/update-dv" />
 
-Only request the update after setup succeeds and you approve the change. It runs immediately as the developer. Avoid `dv upgrade`, which can replace the executable outside the managed pin. <Source file="docs/recipes.md" />
+Only request the update after setup succeeds and you approve the change. It runs immediately as the developer. Avoid `dv upgrade`, which can replace the executable outside the managed pin. <Source file="docs/extensions.md" />
 
 ```bash where="root" changes
 discourse-outpost run discourse-dev/update-dv

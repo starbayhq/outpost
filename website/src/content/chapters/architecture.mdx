@@ -58,7 +58,7 @@ Imagine that this link is the only thing missing. Everything else in the [config
   { from: 'cli', to: 'engine', label: 'Approved', kind: 'reply', title: 'The engine can go ahead', body: 'The approval function returns successfully. The engine still holds the lock.' },
   { from: 'engine', to: 'disk', label: 'Recheck', title: 'The engine opens the log and checks again', body: 'The engine asks whether the link is still missing. Before writing, the link resource checks the path once more and looks for `/usr/bin/fdfind`.' },
   { from: 'engine', to: 'disk', label: 'Link', kind: 'store', title: 'Linux creates the directory entry', body: 'The system call creates `/usr/local/bin/fd`. If another entry has just taken the name, the call fails without replacing it.' },
-  { from: 'cli', to: 'you', label: 'Exit', kind: 'reply', title: 'The shell gets control back', body: 'The engine closes the log and releases the lock. Outpost prints its next steps and exits. Linux can now follow the link on its own.' }
+  { from: 'cli', to: 'you', label: 'Exit', kind: 'reply', title: 'The shell gets control back', body: 'The engine closes the log and releases the lock. Outpost exits. Linux can now follow the link on its own.' }
 ]} />
 
 </Figure>
@@ -97,7 +97,7 @@ Tomorrow, your shell can find `fd` in `/usr/local/bin` and Linux follows the lin
 
 The machine also keeps the [command logs](/handbook/files-and-directories/#state). They record external commands. Creating this link takes a system call, so the log for this run can be empty. Outpost won’t undo earlier changes if a later one fails. [Recovery](/handbook/recovery/) starts with another look at the machine. <Source file="internal/engine/apply.go" /> <Source file="internal/system/write_linux.go" />
 
-Once the last change finishes, a normal full apply prints next steps. There’s no automatic second plan. <Source file="internal/cli/configured.go" /> For a fresh look at the whole result, [check the server](/handbook/check-your-server/). For the reason the package comes before the link, follow the [components and resources](/handbook/components-and-resources/) in a full plan.
+Creating just the `fd` link leaves first-login settings alone. You won’t see setup tips for this change. There’s no automatic second plan. <Source file="internal/cli/configured.go" /> For a fresh look at the whole result, [check the server](/handbook/check-your-server/). For the reason the package comes before the link, follow the [components and resources](/handbook/components-and-resources/) in a full plan.
 
 <Recap>
 

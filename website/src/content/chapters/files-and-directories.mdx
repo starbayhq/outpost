@@ -154,7 +154,10 @@ Leave the following inputs to the system, package manager or administrator that 
 | --- | --- |
 | `/etc/os-release`, `/proc/1/comm` | Ubuntu release and name of process 1. |
 | `/proc/self/exe` | Running program image for trust and plan checks. |
-| `/`, `/var`, `/proc/meminfo`, `/proc/pressure/memory`, `/proc/swaps` | Space, memory, stalls and active swap. |
+| `/`, `/var`, `/home`, `/tmp` | Free space, space used and inodes used. |
+| `/proc/meminfo`, `/proc/swaps`, `/proc/vmstat` | Available memory, swap and kernel out-of-memory kills since boot. |
+| `/proc/pressure/cpu`, `/proc/pressure/memory`, `/proc/pressure/io` | Time processes spend waiting for CPU, memory or I/O. |
+| `/proc/sys/fs/inotify/max_user_watches`, `/proc/sys/fs/inotify/max_user_instances` | Per-user limits on file watches and inotify instances. |
 | `/run/reboot-required` | Presence of a reboot request. |
 | `/sys/module/nf_tables`, `/usr/sbin/nft` | Whether the doctor can inspect live input policies and which query to use. |
 | `/usr/bin/docker`, `/usr/bin/containerd`, `/etc/apt/sources.list.d/docker.list` and `docker.sources` | Signs of another Docker installation before all masks exist. |

@@ -1,4 +1,4 @@
-  pending  account/user-account:dev  Create dev with a private primary group, a locked password and /bin/bash. Root's authorized key files contain no supported plain public keys. For the default key file, replace /path/to/key.pub and run:
+  pending  account/user-account:dev  Create dev with a private primary group, a locked password and /bin/bash. Root's authorized key files contain no supported plain public keys that sshd accepts. For the default key file, replace /path/to/key.pub and run:
              sudo -u dev -H -- /bin/sh -c 'umask 077 && mkdir -p -- "$HOME/.ssh" && cat >> "$HOME/.ssh/authorized_keys"' < /path/to/key.pub
            For a custom SSH key source, add the key to the effective file as dev. Test a second SSH login.
   pending  core/apt-packages:tools  Refresh apt lists and request missing packages: jq, ripgrep, fd-find, fzf, neovim, gcc, g++, make. Apt resolves dependencies and refuses any package removal.

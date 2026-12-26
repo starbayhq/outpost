@@ -60,6 +60,9 @@ test('inspection, plan, approval, apply, verification and a second plan use the 
   const visible = part => root.locator(`[data-part="${part}"]:visible`);
   await expect(visible('solid')).toHaveCount(0);
   await expect(visible('outline')).toHaveCount(0);
+  const excerpt = root.locator('.excerpt:visible');
+  await expect(excerpt).toContainText(output('doctor').split('\n').at(-1));
+  await expect(excerpt).toContainText('No active swap');
   await checkOutput(root, output('doctor'));
   await advance('Show the plan');
   await expect(visible('outline')).toHaveCount(5);
@@ -76,7 +79,9 @@ test('inspection, plan, approval, apply, verification and a second plan use the 
   await checkOutput(root, output('apply'));
   await advance('Verify');
   await expect(visible('lights')).toHaveCount(5);
-  await expect(root.locator('.excerpt:visible')).toContainText('2 unknown');
+  await expect(excerpt).toContainText('2 unknown');
+  await expect(excerpt).toContainText(output('doctor-after').split('\n').at(-1));
+  expect(output('doctor-after')).toMatch(/pass\s+Swap/);
   await checkOutput(root, output('doctor-after'));
   await advance('Run it again');
   await expect(root.locator('.excerpt:visible')).toContainText('Nothing to change.');
@@ -92,7 +97,7 @@ test('the six preview rows lead to the full SSH and firewall decision', async ({
   const excerpt = root.locator('.step.current .excerpt');
   const rows = excerpt.locator('.line:has(.name)');
   await expect(excerpt.locator('[data-tone-of="good"]').first()).toHaveText('pass');
-  await expect(excerpt.locator('[data-tone-of="warn"]')).toHaveText('warn');
+  await expect(excerpt.locator('[data-tone-of="warn"]')).toHaveText(['warn', 'warn']);
   await root.getByRole('button', { name: 'Show the plan' }).click();
   const ids = ['account/user-account:dev', 'workbench/tool:rex', 'workbench/tool:codex',
     'baseline/ssh', 'baseline/firewall', 'docker/linger:dev'];

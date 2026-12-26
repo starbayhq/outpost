@@ -1,6 +1,7 @@
 ---
 sources:
   - docs/operations.md
+  - extensions/browser/browser.go
   - docs/baseline.md
   - internal/components/baseline.go
   - internal/distro/ubuntu.go
@@ -48,6 +49,14 @@ A program that listens on `127.0.0.1` accepts connections from the same machine.
    Find `127.0.0.1:5173` in the **local** address column. A wildcard in the peer column is normal. A local address of `0.0.0.0`, `[::]` or `*` can expose the app on other interfaces. Stop the app and fix its bind address before continuing. Forwarding won’t make an existing public listener private.
 
 </Steps>
+
+## Ask an agent to check the page
+
+If a [custom build](/handbook/recipes/#let-an-agent-check-a-build) installed `outpost-browser`, your agent can check the trusted app as `dev` before you open the tunnel. Verify the build and the installed helper in [status](/handbook/check-your-server/) first. A preserved file can belong to a different program. <Source file="extensions/browser/browser.go" />
+
+`/usr/local/bin/outpost-browser http://127.0.0.1:5173/ --size 390x844` loads the page in a temporary WebKit session and prints a path to a PNG in `/tmp`. Review the image before sharing it. A successful capture alone can’t tell you whether the layout works. The page can make requests and change application data. <Source file="extensions/browser/scripts/outpost-browser" />
+
+For a window you can take over, `browser.WithDesktop()` also provides `outpost-desktop`. A named desktop has a private viewer socket on the server. Keep access to that socket private and pause agent input while you use the window. Stop the desktop when you’re done. The default time limit is 30 minutes. <Source file="extensions/browser/scripts/outpost-desktop" />
 
 ## Bring the page to your browser
 

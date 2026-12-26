@@ -69,7 +69,7 @@ Don't change anything. My question isn't permission to apply.`,
     id: 'check-health', task: 'Check its health', chapter: 'doctor',
     text: `Check the health of my Outpost server with the starbay-outpost skill. Run doctor with --updates and a full status, and read the JSON reports.
 
-Tell me what needs attention today, what can wait and what you couldn't verify. Cover a waiting reboot, disk space, failed services, the firewall and security updates.
+Tell me what needs attention today, what can wait and what you couldn't verify. Check for a pending reboot, failed services, firewall issues and security updates. Before I start another build, flag any storage pressure, memory shortages, kernel kills or limits on file watchers.
 
 Only look. Don't restart, upgrade or apply anything.`,
     stops: 'You get a short report. Nothing is restarted.',

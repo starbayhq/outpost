@@ -92,6 +92,19 @@ test('code, transcripts and prompts retain line breaks, location and change labe
   }
 });
 
+test('agents can find the published imports, job outcome and capacity checks', () => {
+  expect(read('/llms-full.txt')).not.toContain('github.com/starbayhq/outpost/recipes/');
+  expect(markdown('go-api')).toContain('github.com/starbayhq/outpost/extensions/usermanager');
+  const extensions = markdown('recipes');
+  for (const text of ['usermanager.Jobs()', '/usr/local/bin/outpost-job start check', '/usr/local/bin/outpost-job status check', 'succeeded', 'browser.WithDesktop()']) {
+    expect(extensions).toContain(text);
+  }
+  expect(markdown('private-previews')).toContain('/usr/local/bin/outpost-browser http://127.0.0.1:5173/');
+  expect(markdown('your-first-plan')).toMatch(/unknown\s+Security updates/);
+  expect(markdown('files-and-directories')).toContain('/proc/sys/fs/inotify/max_user_watches');
+  for (const title of facts.findings) expect(markdown('doctor')).toContain(title);
+});
+
 test('the overview and every type of diagram have readable equivalents', () => {
   const home = read('/index.md');
   for (const prompt of prompts) expect(home.includes(prompt.text), 'Missing or changed prompt ' + prompt.id).toBe(true);

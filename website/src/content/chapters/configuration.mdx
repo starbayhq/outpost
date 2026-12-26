@@ -45,7 +45,7 @@ Even with every switch off, Outpost checks the developer account and plans the [
 
 Outpost reads one regular file of at most 8 MiB. A read failure happens before parsing. The TOML decoder rejects malformed input, including duplicate definitions. A syntax error identifies the line when available and leaves the contents out of the diagnostic. <Source file="internal/system/real_linux.go" /> <Source file="internal/config/config.go" />
 
-Once the TOML decodes, Outpost collects all the schema problems it finds. Any of these prevents it from using the configuration. <Source file="internal/config/schema.go" />
+Once the TOML decodes, Outpost lists schema problems up to 16 KiB. Fix those first and check again for more. Any of these prevents it from using the configuration. <Source file="internal/config/schema.go" />
 
 - A missing `schema_version` or `machine.developer`. Put `schema_version` at the top level, before the first table. It must be the integer `1`. A string or a floating-point number fails.
 - A developer name that isn’t a string, is `root` or falls outside `^[a-z_][a-z0-9_-]{0,31}$`. Start with a lowercase ASCII letter or underscore. After that, digits and hyphens also work. The limit is 32 characters.

@@ -81,7 +81,7 @@ This report from a [simulated server](/handbook/try-it-locally/) includes a warn
 
 <Fields of="measurements" />
 
-Keep an absent measurement distinct from a measured zero or `false`. The doctor reports the two memory averages together. It reports live input policies only as root, with UFW configured as enabled, suitable defaults and both policies available. Neither the setting nor the policies tell you whether a specific connection will get through. See [the doctor report](/handbook/doctor/) for thresholds and follow-up checks. <Source file="internal/doctor/health.go" /> <Source file="internal/doctor/firewall.go" />
+Keep an absent measurement distinct from a measured zero or `false`. The doctor reports `some` and `full` averages together for memory and I/O. For CPU pressure it reports only `some`. Several paths in `filesystems` can share a disk, so don’t add their free space together. It reports live input policies only as root, with UFW configured as enabled, suitable defaults and both policies available. Neither the setting nor the policies tell you whether a specific connection will get through. See [the doctor report](/handbook/doctor/) for thresholds and follow-up checks. <Source file="internal/doctor/health.go" /> <Source file="internal/doctor/firewall.go" />
 
 ## Compiled operations
 

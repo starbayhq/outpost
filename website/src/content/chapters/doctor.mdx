@@ -54,7 +54,7 @@ Open a terminal on the server where you [installed Outpost](/handbook/install-fr
    starbay-outpost doctor --updates
    ```
 
-   This adds a fifteenth finding to the usual fourteen. Outpost reads the package lists already on disk. Old lists can miss updates. The count includes all sources. The separate security check looks at the settings for automatic updates. <Source file="internal/doctor/apt.go" />
+   This adds a twentieth finding to the usual nineteen. Outpost reads the package lists already on disk. Old lists can miss updates. The count includes all sources. The separate security check looks at the settings for automatic updates. <Source file="internal/doctor/apt.go" />
 
 </Steps>
 
@@ -96,18 +96,18 @@ For pending updates, zero passes. An unsuccessful query, error output, duplicate
 
 ## When a build slows down
 
-Read the two memory rows together. The first estimates how much memory is available now. The second tells you whether tasks have been waiting for memory. A build can finish and free its memory while the pressure averages still show recent stalls.
+Before starting another build, check available memory and swap. If the kernel has killed a process for lack of memory, compare the count with a reading from before the job on the same boot. A build can finish and free its memory while the pressure averages still show recent stalls. These are readings for the whole server. The service running a job may have tighter limits.
 
-<DeepDive title="When disk and memory warnings appear">
+<DeepDive title="When disk and pressure warnings appear">
 
-Disk use reaches the warning threshold at 85% of space or inodes. Below 1 GiB available on either `/` or `/var`, the check fails. If neither fails but one can’t be measured, the result is `unknown` even if the other would warn. Check both counts on the server as root.
+Disk use warns at 85% of space or inodes on any of the four paths. Below 1 GiB free, `/` or `/var` fails the check and `/home` warns. The 1 GiB threshold doesn’t apply to `/tmp`. A failure takes precedence over a warning. If a path can’t be measured and the rest pass, the result is `unknown`. Check both counts as root.
 
 ```bash where="root"
-df -h / /var
-df -i / /var
+df -h / /var /home /tmp
+df -i / /var /home /tmp
 ```
 
-For [memory pressure](https://docs.kernel.org/accounting/psi.html), the 60-second averages trigger a warning at 10% for `some` (at least one task stalled) or 1% for `full` (all active tasks stalled). Lower readings pass. Missing or invalid memory readings give `unknown` for the affected check. <Source file="internal/doctor/health.go" />
+For memory and I/O [pressure](https://docs.kernel.org/accounting/psi.html), the 60-second averages warn at 10% for `some` (at least one task stalled) or 1% for `full` (all active tasks stalled). CPU pressure warns at 50% for `some`. A missing or invalid reading gives `unknown` for that check. <Source file="internal/doctor/health.go" />
 
 </DeepDive>
 

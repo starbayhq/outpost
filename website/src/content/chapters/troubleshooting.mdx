@@ -36,7 +36,7 @@ If `dev` is missing, check the account row in your plan first. Otherwise, look f
 
 <Transcript name="existing-account" lines="1" />
 
-Here Outpost found an existing developer account. It checks the size of the default key file. A nonempty file could still lack your key. Outpost adds keys only when it creates the account. <Source file="internal/resources/account.go" />
+Here Outpost found an existing developer account. It checks whether the default key file is a regular, nonempty file the developer can read. Even a file that passes could lack your key. Outpost adds keys only when it creates the account. <Source file="internal/resources/account.go" />
 
 <Access>
 

@@ -71,7 +71,7 @@ Keep one <Term id="machine-repository">machine repository</Term> for all your se
 
 ## Choose a name for the server
 
-Each machine gets one binary with all five built-ins. The development box calls `outpost.Main(workspace.Component)`. The other program starts the developer’s systemd user manager and enables [lingering](/handbook/rex-sessions/#lingering-keeps-the-server-alive) so services can run after logout. It binds the build to the name `server`. <Source file="recipes/usermanager/scripts/enable" />
+Each machine gets one binary with all five built-ins. The development box calls `outpost.Main(workspace.Component)`. The other program starts the developer’s systemd user manager and enables [lingering](/handbook/rex-sessions/#lingering-keeps-the-server-alive) so services can run after logout. It binds the build to the name `server`. <Source file="extensions/usermanager/scripts/enable" />
 
 ```go title="examples/personal/machines/server/main.go" source
 func main() {

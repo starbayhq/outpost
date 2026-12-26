@@ -53,7 +53,7 @@ You can stop with the proposal. To go further, first [choose a server](/handbook
 
 <Access />
 
-Switch the agent to your private workspace. Review the program, configuration and installer. Then decide whether to authorize the connection and [installation of that custom build](/handbook/install-a-custom-build/) on the verified machine.
+Switch the agent to your private workspace. Review the program, configuration and installer. Then decide whether to authorize the connection and [installation of that custom build](/handbook/install-a-custom-build/) on the verified machine. With that approval, the agent can install and check the program. If setup needs a terminal, have the agent run it in a session you can watch and ask in chat before confirming a choice. Handle personal sign-ins, passkeys and secrets yourself. Keep the agent out of any session showing a sign-in code or secret. <Source file="examples/personal/AGENTS.md" />
 
 The sample inventory starts with no addresses. Once you authorize the connection, record the verified SSH alias in the private copy’s `AGENTS.md`. The agent should follow that file’s instructions and stop if the machine’s identity or installed files differ from what you expected. <Source file="examples/personal/AGENTS.md" />
 
@@ -73,7 +73,7 @@ cat config.toml
 
 For the requested setup, expect `dev` as the developer and `create_developer`, `codex` and `path_block` set to `true`. Check any other enabled switch against your request.
 
-If you approved a live plan too, ask for the follow-up plan and status. If apply failed, keep the root session open and [find where it stopped](/handbook/recovery/) before anyone retries. [Test fresh logins](/handbook/apply-and-verify/#test-both-logins) yourself and check the requested tools and `~/projects/scratch` as `dev` before closing root. Handle personal sign-ins at your own terminal.
+After an approved apply, have the agent repeat the plan and check status. If apply failed, keep the root session open and [find where it stopped](/handbook/recovery/) before anyone retries. With your authorization the agent should [test fresh logins](/handbook/apply-and-verify/#test-both-logins) and check the requested tools and `~/projects/scratch` as `dev` before closing root. Ask it to report what worked and what still needs your attention.
 
 </Check>
 

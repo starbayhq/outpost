@@ -72,7 +72,7 @@ When planning a custom build, Outpost first asks each function for its component
 
 After reading the settings, Outpost calls the functions again. Component names must stay the same, and the script declarations must agree with the first pass. You can use a guard to control when a script applies. Don’t build a different script body for each developer name. <Source file="internal/cli/compose.go" /> <Source file="internal/resources/script.go" />
 
-Outpost can also catch two declarations for the same fixed destination, including a link or a script file. This check can’t infer what paths an arbitrary script will write. A passing declaration check still leaves that review to you. <Source file="internal/resources/resource.go" />
+Each declared file, link or script needs its own destination, even behind a guard. Keep clear of the running executable, the default and selected configuration files, the apply lock, command logs and attempt records. Review any paths written inside a script yourself. <Source file="internal/resources/resource.go" />
 
 </DeepDive>
 

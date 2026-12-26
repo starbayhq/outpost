@@ -1,11 +1,11 @@
 ---
 sources:
-  - docs/recipes.md
-  - recipes/
+  - docs/extensions.md
+  - extensions/
   - examples/discourse/main.go
   - examples/personal/machines_test.go
   - examples/webapp/main.go
-  - recipes/githubapp/README.md
+  - extensions/githubapp/README.md
 terms:
   - id: recipe
     term: Extension
@@ -20,7 +20,7 @@ You want a container engine that comes back after a reboot. Someone else needs j
 
 <Learn>
 
-- Which of the eight extensions fits the job.
+- Which extension fits the job.
 - Where to put a whole component and where to put a single resource.
 - Which actions still need your request after apply.
 
@@ -28,21 +28,19 @@ You want a container engine that comes back after a reboot. Someone else needs j
 
 ## <span id="two-places-to-add-a-recipe">Two ways to use an extension</span>
 
-An <Term id="recipe">extension</Term> is an optional Go package in the Outpost module. Import it in your [machine repository](/handbook/machine-repository/) and compile it into your build. The standard command has no switch that loads one. <Source file="docs/recipes.md" />
+An <Term id="recipe">extension</Term> is an optional Go package in the Outpost module. Import it in your [machine repository](/handbook/machine-repository/) and compile it into your build. The standard command has no switch that loads one. <Source file="docs/extensions.md" />
 
-The [revision used in this handbook](/handbook/try-it-locally/#get-the-source) calls extensions “recipes”. For that revision, keep `github.com/starbayhq/outpost/recipes/` in your imports. <Source file="examples/discourse/main.go" />
-
-For a whole component, pass its factory to `Main` or `MainForMachine`. The Discourse example shares the list of factories named `recipes` with its tests.
+For a whole component, pass its factory to `Main` or `MainForMachine`. The Discourse example imports `github.com/starbayhq/outpost/extensions/usermanager` and two more packages. It shares the list of factories with its tests. <Source file="examples/discourse/main.go" />
 
 ```go title="examples/discourse/main.go" source
-var recipes = []func(outpost.Config) outpost.Component{
+var components = []func(outpost.Config) outpost.Component{
     usermanager.Component,
     rootlessdocker.Component,
     discoursedev.Component,
 }
 
 func main() {
-    outpost.Main(recipes...)
+    outpost.Main(components...)
 }
 ```
 
@@ -68,7 +66,9 @@ The plan and the `extra_components` field in the [JSON report](/handbook/json-re
     { id: 'check', label: 'Check health' }
   ]}
   rows={[
-    { label: 'User manager', tags: ['service'], cells: { apply: 'Start the user manager and enable lingering.', you: 'Choose which services to enable.' } },
+    { label: 'User manager', tags: ['service'], cells: { apply: 'Enable lingering and start the manager. Optionally install `outpost-job`.', you: 'Choose services and start your jobs.' } },
+    { label: 'Browser', tags: ['tools','check'], cells: { apply: 'Install WebKit and the preview command. Optionally add desktops.', you: 'Start a trusted local app and capture a page.' } },
+    { label: 'Package updates', tags: ['tools'], cells: { apply: 'Publish the update operation.', you: 'Schedule maintenance and authorize the upgrade.' } },
     { label: 'Docker', tags: ['service','check'], cells: { apply: 'Set up the user daemon and select its context.', you: 'Choose images and run containers.' } },
     { label: 'Discourse', tags: ['tools'], cells: { apply: 'Install the `dv` CLI with mise.', you: 'Create a development site. Request updates separately.' } },
     { label: 'GitHub App', tags: ['checkout'], cells: { apply: 'Install a helper. Clone when credentials are ready.', you: 'Create the App and authorize key installation.' } },
@@ -81,31 +81,43 @@ The plan and the `extra_components` field in the [JSON report](/handbook/json-re
 
 ## Keep a service running
 
-**usermanager** enables [lingering](/handbook/rex-sessions/#lingering-keeps-the-server-alive) and starts the developer’s systemd manager as root. Use it on its own when a user service must start without a login. The account has to be local, with a matching user ID that resolves back to the same name. <Source file="recipes/usermanager/usermanager.go" />
+**usermanager** enables [lingering](/handbook/rex-sessions/#lingering-keeps-the-server-alive) and starts the developer’s systemd manager as root. Use it on its own when a user service must start without a login. The account has to be local, with a matching user ID that resolves back to the same name. <Source file="extensions/usermanager/usermanager.go" />
 
-**rootlessdocker** goes after `user-manager`. It also needs `docker.rootless = true` for the built-in package preparation. A disabled setting or a conflicting Docker installation stops inspection. The extension finishes the part of [rootless Docker setup](/handbook/rootless-docker/) you would otherwise do as the developer. <Source file="recipes/rootlessdocker/rootlessdocker.go" />
+**rootlessdocker** goes after `user-manager`. It also needs `docker.rootless = true` for the built-in package preparation. A disabled setting or a conflicting Docker installation stops inspection. The extension finishes the part of [rootless Docker setup](/handbook/rootless-docker/) you would otherwise do as the developer. <Source file="extensions/rootlessdocker/rootlessdocker.go" />
 
-**t3code** can install just the CLI on Linux amd64. The optional service needs the user manager and a unit you supply. It expects the server to use `~/.t3` and listen on `127.0.0.1:3773`. Reach it through [SSH forwarding](/handbook/private-previews/). Request `t3code/update` from outside the service because an update can restart the program you’re using. <Source file="recipes/t3code/t3code.go" />
+**t3code** can install just the CLI on Linux amd64. The optional service needs the user manager and a unit you supply. It expects the server to use `~/.t3` and listen on `127.0.0.1:3773`. Reach it through [SSH forwarding](/handbook/private-previews/). Request `t3code/update` from outside the service because an update can restart the program you’re using. <Source file="extensions/t3code/t3code.go" />
 
-**systemd** lets you check a service you already run. Give `Service` a port to check both the unit and an HTTP 200 response from `/healthz`. Pass zero to check just the unit. For a timer, `VerifyTimer` can reload definitions after you install them. It leaves the decision to enable and start the timer to you. <Source file="recipes/systemd/systemd.go" />
+**systemd** lets you check a service you already run. Give `Service` a port to check both the unit and an HTTP 200 response from `/healthz`. Pass zero to check just the unit. For a timer, `VerifyTimer` can reload definitions after you install them. It leaves the decision to enable and start the timer to you. <Source file="extensions/systemd/systemd.go" />
 
-The backup check has a narrower job. Your backup program must write `/var/lib/NAME/success` after success. The probe checks its age, the timer and the last service result. Only a [restore test](/handbook/backups/) tells you whether you can get your work back. <Source file="recipes/systemd/health.sh" />
+The backup check has a narrower job. Your backup program must write `/var/lib/NAME/success` after success. The probe checks its age, the timer and the last service result. Only a [restore test](/handbook/backups/) tells you whether you can get your work back. <Source file="extensions/systemd/health.sh" />
+
+## Let an agent check a build
+
+Add `usermanager.Jobs()` to a component after `user-manager`. An agent can start a named job as `dev`, disconnect and check it again after logging back in. A reboot ends the job. <Source file="extensions/usermanager/usermanager.go" />
+
+Verify the build and the installed helper in [status](/handbook/check-your-server/). Use its full path so a command earlier on your shell’s search path can’t take its place. In a trusted Git checkout, `/usr/local/bin/outpost-job start check --timeout 300 -- git diff --check` checks unstaged changes. Pick an unused name in place of `check`.
+
+Read the state from `/usr/local/bin/outpost-job status check`. A running job and a successful job can both return zero. Wait for `succeeded` before reporting success. A job can stop when storage runs low. If it failed, read `/usr/local/bin/outpost-job log check` privately. Release your own finished job with `/usr/local/bin/outpost-job stop check`. <Source file="extensions/usermanager/scripts/outpost-job" />
+
+For a [private preview](/handbook/private-previews/), use `browser.Resources()` to install `outpost-browser`. Choose `browser.WithDesktop()` to include an interactive display as well. The desktop needs the developer’s user manager. <Source file="extensions/browser/browser.go" />
 
 ## Get a checkout or update one
 
-**githubapp** prepares a new checkout with a public origin and a second remote named `private`. It disables pushes to the origin. Use a dedicated App on a personal account with access to just one standalone private repository. The developer can read the installed key. <Source file="recipes/githubapp/README.md" />
+**githubapp** prepares a new checkout with a public origin and a second remote named `private`. It disables pushes to the origin. Use a dedicated App on a personal account with access to just one standalone private repository. The developer can read the installed key. <Source file="extensions/githubapp/README.md" />
 
-The checkout can stay <Term id="waiting">waiting</Term> after the helper is installed. Store the App’s PEM key as [a secret](/handbook/secrets/) named `github-app-key`. Authorize `github-app/install-key` separately. It reads the numeric App ID followed by one newline from a protected file or pipe. It refuses terminal input. <Source file="recipes/githubapp/scripts/install-key" />
+The checkout can stay <Term id="waiting">waiting</Term> after the helper is installed. Store the App’s PEM key as [a secret](/handbook/secrets/) named `github-app-key`. Authorize `github-app/install-key` separately. It reads the numeric App ID followed by one newline from a protected file or pipe. It refuses terminal input. <Source file="extensions/githubapp/scripts/install-key" />
 
-Review a fresh plan before creating the checkout. The `github-app/verify` operation checks access as the developer without pushing. <Source file="recipes/githubapp/githubapp.go" />
+Review a fresh plan before creating the checkout. The `github-app/verify` operation checks access as the developer without pushing. <Source file="extensions/githubapp/githubapp.go" />
 
-**gitupdate** works on existing checkouts. Its `update-repositories` operation checks the exact HTTPS origin and looks for a clean `main` branch. If you switch branches or edit files during the fetch, it checks again before advancing the branch. It skips local changes and divergent histories. <Source file="recipes/gitupdate/scripts/update" />
+**gitupdate** works on existing checkouts. A name like `pantry` means `~/projects/pantry`. To use a different folder in the developer’s home, give a path like `work/pantry`. Its `update-repositories` operation checks the exact HTTPS origin and looks for a clean `main` branch. If you switch branches or edit files during the fetch, it checks again before advancing the branch. It skips local changes and divergent histories. <Source file="extensions/gitupdate/scripts/update" />
 
 ## Choose who updates a tool
 
-**misepin** takes an exact three-part version for Go or lazygit. For Go, the extension sets the version you chose in your build, even if another version was pinned. For lazygit the version you choose is a starting point. A later apply respects the existing pin. Add `UpdateLazygit` if you also want a named operation that moves it forward. `NodeCheck` returns script text to use in a probe. <Source file="recipes/misepin/misepin.go" />
+**aptupdate** publishes `update-packages`. This root operation refreshes the package lists and upgrades installed packages. It can add dependencies and restart services. Use a maintenance window with recovery access. The update can keep running after a disconnect or timeout. Check `systemctl status outpost-update-packages` and its journal before retrying. <Source file="extensions/aptupdate/scripts/update" />
 
-**discoursedev** installs `dv` through mise. It needs the workbench. If you manage containers yourself, you can use it without `usermanager` or `rootlessdocker`. The initial install and the later update are separate scripts. Getting the CLI leaves the development site for you to create. <Source file="recipes/discoursedev/discoursedev.go" />
+**misepin** takes an exact three-part version for Go or lazygit. For Go, the extension sets the version you chose in your build, even if another version was pinned. For lazygit the version you choose is a starting point. A later apply respects the existing pin. Add `UpdateLazygit` if you also want a named operation that moves it forward. `NodeCheck` returns script text to use in a probe. The checks look at which shim the developer’s PATH selects. Review a conflicting command before proceeding. <Source file="extensions/misepin/scripts/probe.py" /> <Source file="extensions/misepin/misepin.go" />
+
+**discoursedev** installs `dv` through mise. It needs the workbench. If you manage containers yourself, you can use it without `usermanager` or `rootlessdocker`. The initial install and the later update are separate scripts. Getting the CLI leaves the development site for you to create. <Source file="extensions/discoursedev/discoursedev.go" />
 
 ## What the tests tell you
 

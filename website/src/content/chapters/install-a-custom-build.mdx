@@ -155,7 +155,7 @@ In `install-custom.sh NAME DIGEST < binary`, use the command name compiled into 
 
 <DeepDive title="Which names and files the installer refuses">
 
-Use 1 to 63 lowercase ASCII letters, digits or hyphens, starting with a letter or digit. Outpost reserves `fd`, `mise`, `gh`, `rex`, `tree-sitter` and `codex` for its launchers. A new command mustn’t hide an existing command on the installer’s search path.
+Use 1 to 63 lowercase ASCII letters, digits or hyphens, starting with a letter or digit. Outpost reserves `fd`, `mise`, `gh`, `rex`, `tree-sitter` and `codex` for its launchers. It also reserves `outpost-job`, `outpost-browser`, `outpost-desktop`, `outpost-workspace` and `outpost-checkpoint`. A new command mustn’t hide an existing command on the installer’s search path.
 
 The only optional argument goes after the digest. Experimental arm64 needs `--allow-experimental-platform` and a binary built with `GOARCH=arm64`. Use the same flag on [commands that check the platform](/handbook/commands/#shared-options).
 

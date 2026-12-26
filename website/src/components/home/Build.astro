@@ -48,6 +48,14 @@ function firstSentences(lines: string[]) {
   return ['…', ...rows, lines.at(-1)!];
 }
 
+// A doctor report ends in a summary. Its finding count can change between revisions.
+function checks(...titles: string[]) {
+  return (lines: string[]) => {
+    const rows = titles.map(title => lines.findIndex(line => line.includes(`  ${title}  `)) + 1);
+    return pick(lines, [...rows, lines.length].join(','), 'doctor');
+  };
+}
+
 function step(title: string, note: string, name: TranscriptName, lines: string | typeof firstSentences, before = false) {
   const run = transcript(name);
   const output = before ? run.lines.slice(0, run.lines.indexOf(prompt) + 1) : run.lines;
@@ -70,11 +78,11 @@ const inside = [
 ];
 
 const steps = [
-  step('Inspect', 'Outpost checks the server. It can create the missing developer account.', 'doctor', '2,4-5,8,17'),
+  step('Inspect', 'Outpost checks the server. It can create the missing developer account.', 'doctor', checks('Platform', 'Configuration', 'Developer account', 'Firewall', 'Swap')),
   step('Plan', `Outpost compares the server with your configuration. It finds ${total} changes to make.`, 'plan', firstSentences),
   step('Approve', 'Outpost checks again and shows you the plan. This one changes SSH and turns on the firewall. You can still say no.', 'apply', '42-43,45', true),
   step('Apply', 'Outpost checks each item again before making the change. A successful apply doesn’t prove a new SSH login will work.', 'apply', '59-60,65-66,74-75,84,92-93'),
-  step('Verify', 'Test a new login. Outpost found the account, but it can’t confirm the firewall rules or which security updates you’ll receive.', 'doctor-after', '5,17'),
+  step('Verify', 'Test a new login. Outpost found the account, but it can’t confirm the firewall rules or which security updates you’ll receive.', 'doctor-after', checks('Developer account')),
   step('Run it again', 'Outpost compares the same configuration with the server again. This time, everything in the plan is already there.', 'clean-plan', '1-2,10,32-33'),
   step('If you say no', 'Outpost makes none of the planned changes. It can leave its state directory and lock file behind.', 'apply-declined', '56-57')
 ];

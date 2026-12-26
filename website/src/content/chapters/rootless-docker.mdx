@@ -6,7 +6,7 @@ sources:
   - internal/cli/configured.go
   - docs/baseline.md
   - docs/operations.md
-  - recipes/rootlessdocker/scripts/probe
+  - extensions/rootlessdocker/scripts/probe
 terms:
   - id: rootless-docker
     term: Rootless Docker
@@ -143,7 +143,7 @@ Docker needs at least 65,536 subordinate user IDs and as many group IDs. These l
 grep -E "^(dev|$(id -u)):" /etc/subuid /etc/subgid
 ```
 
-Entries can use the account name or its numeric user ID. The last number on each line is the size of that range. <Source file="recipes/rootlessdocker/scripts/probe" /> If either allocation is missing or too small, have the administrator check [Docker’s prerequisites](https://docs.docker.com/engine/security/rootless/#prerequisites) before retrying. Don’t copy another account’s ranges. <Source file="docs/baseline.md" />
+Entries can use the account name or its numeric user ID. The last number on each line is the size of that range. <Source file="extensions/rootlessdocker/scripts/probe" /> If either allocation is missing or too small, have the administrator check [Docker’s prerequisites](https://docs.docker.com/engine/security/rootless/#prerequisites) before retrying. Don’t copy another account’s ranges. <Source file="docs/baseline.md" />
 
 </DeepDive>
 

@@ -18,7 +18,7 @@ Start in `main.go` with the program you want to build. The same list of function
 
 Import `github.com/starbayhq/outpost` in your program and `github.com/starbayhq/outpost/testsupport` in your tests. The personal starter’s server has two extra [components](/handbook/components-and-resources/). One comes from its own `workspace` package. The other comes from the `usermanager` [extension](/handbook/recipes/).
 
-The handbook’s revision keeps the optional packages under `recipes/`. Some Go comments below also use “extension” for custom components and their scripts.
+Use `extensions/usermanager` in the import and `user-manager` in the [status command](/handbook/commands/#status). <Source file="extensions/usermanager/usermanager.go" />
 
 ```go title="examples/personal/machines/server/main.go" source
 package main
@@ -26,7 +26,7 @@ package main
 import (
     "example.com/personal/components/workspace"
     "github.com/starbayhq/outpost"
-    "github.com/starbayhq/outpost/recipes/usermanager"
+    "github.com/starbayhq/outpost/extensions/usermanager"
 )
 
 func main() {
@@ -78,7 +78,7 @@ Use `Facts` for observations. A custom resource receives `System` and a context 
 
 <GoApi package="system" names={['Facts', 'System']} />
 
-`Stat` and `Lstat` return file metadata. There’s no `outpost.File` alias. Use `info, err := f.Lstat(path)` and let Go infer the type. Check the error before using `info`.
+`Stat` and `Lstat` return file metadata as `outpost.File`. With `info, err := f.Lstat(path)`, check the error before using `info`. <Source file="outpost.go" />
 
 <GoApi package="system" names={['File', 'File.RootOwnedFile']} />
 

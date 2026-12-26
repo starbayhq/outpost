@@ -326,6 +326,15 @@ func transcripts(t *testing.T) {
 	refused("apply-stale-plan", "apply", "--yes", "--expect-plan", strings.Repeat("0", 64))
 	answer("apply-declined", "n\n", "apply")
 	answer("apply", "y\n", "apply")
+	// The pinned fake enables the swapfile in /proc/swaps but leaves /proc/meminfo unchanged.
+	swap := strings.Fields(host.Nodes["/proc/swaps"].Data)
+	if len(swap) != 10 || swap[5] != "/swapfile" || swap[8] != "0" {
+		t.Fatal("expected one unused swapfile after apply")
+	}
+	mem := host.Nodes[paths.Meminfo]
+	for _, field := range []string{"SwapTotal", "SwapFree"} {
+		mem.Data = strings.Replace(mem.Data, field+": 0 kB", field+": "+swap[7]+" kB", 1)
+	}
 	run("clean-plan", "plan")
 	run("clean-plan-exit-code", "plan", "--exit-code")
 	run("clean-plan-json", "plan", "--json")

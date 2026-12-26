@@ -6,12 +6,17 @@ Starbay Outpost  doctor
   unknown  Developer sudo          Run doctor as root to check effective developer sudo policy.
   unknown  Root SSH                Run doctor as root to inspect sshd settings for root.
   unknown  Firewall                UFW is configured as enabled. Cannot confirm both live input policies. Check firewall rules as root.
-  pass     Disk                    / 80.0 GiB free, 0% space used, 0% inodes used. /var 2.0 GiB free, 0% space used, 0% inodes used.
+  pass     Disk                    / 80.0 GiB free. /var 2.0 GiB free. /home 8.0 GiB free. /tmp 512 MiB free.
   pass     Memory                  1024 MiB available.
+  pass     Swap                    4095 of 4095 MiB free.
+  pass     OOM kills               No kernel OOM kills since boot.
   pass     Memory pressure         60s stall averages 0.00% some, 0.00% full.
+  pass     CPU pressure            60s stall average 0.00% some.
+  pass     I/O pressure            60s stall averages 0.00% some, 0.00% full.
+  pass     File watches            Inotify allows 524288 watches and 128 instances per user.
   pass     Failed units            No failed systemd units.
   pass     Apt and dpkg            dpkg --audit reports no problems.
   unknown  Security updates        Periodic unattended upgrades are enabled. Verify the allowed origins cover security updates.
   pass     Reboot                  No reboot request recorded.
 
-Summary  10 pass  0 warn  0 fail  4 unknown  0 skip
+Summary  15 pass  0 warn  0 fail  4 unknown  0 skip
