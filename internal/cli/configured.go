@@ -24,11 +24,12 @@ func runConfiguredCommand(
 	extra []func(config.Config) resources.Component, declared composition, report *jsonReport,
 ) (int, error) {
 	facts := system.NewReadOnly(s)
-	if o.command == "plan" || o.command == "status" {
+	if o.command == "plan" || o.command == "status" || o.command == "info" {
 		facts = system.ReportFacts(s)
 	}
 	review := o.command == "plan" && o.json && facts.Euid() == 0
-	cfg, files, err := loadConfig(facts, o, len(declared.scripts) != 0 || review)
+	host := platform.Inspect(facts)
+	cfg, files, err := loadConfig(facts, host, o, len(declared.scripts) != 0 || review || o.command == "info")
 	trusted := files.config != ""
 	if ctx.Err() != nil {
 		return 0, ctx.Err()
@@ -41,7 +42,7 @@ func runConfiguredCommand(
 		if err := o.machine.check(facts); err != nil {
 			return err
 		}
-		current, checked, err := loadConfig(facts, o, false)
+		current, checked, err := loadConfig(facts, platform.Inspect(facts), o, false)
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
@@ -83,12 +84,14 @@ func runConfiguredCommand(
 	if err != nil {
 		return 0, usage(err.Error())
 	}
+	setCommandPolicy(selected.components)
+	defer system.SetCommands(nil, nil, nil)
+	if o.command == "info" {
+		return 0, selected.info(ctx, facts, host, cfg.Developer, trusted, w, streams.Out, report)
+	}
 	if err := selected.bindScripts(s, cfg.Developer, &streams, o, trusted); err != nil {
 		return 0, err
 	}
-	setCommandPolicy(selected.components)
-	defer system.SetCommands(nil, nil, nil)
-
 	switch o.command {
 	case "run":
 		return 0, engine.Run(ctx, s, selected.scripts[o.operand], w, revalidate)
@@ -214,8 +217,7 @@ type inputPaths struct{ config, binary string }
 
 // loadConfig returns both resolved paths only when both passed the trust checks.
 // Mutations require both. Read-only commands may still inspect with probes disabled.
-func loadConfig(s system.Facts, o options, probes bool) (config.Config, inputPaths, error) {
-	host := platform.Inspect(s)
+func loadConfig(s system.Facts, host platform.Facts, o options, probes bool) (config.Config, inputPaths, error) {
 	mutation := o.writesUnderLock() || o.command == "secret"
 	if mutation {
 		if err := host.RequireMutation(o.experimental); err != nil {

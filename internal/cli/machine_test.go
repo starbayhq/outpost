@@ -27,6 +27,7 @@ func claimedHost() *testsupport.Fake {
 
 func TestMachineCommandGate(t *testing.T) {
 	for _, args := range [][]string{
+		{"info"}, {"info", "--json"},
 		{"doctor"}, {"init"}, {"init", "--print"}, {"plan", "--config", "/etc/other"},
 		{"status"}, {"status", "--json"}, {"status", "core", "--json"}, {"status", "demo/job", "--json"},
 		{"apply", "--yes"}, {"secret", "example"}, {"run", "demo/job"},

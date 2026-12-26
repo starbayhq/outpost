@@ -32,7 +32,7 @@ type options struct {
 }
 
 func (o options) needsInterruptContext(hasExtras bool) bool {
-	probes := hasExtras && (o.command == "plan" || o.command == "status")
+	probes := hasExtras && (o.command == "plan" || o.command == "status" || o.command == "info")
 	return !o.help && (o.writesUnderLock() || o.latest || probes)
 }
 
@@ -122,8 +122,8 @@ func (o *options) positional(arg string) error {
 
 func (o options) validate() error {
 	switch {
-	case o.config != "" && !slices.Contains([]string{"doctor", "plan", "apply", "status", "secret", "run", "upgrade"}, o.command):
-		return usage("--config belongs to doctor, plan, apply, status, secret, run and upgrade.")
+	case o.config != "" && !slices.Contains([]string{"info", "doctor", "plan", "apply", "status", "secret", "run", "upgrade"}, o.command):
+		return usage("--config belongs to info, doctor, plan, apply, status, secret, run and upgrade.")
 	case o.command == "upgrade" && (!o.help || o.operand != "") && !paths.ValidName(o.operand):
 		return usage("upgrade requires one Workbench tool name. See " + paths.Command + " upgrade --help.")
 	case o.latest && o.command != "upgrade":
@@ -146,8 +146,8 @@ func (o options) validate() error {
 		return usage("--expect-plan requires apply --yes.")
 	case o.exitCode && o.command != "plan" && o.command != "status":
 		return usage("--exit-code belongs to plan and status.")
-	case o.json && !slices.Contains([]string{"version", "doctor", "plan", "status", "operations"}, o.command):
-		return usage("--json belongs to version, doctor, plan, status and operations.")
+	case o.json && !slices.Contains([]string{"version", "info", "doctor", "plan", "status", "operations"}, o.command):
+		return usage("--json belongs to version, info, doctor, plan, status and operations.")
 	case o.json && o.compact:
 		return usage("Choose either --json or --compact.")
 	case o.interactive && (o.command != "status" || o.compact || o.json):
@@ -160,6 +160,8 @@ func (o options) validate() error {
 
 // The parser accepts exactly the commands with a help entry.
 var commandHelp = map[string]string{
+	"info": " [--config PATH] [--json]\n\nShow this host, managed tools, developer jobs and resource pressure.\n" +
+		"Check jobs_status before treating a JSON job list as empty.",
 	"version": " [--json]\n\nShow the release and configuration schema version.\n" +
 		"Use --json to include the target platform and supported status selectors.",
 	"init": " [--developer NAME] [--print]\n\nCreate " + paths.Config +
@@ -201,6 +203,7 @@ func help(cmd string) string {
 		body = `<command> [options]
 
 Commands for inspection
+  info        See the host, managed tools, developer jobs and resource pressure
   status      Check the machine, a component or a script. Use -i to explore
   doctor      Check the host, access and available resources
   plan        Review proposed changes
@@ -215,10 +218,11 @@ Setup and changes
   run         Run a compiled operation and record the attempt
 
 Try
+  ` + paths.Command + ` info --json
   ` + paths.Command + ` status -i
   ` + paths.Command + ` status workbench --exit-code --json
 
-Use --json with version, doctor, plan, status or operations for a structured report.`
+Use --json with version, info, doctor, plan, status or operations for a structured report.`
 	}
 	return "Usage: " + paths.Command + " " + body + `
 

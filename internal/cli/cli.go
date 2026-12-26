@@ -116,9 +116,10 @@ func dispatch(
 		}
 	case o.command == "version":
 		if report != nil {
+			report.Version = version.Version
 			report.versionInfo = &versionInfo{
-				Version: version.Version, ConfigSchemaVersion: version.ConfigSchemaVersion,
-				StatusSelectors: []string{"component", "script"},
+				ConfigSchemaVersion: version.ConfigSchemaVersion,
+				StatusSelectors:     []string{"component", "script"},
 				Target: map[string]string{
 					"id": distro.ID, "version_id": distro.Release, "required_init": platform.RequiredInit,
 					"stable_arch": platform.StableArch, "experimental_arch": platform.ExperimentalArch,
@@ -135,7 +136,8 @@ func dispatch(
 	case o.interactive:
 		code, err = interactiveStatus(ctx, s, streams, w, o, extra, declared)
 	case o.command == "secret":
-		if _, _, err = loadConfig(system.NewReadOnly(s), o, false); err == nil {
+		facts := system.NewReadOnly(s)
+		if _, _, err = loadConfig(facts, platform.Inspect(facts), o, false); err == nil {
 			err = storeSecret(ctx, s, streams.In, w, o)
 		}
 	default:

@@ -12,7 +12,7 @@ func TestInterruptContextSelection(t *testing.T) {
 		stock, custom bool
 	}{
 		{"apply", true, true}, {"run", true, true},
-		{"plan", false, true}, {"status", false, true},
+		{"plan", false, true}, {"status", false, true}, {"info", false, true},
 		{"doctor", false, false}, {"operations", false, false}, {"version", false, false},
 		{"init", false, false}, {"secret", false, false},
 	} {

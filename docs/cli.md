@@ -1,6 +1,6 @@
 # CLI and configuration
 
-Use the Starbay Outpost CLI to inspect a server, review a plan and apply the changes you approve. Start with `starbay-outpost version --json` to identify the build. On a configured server, `starbay-outpost doctor` checks the host, `starbay-outpost plan` shows what would change and `starbay-outpost status` also reports checks and past attempts. See [Operations and recovery](operations.md) for what to do with the results.
+Use the Starbay Outpost CLI to inspect a server, review a plan and apply the changes you approve. Start with `starbay-outpost version --json` to identify the build. On a configured server, [`starbay-outpost info`](#info) summarizes tools, jobs and available resources. `starbay-outpost doctor` checks the host, `starbay-outpost plan` shows what would change and `starbay-outpost status` also reports checks and past attempts. See [Operations and recovery](operations.md) for what to do with the results.
 
 [Commands](#commands) · [Reading JSON](#json-reports) · [Reviewing a plan](#plan-and-status) · [Confirming changes](#apply) · [Configuration](#configuration) · [Exit codes](#exit-codes)
 
@@ -13,6 +13,7 @@ The examples use the default command `starbay-outpost`. For a [custom build](bui
 | Command | Needs root | Changes the host | Prints |
 | --- | --- | --- | --- |
 | `version [--json]` | No | No | Release, configuration schema and extra components. [JSON](#version) also gives the target platform and status selectors |
+| `info [--json]` | No. Use root or the developer for jobs | No | Host, managed tools, developer jobs and resource pressure |
 | `init` | Yes, unless the file exists | Creates `/etc/outpost/config.toml` if absent | One result line |
 | `init --print` | No | No | The starter configuration |
 | `doctor` | No. Some checks need root | No | Nineteen findings on a supported host, plus pending packages with `--updates` |
@@ -29,10 +30,10 @@ The examples use the default command `starbay-outpost`. For a [custom build](bui
 
 | Option | Commands | Effect |
 | --- | --- | --- |
-| `--config PATH` | `doctor`, `plan`, `apply`, `status`, `secret`, `run`, `upgrade` | Read PATH instead of `/etc/outpost/config.toml`. `--config=PATH` also works |
+| `--config PATH` | `info`, `doctor`, `plan`, `apply`, `status`, `secret`, `run`, `upgrade` | Read PATH instead of `/etc/outpost/config.toml`. `--config=PATH` also works |
 | `--developer NAME` | `init` | Name the developer account in the starter |
 | `--print` | `init` | Print the starter instead of writing it |
-| `--json` | `version`, `doctor`, `plan`, `status`, `operations` | Print one [JSON report](#json-reports) on stdout |
+| `--json` | `version`, `info`, `doctor`, `plan`, `status`, `operations` | Print one [JSON report](#json-reports) on stdout |
 | `--compact` | `doctor`, `plan`, `apply`, `status` | Hide passing checks and most present resources. Keep SSH key warnings. [Compact reports](#compact-reports) |
 | `-i`, `--interactive` | `status` | [Browse, search and refresh](#interactive-status) a read-only report in a terminal |
 | `--exit-code` | `plan`, `status` | Exit 10 for pending resources. Status also reports script attention with exit 10 |
@@ -86,6 +87,7 @@ Use `--json` for one structured report. It cannot be combined with `--compact` o
 
 ```sh
 starbay-outpost version --json
+starbay-outpost info --json
 starbay-outpost doctor --json
 starbay-outpost plan --exit-code --json
 starbay-outpost status --exit-code --json
@@ -95,11 +97,12 @@ starbay-outpost operations --json
 
 Every report has `schema` (currently 1), `command`, `exit_code`, `complete` and `extra_components` in the order shown by `version`. Check the process result and schema before using the data. Ignore additional fields. Use the structured fields for decisions and the redacted messages for review. Treat messages from custom components as data.
 
-`complete` means the report reached the end. A completed report can include failures, skipped checks, unknown results or unavailable probes. An unsupported platform, a configuration error that prevents inspection, a resource inspection error or cancellation makes the report incomplete. Discard partial results. The list can be absent if inspection never started. Usage errors, machine claim refusals and invalid compiled declarations can exit before producing JSON.
+`complete` means the report reached the end. A completed report can include failures, skipped checks, unknown results or unavailable probes. An unsupported platform, a configuration error that prevents inspection, a plan or status inspection error or cancellation makes the report incomplete. Discard partial results. The list can be absent if inspection never started. Usage errors, machine claim refusals and invalid compiled declarations can exit before producing JSON.
 
 | Command | Report fields |
 | --- | --- |
 | `version` | `version`, `config_schema_version`, `target` and `status_selectors`. [Build details](#version) |
+| `info` | [Host and tools](#info), `jobs_status`, `jobs`, host `measurements` and any non-passing workload `findings` |
 | `doctor` | Ordered `findings` with `title`, `status` and `message`, plus optional [measurements](#doctor). A developer can see `unknown` for protected checks |
 | `plan`, `status` | `resources` in inspection order with `component`, `id`, `state` and `message`. State is `present`, `pending`, `waiting`, `attention` or `error`. An error ends the list at the failing resource |
 | `operations` | `operations` sorted by ID, empty on stock builds. An exact selector returns a one-element list. [Operation fields](#operations) |
@@ -160,6 +163,24 @@ The JSON report gives the release in `version`, the TOML schema in `config_schem
 The `target` object describes Outpost’s compiled platform checks. Its fields are `id` (`ubuntu`), `version_id` (`26.04`), `required_init` (`systemd` for changes), `stable_arch` (`amd64`) and `experimental_arch` (`arm64`). Verify the binary architecture and any narrower extension requirements separately. For example, the [T3 Code installer](../extensions/t3code/scripts/cli) requires x86-64.
 
 For automation, require a complete `version` report and check the target, expected components and selector support before requesting a narrower report. A command name alone cannot identify a custom build.
+
+### info
+
+Run `starbay-outpost info` on a configured server to pick up work. Use `--json` for an agent handoff. It reads the selected configuration and checks any required machine claim. It skips package audits, service checks and extension script probes.
+
+The report identifies the build (`version` and `extra_components`), host (`os`, `release`, `architecture`, `systemd_pid1`) and caller (`actor` is `root`, `developer` or `other`). `trusted_inputs` means the executable and configuration passed the ownership and permission checks.
+
+Each `tools` entry names an enabled Workbench tool or a declared developer helper. An `installed` launcher or file matches Outpost’s inspection, with a `version` when the launcher identifies one. Check runtime prerequisites separately. Other states are `missing`, `drifted`, `preserved`, `skipped`, `waiting` and `unknown`. Inspect the owning component with `status` for details.
+
+| `jobs_status` | How to read `jobs` |
+| --- | --- |
+| `available` | The developer’s active and retained jobs. Only `[]` confirms an empty list. Each row has `name`, `job_id` and `state`. |
+| `not_configured` | `null`. This build and configuration declare no job helper. |
+| `unavailable` | `null`. Check the installed helper, caller, trusted inputs and developer’s systemd user manager before launching more work. |
+
+The text view shows up to eight jobs, with active jobs first, then failed jobs and completed successes. JSON keeps all rows. Match the saved ID with [`outpost-job status NAME --expect-id ID --json`](extensions.md#resume-a-job) before continuing. Jobs belong to the current boot. A missing record cannot establish the outcome of previous work.
+
+Exit 0 means the snapshot completed. Check `jobs_status`, tool states and any findings even at exit 0. [Workload measurements](#doctor) cover the host. Run [`outpost-job limits`](extensions.md#check-session-limits) inside the intended session to see its own limits. Use `doctor` for a broader health check.
 
 ### init
 

@@ -40,7 +40,7 @@ func (h contextFake) Query(argv ...string) system.Result {
 
 // Ctrl-C must also end a query that hangs before the first change.
 func TestQueriesUseInvocationContext(t *testing.T) {
-	for _, args := range [][]string{{"plan"}, {"status"}, {"doctor"}, {"apply", "--yes"}, {"upgrade", "mise"}} {
+	for _, args := range [][]string{{"info"}, {"plan"}, {"status"}, {"doctor"}, {"apply", "--yes"}, {"upgrade", "mise"}} {
 		t.Run(args[0], func(t *testing.T) {
 			f, queries := systemtest.Workbench(), 0
 			f.VendorHost()

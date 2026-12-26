@@ -20,16 +20,17 @@ type jsonReport struct {
 	PlanID            string              `json:"plan_id,omitempty"`
 	FilesOnlyEligible bool                `json:"files_only_eligible,omitempty"`
 	ExtraComponents   []string            `json:"extra_components"`
+	Version           string              `json:"version,omitempty"`
 	Findings          []doctor.Finding    `json:"findings,omitzero"`
 	Measurements      doctor.Measurements `json:"measurements,omitzero"`
 	Summary           *statusSummary      `json:"summary,omitempty"`
 	Resources         []resourceRow       `json:"resources,omitzero"`
 	Operations        []operation         `json:"operations,omitzero"`
 	*versionInfo
+	*hostInfo
 }
 
 type versionInfo struct {
-	Version             string            `json:"version"`
 	ConfigSchemaVersion int               `json:"config_schema_version"`
 	StatusSelectors     []string          `json:"status_selectors"`
 	Target              map[string]string `json:"target"`
