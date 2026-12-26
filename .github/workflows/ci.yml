@@ -102,6 +102,7 @@ jobs:
             exit 1
           fi
           go build -trimpath -o "$RUNNER_TEMP/starbay-outpost" ./cmd/starbay-outpost
+          go build -mod=readonly -trimpath -buildvcs=false -ldflags='-buildid= -s -w' -o "$RUNNER_TEMP/agent-outpost" ./cmd/agent-outpost
 
   example:
     runs-on: ubuntu-latest

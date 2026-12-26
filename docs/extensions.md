@@ -14,20 +14,82 @@ The optional [GitHub App extension](../extensions/githubapp/) sets up one develo
 
 ## Optional resources
 
-Add these scripts to a component’s `Resources` slice. The [personal starter](../examples/personal/) demonstrates offline validation. Keep installation and upgrade decisions separate.
+Add resources to a component’s `Resources` slice. The [personal starter tests](../examples/personal/machines_test.go) demonstrate offline validation with a component named `optional`. The operation IDs below use that name. Check `operations` in your own build for the actual IDs.
 
 - [usermanager](../extensions/usermanager/) provides `usermanager.Enable(cfg, "linger")` for a component that already owns the developer’s user manager setup. Place it after the account and before any user services. Pass the existing script name to preserve its ID. For a standalone component use `usermanager.Component` instead. Both validate the local account and linger marker, enable linger and start the manager.
 - `usermanager.MemoryLimits(cfg, highMiB, maxMiB)` follows the local developer’s user manager setup. This optional root setup targets only `user-UID.slice` on cgroup v2. The plan shows the [memory limits](https://www.freedesktop.org/software/systemd/man/259/systemd.resource-control.html#MemoryHigh=). Set a positive throttle threshold and pass zero for the maximum to leave it alone. A higher maximum sets a hard limit that can cause the kernel to kill processes in that slice. Apply refuses a new maximum at or below current usage. [systemctl set-property](https://www.freedesktop.org/software/systemd/man/259/systemctl.html#set-property%20UNIT%20PROPERTY=VALUE%E2%80%A6) updates the running slice and saves the settings for future boots. The probe checks both the live values and the systemd control files. Review conflicting settings and UID changes manually before applying.
-- [gitupdate](../extensions/gitupdate/) provides `gitupdate.Operation([]gitupdate.Checkout{{Dir: "app", Origin: "https://example.com/dev/app.git"}}, "projects/preview")`. A plain `Dir` is a checkout under `~/projects`. Use `FOLDER/NAME`, such as `work/app`, for one in another folder of the developer’s home. The developer operation `update-repositories` checks exact HTTPS origins, skips local work and any selected home-relative exclusions, and only fast-forwards clean `main` branches. It rechecks eligibility after fetch.
-- [aptupdate](../extensions/aptupdate/) provides `aptupdate.Operation()`. The root operation `update-packages` refreshes the apt lists, then runs [`apt-get upgrade --with-new-pkgs`](https://manpages.ubuntu.com/manpages/resolute/man8/apt-get.8.html), which never removes a package. dpkg keeps the configuration files you changed. `needrestart` only lists services, but package scripts can still restart them. Apt runs in the transient unit `outpost-update-packages`, so it continues if your SSH session drops, you press Ctrl-C or the two-hour deadline passes. Outpost then records a failed attempt and releases its lock while the update may still run. Check `systemctl status outpost-update-packages` and its journal before you retry or change anything else. A second run is refused while that unit is active. Afterwards use `doctor --updates` to see what was held back and whether the host asks for a reboot. The extension has offline tests. A real upgrade still needs a disposable guest.
-- [misepin](../extensions/misepin/) provides `Go(version)`, `Lazygit(initial)`, `UpdateLazygit()` and `NodeCheck(required...)` for developer scripts. Use Python 3.11+ and Workbench mise. Use one numeric pin per managed `conf.d/go.toml` or `conf.d/lazygit.toml`. Setup selects the declared Go version and preserves an existing lazygit pin. Explicit lazygit updates use mise’s latest stable version and refuse downgrades. Actions verify the installed program and staged resolution before switching. Checks verify that the developer PATH selects the expected Node, Go or lazygit shim and that it points to Workbench mise. They never run mise or its shims. A missing shim needs setup. A conflicting shim or a higher-priority command in `~/.local/bin` needs review. Keep other writers away during updates.
+- [gitupdate](../extensions/gitupdate/) provides `gitupdate.Operation([]gitupdate.Checkout{{Dir: "app", Origin: "https://example.com/dev/app.git"}}, "projects/preview")`. A plain `Dir` is a checkout under `~/projects`. Use `FOLDER/NAME`, such as `work/app`, for one in another folder of the developer’s home. The developer operation `optional/update-repositories` checks exact HTTPS origins, skips local work and any selected home-relative exclusions, and only fast-forwards clean `main` branches. It rechecks eligibility after fetch.
+- [aptupdate](../extensions/aptupdate/) provides `aptupdate.Operation()`. The root operation `optional/update-packages` refreshes the apt lists, then runs [`apt-get upgrade --with-new-pkgs`](https://manpages.ubuntu.com/manpages/resolute/man8/apt-get.8.html), which never removes a package. dpkg keeps the configuration files you changed. `needrestart` only lists services, but package scripts can still restart them. Apt runs in the transient unit `outpost-update-packages`, so it continues if your SSH session drops, you press Ctrl-C or the two-hour deadline passes. Outpost then records a failed attempt and releases its lock while the update may still run. Check `systemctl status outpost-update-packages` and its journal before you retry or change anything else. A second run is refused while that unit is active. Afterwards use `doctor --updates` to see what was held back and whether the host asks for a reboot. The extension has offline tests. A real upgrade still needs a disposable guest.
+- [misepin](../extensions/misepin/) provides the `Go(version)`, `Lazygit(initial)` and `UpdateLazygit()` resources. `NodeCheck(required...)` returns probe text for a developer script’s `Check` field. Use Python 3.11+ and Workbench mise. Use one numeric pin per managed `conf.d/go.toml` or `conf.d/lazygit.toml`. Setup selects the declared Go version and preserves an existing lazygit pin. Explicit lazygit updates use mise’s latest stable version and refuse downgrades. Actions verify the installed program and staged resolution before switching. Checks verify that the developer PATH selects the expected Node, Go or lazygit shim and that it points to Workbench mise. Node and Go checks run the installed executable directly as the developer with a clean environment and compare its version with the pin. They never run mise or its shims. A missing shim needs setup. A conflicting shim or a higher-priority command in `~/.local/bin` needs review. Keep other writers away during updates.
 - [t3code](../extensions/t3code/) provides `t3code.CLI()` for Linux amd64. It installs a checksum-verified standalone [T3 Code](https://t3.codes/docs/cli) release as the developer when `~/.local/bin/t3` is absent. Its probe checks the launcher and completed installation without executing them. The optional [user service](#t3-code-user-service) includes this resource.
 - [systemd](../extensions/systemd/) provides `VerifyTimer(name, service, timer)` after matching `0644` owned files under `/etc/systemd/system`. Pass the unit stem and both file contents. The setup verifies digests and syntax, then checks both loaded paths and reload states in one systemd query. Stale definitions leave the setup pending. A failed query or a malformed reply for either unit is an error. It never enables or starts the timer. See the [webapp](../examples/webapp/main.go).
 - `systemd.Service(name, port)` checks the named service and, for a nonzero port, HTTP 200 on loopback `/healthz`. `systemd.Backup(name, maxAge)` checks the timer, service result and age of `/var/lib/NAME/success`. Have the job update that marker only after verifying the backup. Missing, future or stale markers need attention. A restore still needs an independent drill. Both checks use the unit stem as the script ID and run as root during status.
 
+## Agent build
+
+The [agent build](agent-vps.md) selects a user manager, five developer commands and, on amd64, a T3 Code service. In a machine build, keep its existing components and choose the resources you use.
+
+- [`workspace.Report()`](../extensions/workspace/README.md) installs `outpost-workspace`. Run `outpost-workspace --json --port 3000` in a checkout to see listener ownership, busy worktrees and evidence of abandoned workers. Check `partial` for gaps. It never stops a process or prunes a checkout.
+- [`workspace.Checkpoint()`](../extensions/workspace/checkpoint.md) installs `outpost-checkpoint`. Save unfinished Git work without a new commit and restore to a fresh directory with an independently recorded digest.
+- [`browser.WithDesktop()`](../extensions/browser/desktop.md) includes the headless helper and `outpost-desktop` for an interactive handoff over SSH. Pick this or `browser.Resources()`, once per component. A desktop needs a running user manager.
+
+## Developer jobs
+
+For a build with both jobs and [headless browser checks](#headless-browser-checks), import `github.com/starbayhq/outpost/extensions/usermanager` and `github.com/starbayhq/outpost/extensions/browser`. This example uses `user-manager` for linger and groups the two helpers under `checks`.
+
+```go
+outpost.Main(usermanager.Component, func(outpost.Config) outpost.Component {
+    return outpost.Component{
+        Name: "checks", Requires: []string{"user-manager"},
+        Resources: append(browser.Resources(), usermanager.Jobs()),
+    }
+})
+```
+
+Add `usermanager.Jobs()` to a component’s `Resources` to install `/usr/local/bin/outpost-job`. It needs Python 3 and a running systemd user manager. Enable linger with `usermanager.Component` or `usermanager.Enable` so a job can continue after the last SSH session closes. Run the helper directly as the developer in the worktree. It refuses root.
+
+```sh
+outpost-job start checks --timeout 300 -- git diff --check
+outpost-job list
+outpost-job status checks
+outpost-job log checks
+```
+
+Use a unique name of up to 63 lowercase letters, digits and hyphens, starting with a letter or digit. Run a foreground command. [systemd-run](https://www.freedesktop.org/software/systemd/man/259/systemd-run.html) keeps the working directory, literal arguments, `PATH` and an explicit `TMPDIR`. The job gets the user manager’s environment and a private [`RUNTIME_DIRECTORY`](https://www.freedesktop.org/software/systemd/man/259/systemd.exec.html#RuntimeDirectory=) for small files and sockets. When launched from an agent in a systemd user slice, the job stays in that slice and shares its limits. A login outside the user manager uses the manager’s default slice. The runtime limit covers processes left in the job’s cgroup. Keep secrets out of names, arguments and output. Systemd records the command. Omit `--timeout` for 24 hours or pass 1 to 86400 seconds.
+
+The helper checks available space and inodes at launch, roughly four times a second while running and at exit. It checks `/`, the launch directory, the developer’s home, `/run/user/UID` and `TMPDIR` (default `/tmp`). Each filesystem needs 10% free up to 1 GiB, plus 10% of its inode pool up to 16,384 inodes where available. If a check fails, the helper refuses the start or asks systemd to terminate that job and its descendants. A watchdog covers a stalled monitor. Check `status` for the reason and inspect the files before restarting.
+
+This is a sampled check. A fast writer can use the remaining space between checks. Other mounts, changes to paths inside a command and processes outside the job can escape observation. A different writer can trigger a stop on a shared filesystem. The helper never prunes project data.
+
+For a large build, check the project toolchain and free space under the developer’s home and `/tmp`. The next example needs Go on the server. Either can be on a separate mount. If temporary storage is tight, use a dedicated directory on a filesystem with room. Keep it until the job stops and review its contents before cleanup.
+
+```sh
+scratch=$(mktemp -d "$HOME/.build-XXXXXXXX") || exit 1
+outpost-job start build-42 -- env TMPDIR="$scratch" go test ./...
+```
+
+`list` and `status` show the job name and state. `status` exits 0 for running, starting, stopping or succeeded, 1 for failed or timeout, 3 for missing and 2 on error. For a failure, it reports the exit code, signal or an out-of-memory kill on stderr when systemd identifies one. `log` shows up to 100 recent stdout and stderr entries, capped at 64 KiB. Each start sets a fresh journal identifier so a reused name shows only the new run. It needs a readable [persistent user journal](https://www.freedesktop.org/software/systemd/man/259/journalctl.html). Wait for `succeeded` before treating the command as a pass. The foreground command must propagate any child failures. Run `outpost-job stop checks` only to cancel the job or clear its retained result. Names stay reserved until then. Jobs and results do not survive reboot.
+
+## Headless browser checks
+
+Append `browser.Resources()...` from [the WebKit package](../extensions/browser/) to a component without an existing `apt-packages` resource. It requests Ubuntu’s `python3-gi`, `gir1.2-webkit-6.0`, `xvfb`, `fonts-dejavu-core` and `fonts-liberation` and installs `/usr/local/bin/outpost-browser`. The fonts support generic CSS families and common substitutes for Arial and Times New Roman. Review the package footprint on small disks. Keep WebKit current through normal Ubuntu updates.
+
+Use the helper as the developer with a trusted local application that is already listening on loopback. It runs [WebKitGTK](https://webkitgtk.org/reference/webkitgtk/2.52.0/migrating-to-webkitgtk-6.0.html) on a fresh [virtual display](https://manpages.ubuntu.com/manpages/resolute/man1/xvfb-run.1.html) with an ephemeral session. It starts no web server and changes no sandbox policy.
+
+```sh
+outpost-browser http://127.0.0.1:3000/
+outpost-browser http://127.0.0.1:3000/ --size 390x844 --click '#menu' --wait-for 'nav.open'
+```
+
+Use an explicit port. The default viewport is 1280×720. The helper expects a successful HTTP response, can click a DOM element on that page, then waits for the selected element to occupy space, fonts to load and two animation frames. It prints the path to a private PNG in `/tmp` on success. Inspect it and remove it when done. An unreachable page, off-origin navigation, missing selector or 30-second rendering deadline fails the check. Use project tests for native pointer events, multi-page actions or other engines.
+
+A click can change application data. Use disposable fixtures and only approved actions. Keep credentials out of URLs and selectors. The page can make network requests. Same-account jobs can read each other’s files. A fresh browser profile prevents accidental session reuse but does not isolate mutually untrusted projects.
+
 ## T3 Code user service
 
-Review the [example unit](../extensions/t3code/testdata/editor.service) and embed your copy as a string named `unit`. Keep the foreground server on `127.0.0.1:3773` with `~/.t3` as its home and pairing details out of logs. The build supplies the unit stem, contents and restart policy. The host needs `ss` alongside Core’s `curl` and `jq`.
+On Linux amd64, pass `usermanager.Component, t3code.Component` to `outpost.Main` for the standard `outpost-t3code.service` and its `iproute2` dependency. Use `t3code.Service` for a build with its own unit.
+
+Review the [example unit](../extensions/t3code/editor.service) and embed your copy as a string named `unit`. Keep the foreground server on `127.0.0.1:3773` with `~/.t3` as its home and pairing details out of logs. The build supplies the unit stem, contents and restart policy. The host needs `ss` alongside Core’s `curl` and `jq`.
 
 ```go
 outpost.Main(usermanager.Component, func(cfg outpost.Config) outpost.Component {
@@ -45,7 +107,7 @@ Setup and update also run `t3 status --json` and refuse LAN access, T3 Connect o
 
 ## Author contract
 
-Give each package one job, a unique component name and stable resource IDs. Script IDs determine installed paths and operation records. Export `Component(cfg outpost.Config) outpost.Component` unless you need build-time options. Use the standard library and Outpost’s public API, with `outpost.Facts` and `outpost.System` for host access.
+Give each package one job and its resources stable IDs. Script IDs determine installed paths and operation records. For a complete component, choose a unique component name and export `Component(cfg outpost.Config) outpost.Component` unless you need build-time options. A resource-only package leaves the component name to its caller. Use the standard library and Outpost’s public API, with `outpost.Facts` and `outpost.System` for host access.
 
 Pin extensions and Outpost together with one `github.com/starbayhq/outpost` requirement. Use a local `replace` for a reviewed checkout. For distribution remove it and pin a reachable commit’s Go pseudo-version or a published tag. Expect API changes before 1.0 and retest upgrades.
 

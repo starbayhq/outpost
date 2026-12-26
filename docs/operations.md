@@ -105,6 +105,25 @@ For jobs that should resume after reboot, configure systemd or another verified 
 
 Monitor disk space and security updates, including whether the host needs a reboot. Schedule reboots and OS maintenance explicitly. A custom build can add an [operation that updates packages](extensions.md#optional-resources). See the [security rules](security.md) before changing access or network policy.
 
+### Check a build host
+
+As the developer, verify the installed build, the current worktree and the tool versions visible in the shell that runs the build. For a task that will outlast a connection, use [Rex](#reconnect-to-a-coding-session) for interactive work or the optional [job helper](extensions.md#developer-jobs) for a foreground command. For parallel tasks, use a distinct worktree, private scratch directory and loopback port per task. Shared Git history and caches still belong to the same account.
+
+Run `starbay-outpost doctor --json` before and after a heavy task. Read the [measurements](cli.md#doctor) with the findings. Check the live shell’s `ulimit -Sn` for open files and `df -h . "${TMPDIR:-/tmp}"` for the actual build paths. Run `df -i` on those paths if file creation fails despite available space. A custom worktree mount or job-specific scratch directory can differ from the paths in the report.
+
+| Symptom | Check first |
+| --- | --- |
+| Slow builds | Check CPU and I/O stalls. Try fewer parallel workers and compare another sample after a minute |
+| A build disappears | Compare OOM counts on the same boot. A rise means a kernel kill occurred somewhere on the host. Check the job result and any user slice memory limits |
+| A file watcher stops | Compare inotify limits. Exclude generated directories and find duplicate dev servers before asking for higher limits |
+| A preview is unavailable | Check `outpost-job list` and [`outpost-workspace --port 3000`](../extensions/workspace/README.md) with the expected port. Check for partial results. Confirm the session before starting a second copy |
+| A job stops for storage | Inspect free bytes and inodes in the working, home, runtime and temporary directories. [The guard](extensions.md#developer-jobs) samples shared filesystems. Check other writers before retrying |
+| A local app needs review | Use a [browser check](extensions.md#headless-browser-checks) for one page or a [private desktop](../extensions/browser/desktop.md) for live control. Pause agent input and screenshots during handoff |
+
+These helpers are optional. The [agent build](agent-vps.md) includes them. Before a rebuild, recover unfinished work with a [Git checkpoint](../extensions/workspace/checkpoint.md) and verify the restored checkout separately.
+
+For a support request, report the build, command exit, relevant findings and measured changes. Keep raw reports private. Avoid paths that identify projects, service output, keys, environment variables and process arguments. Confirm which tests ran, which jobs are still running and who will stop them.
+
 ## Check status
 
 Check the installed build with `starbay-outpost version`. In a terminal, run `starbay-outpost status -i`, type `f` and press Enter to see findings. Open a row by number or search with `/mise`. Press Enter on an empty line to go back. Use `r` to refresh and `q` to quit. [All shortcuts](cli.md#interactive-status)
