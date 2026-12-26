@@ -9,6 +9,7 @@ import time
 
 usage = """Usage: outpost-job start NAME [--timeout SECONDS] -- COMMAND [ARG...]
        outpost-job list
+       outpost-job limits
        outpost-job wait NAME [--timeout SECONDS]
        outpost-job {status|log|stop} NAME"""
 name_pattern = r'[a-z0-9][a-z0-9-]{0,62}'
@@ -44,6 +45,73 @@ def run(tool, *args, timeout=120):
         if tool == 'journalctl':
             error('Cannot read the user journal.')
         error('Cannot complete the request. Check the systemd user manager.')
+
+
+def limits():
+    """Sample this process, including constraints shared with sibling work."""
+    import json
+    from pathlib import Path
+    import resource
+
+    def number(raw):
+        if not re.fullmatch('[0-9]{1,20}', raw) or int(raw) >= 1 << 64:
+            raise ValueError
+        return int(raw)
+
+    def margin(key):
+        controller = key.split('.')[0]
+        values = []
+        try:
+            for group, controllers in groups:
+                try:
+                    raw = (group / key).read_text().strip()
+                except FileNotFoundError:
+                    # A controller can stop at a parent. The true root has no ceilings.
+                    if group == root or controller not in controllers:
+                        continue
+                    raise
+                if controller == 'cpu':
+                    raw, period = raw.split()
+                    period = number(period)
+                    if not period or raw == '0':
+                        raise ValueError
+                    if raw != 'max':
+                        values.append(number(raw) / period)
+                elif raw != 'max':
+                    used = number((group / (controller + '.current')).read_text().strip())
+                    values.append(max(0, number(raw) - used))
+            return min(values, default='max')
+        except (OSError, ValueError):
+            return None
+
+    fields = dict(memory_high_margin_bytes='memory.high', memory_max_margin_bytes='memory.max',
+                  tasks_margin='pids.max', cpu_quota_cores='cpu.max')
+    try:
+        membership = Path('/proc/self/cgroup')
+        line, = membership.read_text().splitlines()
+        if not line.startswith('0::/') or '..' in line.split('/'):
+            raise ValueError
+        root = Path('/sys/fs/cgroup')
+        group = root / Path(line[3:]).relative_to('/')
+        groups = []
+        while group.is_relative_to(root):
+            groups.append((group, (group / 'cgroup.controllers').read_text().split()))
+            group = group.parent
+        result = {label: margin(key) for label, key in fields.items()}
+        if membership.read_text().splitlines() != [line]:
+            raise ValueError
+    except (OSError, ValueError):
+        result = dict.fromkeys(fields)
+    try:
+        result['affinity_cpus'] = len(os.sched_getaffinity(0))
+    except OSError:
+        result['affinity_cpus'] = None
+    try:
+        files, _ = resource.getrlimit(resource.RLIMIT_NOFILE)
+        result['open_files_soft'] = 'max' if files == resource.RLIM_INFINITY else files
+    except OSError:
+        result['open_files_soft'] = None
+    print(json.dumps(result))
 
 
 def storage_paths(command):
@@ -242,6 +310,8 @@ def main(args):
     if args == ['--help']:
         print(usage)
         return
+    if args == ['limits']:
+        return limits()
     if args == ['list']:
         for job, info in inspect(all_jobs):
             print(job, state(info))

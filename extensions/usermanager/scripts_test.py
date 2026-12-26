@@ -92,9 +92,12 @@ with TemporaryDirectory() as tmp:
     work.mkdir()
     source = (Path(__file__).parent / 'scripts/outpost-job').read_text()
     script = source.replace('/usr/bin/', tmp + '/').replace('/proc/self/cgroup', 'cgroup')
+    script = script.replace('/sys/fs/cgroup', str(work / 'groups'))
     probe = '''
-import os
+import os, resource
 from pathlib import Path
+os.sched_getaffinity = lambda pid: {1, 2, 3}
+resource.getrlimit = lambda key: (1024, 4096)
 def statvfs(path):
     # Exactly the two thresholds, regardless of host filesystem or free space.
     blocks, available, files, inodes = 4 << 20, 1 << 18, 200000, 16384
@@ -162,8 +165,57 @@ if tool == 'journalctl':
         return [json.loads(line) for line in calls.read_text().splitlines()]
 
     assert not job('--help', stdout='Usage: outpost-job start NAME [--timeout SECONDS] -- COMMAND [ARG...]\n'
-                   '       outpost-job list\n       outpost-job wait NAME [--timeout SECONDS]\n'
+                   '       outpost-job list\n       outpost-job limits\n       outpost-job wait NAME [--timeout SECONDS]\n'
                    '       outpost-job {status|log|stop} NAME\n')
+    assert not job('limits', uid=0, code=2)
+    assert not job('limits', 'checks', code=2)
+    # The leaf has no CPU controller. Sibling work counts against the parent.
+    tree = work / 'groups'
+    parent = tree / 'private.slice'
+    leaf = parent / 'build.scope'
+    leaf.mkdir(parents=True)
+    (tree / 'cgroup.controllers').write_text('cpu memory pids')
+    (work / 'cgroup').write_text('0::/private.slice/build.scope\n')
+    for directory, controllers, current, limits in [
+            (parent, 'cpu memory pids', '850', ('1000', 'max', '9', '10')),
+            (leaf, 'memory pids', '100', ('300', '700', '6', '50'))]:
+        (directory / 'cgroup.controllers').write_text(controllers)
+        (directory / 'memory.current').write_text(current)
+        for key, value in zip(('memory.high', 'memory.max', 'pids.current', 'pids.max'), limits):
+            (directory / key).write_text(value + '\n')
+    (parent / 'cpu.max').write_text('50000 100000\n')
+
+    def limits(high, hard, tasks, quota):
+        expected = dict(memory_high_margin_bytes=high, memory_max_margin_bytes=hard, tasks_margin=tasks,
+                        cpu_quota_cores=quota, affinity_cpus=3, open_files_soft=1024)
+        assert not job('limits', stdout=json.dumps(expected) + '\n')
+
+    limits(150, 600, 1, 0.5)
+    (leaf / 'memory.high').write_text('50')
+    (leaf / 'pids.current').write_text('51')
+    (parent / 'cpu.max').write_text('max 100000')
+    (leaf / 'memory.max').write_text('max')
+    limits(0, 'max', 0, 'max')
+    (leaf / 'cpu.max').write_text('30000 200000')
+    (leaf / 'cgroup.controllers').write_text('cpu memory pids')
+    (parent / 'cpu.max').write_text('100000 200000')
+    (parent / 'pids.max').unlink()
+    (parent / 'memory.current').write_text('-2')
+    limits(None, 'max', None, 0.15)
+    (parent / 'cpu.max').write_text('10000 0')
+    limits(None, 'max', None, None)
+    for membership in ['bad', '0::/../private', '0::/missing', '0::/\n0::/private.slice', '2:cpu:/']:
+        (work / 'cgroup').write_text(membership + '\n')
+        limits(None, None, None, None)
+    (work / 'cgroup').write_text('0::/\n')
+    limits('max', 'max', 'max', 'max')
+    # A visible namespace root can have finite controls, unlike the host root.
+    (tree / 'cpu.max').write_text('75000 100000')
+    (tree / 'memory.high').write_text('0')
+    (tree / 'memory.current').write_text('1024')
+    (tree / 'memory.max').write_text('18446744073709551616')
+    limits(0, None, 'max', 0.75)
+
     assert not job('list', uid=0, code=2)
     assert not job('list', euid=1235, code=2)
     assert not job('start', 'x', '--', 'true', euid=0, code=2)

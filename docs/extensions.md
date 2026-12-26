@@ -49,6 +49,7 @@ outpost.Main(usermanager.Component, func(outpost.Config) outpost.Component {
 Add `usermanager.Jobs()` to a component’s `Resources` to install `/usr/local/bin/outpost-job`. It needs Python 3 and a running systemd user manager. Enable linger with `usermanager.Component` or `usermanager.Enable` so a job can continue after the last SSH session closes. Run the helper directly as the developer in the worktree. It refuses root.
 
 ```sh
+outpost-job limits
 outpost-job start checks --timeout 300 -- git diff --check
 outpost-job list
 outpost-job wait checks --timeout 30
@@ -73,6 +74,23 @@ outpost-job start build-42 -- env TMPDIR="$scratch" go test ./...
 Use `wait NAME` when the next step depends on success. It returns 0 only for `succeeded`, 1 on job failure or job timeout, 2 on errors (including name reuse during the wait) and 3 for a missing job. Exit 10 means the job was still starting, running or stopping when checked. Wait again without starting a duplicate. The default wait is 30 seconds. Pass `--timeout SECONDS` from 1 to 86400 to change the wait. Allow up to one extra second for the final status check. This never changes the job’s deadline or stops it. A wait tracks the job present on the first check, so use unique names across sessions.
 
 `list` and `status` show the job name and state. `status` exits 0 for running, starting, stopping or succeeded, 1 for failed or timeout, 3 for missing and 2 on error. For a failure, it reports the exit code, signal or an out-of-memory kill on stderr when systemd identifies one. `log` shows up to 100 recent stdout and stderr entries, capped at 64 KiB. Each start sets a fresh journal identifier so a reused name shows only the new run. It needs a readable [persistent user journal](https://www.freedesktop.org/software/systemd/man/259/journalctl.html). Wait for `succeeded` before treating the command as a pass. The foreground command must propagate any child failures. Run `outpost-job stop checks` only to cancel the job or clear its retained result. Names stay reserved until then. Jobs and results do not survive reboot.
+
+### Check session limits
+
+Run `outpost-job limits` as the developer before choosing build concurrency. It reads its own process limits and visible cgroup v2 hierarchy and prints a JSON object. It starts no job. Check [host memory and swap](operations.md#check-a-build-host) separately. A login shell and a managed job can have different restrictions.
+
+| Field | Meaning |
+| --- | --- |
+| `memory_high_margin_bytes` | Smallest margin to a threshold where the kernel can slow allocations for memory reclaim |
+| `memory_max_margin_bytes` | Smallest margin to a hard memory limit |
+| `tasks_margin` | Smallest remaining task count, including threads |
+| `cpu_quota_cores` | Tightest CPU quota divided by its period. A value of 0.5 allows half a CPU on average |
+| `affinity_cpus` | Number of CPUs in this process’s affinity mask |
+| `open_files_soft` | This process’s soft file descriptor limit |
+
+Each margin subtracts usage at the same level as the limit, including sibling work there. Zero means at or beyond the limit. `"max"` means no finite limit was visible. `null` means unknown. Shared usage and reclaimable file cache can change immediately. These values do not reserve capacity or predict a safe worker count.
+
+To measure inside an approved job, use `outpost-job start sample -- /usr/local/bin/outpost-job limits` with an unused name. Wait for success, read `outpost-job log sample` and release it with `outpost-job stop sample`. The result describes that job at the time it ran. A future job can have a different budget.
 
 ## Headless browser checks
 

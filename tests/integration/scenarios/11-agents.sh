@@ -32,6 +32,8 @@ HTML
 # An agent scope can have stricter limits than an ordinary login.
 XDG_RUNTIME_DIR=/run/user/$(id -u)
 export XDG_RUNTIME_DIR
+systemctl --user set-property --runtime app-measure.slice MemoryHigh=256M MemoryMax=384M CPUQuota=50% TasksMax=100
+systemd-run --user --quiet --scope --slice=app-measure.slice ./outpost-job start capacity -- ./outpost-job limits
 systemd-run --user --quiet --scope --slice=app-agent.slice ./outpost-job start deadline --timeout 2 -- bash -c 'sleep 60 &'
 [[ $(systemctl --user show -p Slice --value outpost-job-deadline.service) == app-agent.slice ]]
 ./outpost-job start broken -- bash -c 'echo sample-error >&2; exit 7'
@@ -40,7 +42,7 @@ SH
 # Reconnect from a separate session.
 runuser -u ituser -- python3 -IB - <<'PY'
 from pathlib import Path
-import http.client, os, stat, struct, subprocess, time
+import http.client, json, os, stat, struct, subprocess, time
 
 os.chdir(Path.home() / 'inbox')
 
@@ -50,6 +52,18 @@ def job(*args, code=0, detail=None):
     if detail is not None:
         assert p.stderr.strip() == detail, p.stderr
     return p.stdout.strip()
+
+assert job('wait', 'capacity') == 'capacity succeeded'
+for _ in range(40):
+    if sample := job('log', 'capacity'):
+        break
+    time.sleep(.1)
+limits = json.loads(sample)
+assert 0 <= limits['memory_high_margin_bytes'] < 256 << 20
+assert 0 <= limits['memory_max_margin_bytes'] < 384 << 20
+assert 0 < limits['cpu_quota_cores'] <= .5 and 0 <= limits['tasks_margin'] < 100
+assert limits['affinity_cpus'] > 0 and limits['open_files_soft'] > 0
+job('stop', 'capacity')
 
 assert job('status', 'page') == 'page running'
 job('start', 'page', '--', 'true', code=2)

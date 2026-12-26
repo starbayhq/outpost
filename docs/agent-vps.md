@@ -56,6 +56,7 @@ From a Git checkout, check the preview port and start a small job under a fresh 
 
 ```sh
 outpost-workspace --port 3000
+outpost-job limits
 outpost-job start checks --timeout 300 -- git diff --check
 ```
 
