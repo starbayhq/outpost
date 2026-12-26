@@ -82,7 +82,7 @@ for table in (Path('/proc/net/tcp'), Path('/proc/net/tcp6')):
             fields = row.split()
             assert fields[3] != '0A' or f'socket:[{fields[9]}]' not in sockets
 
-clicked = threading.Event()
+landed = threading.Event()
 
 
 class Page(BaseHTTPRequestHandler):
@@ -95,13 +95,16 @@ class Page(BaseHTTPRequestHandler):
             self.send_header('Location', f'http://127.0.0.1:{other.server_port}/')
             self.end_headers()
             return
-        if self.path == '/clicked':
-            clicked.set()
+        if self.path == '/landed':
+            landed.set()
         self.send_response(200)
         self.send_header('Content-Type', 'text/html')
         self.end_headers()
-        self.wfile.write(b"""<button style="position:fixed;inset:0;background:green"
-                             onclick="fetch('/clicked')">Click</button>""")
+        # Only the second page can confirm a completed same-origin navigation.
+        if self.path == '/next':
+            self.wfile.write(b"""<body style="background:blue"><script>fetch('/landed')</script>""")
+        else:
+            self.wfile.write(b'<a style="position:fixed;inset:0;background:green" href="/next">Next</a>')
 
 
 before = picture()
@@ -116,9 +119,9 @@ with ThreadingHTTPServer(('127.0.0.1', 0), Page) as server, ThreadingHTTPServer(
     assert desktop('browse', 'demo', url) == 'demo opened'
     for _ in range(10):
         command('xdotool', 'mousemove', '640', '400', 'click', '1')
-        if clicked.wait(.5):
+        if landed.wait(.5):
             break
-    assert clicked.is_set() and picture() != before
+    assert landed.is_set() and picture() != before
     server.shutdown()
     other.shutdown()
 assert desktop('stop', 'demo') == 'demo stopped'
