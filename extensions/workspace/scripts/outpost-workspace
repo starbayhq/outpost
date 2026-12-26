@@ -1,6 +1,7 @@
 #!/usr/bin/python3 -ISB
 """Inspect the calling developer's processes and Git worktrees."""
 import getopt
+from ipaddress import ip_address
 import json
 import os
 from pathlib import Path
@@ -67,6 +68,23 @@ def owner(roots, path, pid=None):
     return closest
 
 
+def bind_scope(address, family):
+    if len(address) != (8 if family == 'tcp' else 32):
+        raise ValueError
+    # Linux prints each 32-bit word in native byte order.
+    ip = ip_address(b''.join(int(address[i:i+8], 16).to_bytes(4, sys.byteorder)
+                             for i in range(0, len(address), 8)))
+    if ip.version == 6 and ip.ipv4_mapped:
+        ip = ip.ipv4_mapped
+    if ip.is_unspecified:
+        return 'wildcard'
+    if not ip.is_loopback:
+        return 'other'
+    if ip.version == 6:
+        return 'loopback-v6'
+    return 'loopback-v4' if str(ip) == '127.0.0.1' else 'loopback-other'
+
+
 def sockets(proc, port, partial):
     listeners = {}
     for family in ('tcp', 'tcp6'):
@@ -80,20 +98,25 @@ def sockets(proc, port, partial):
                     fields = row.split()
                     if fields[3] != '0A':
                         continue
-                    local = int(fields[1].split(':')[1], 16)
+                    address, number = fields[1].split(':')
+                    local = int(number, 16)
                     own = int(fields[7]) == os.getuid()
                     if local == port or port is None and own:
-                        listeners[f'socket:[{fields[9]}]'] = (local, family)
-        except (OSError, ValueError, IndexError):
+                        listeners[f'socket:[{fields[9]}]'] = (local, family, bind_scope(address, family))
+        except (OSError, ValueError, IndexError, OverflowError):
             partial.add(family)
     return listeners
+
+
+def process_stat(process):
+    return (process / 'stat').read_bytes().rsplit(b') ', 1)[1].split()
 
 
 def suspected(process, removed):
     if removed:
         return 'working directory removed'
     # A daemon, a service or a process adopted by init alone is weak evidence.
-    fields = (process / 'stat').read_bytes().rsplit(b') ', 1)[1].split()
+    fields = process_stat(process)
     parent, group, session, tty = map(int, fields[1:5])
     age = time.clock_gettime(time.CLOCK_BOOTTIME) - int(fields[19]) / os.sysconf('SC_CLK_TCK')
     if parent != 1 or tty or age < 3600 or group == int(process.name) or session == int(process.name):
@@ -111,7 +134,7 @@ def suspected(process, removed):
 
 def processes(proc, roots, listeners, partial):
     owners = {}
-    workers = []
+    workers, unavailable = [], []
     remaining = 65536
     try:
         with os.scandir(proc) as entries:
@@ -126,6 +149,12 @@ def processes(proc, roots, listeners, partial):
                 try:
                     if entry.stat().st_uid != os.getuid():
                         continue
+                except FileNotFoundError:
+                    continue
+                except OSError:
+                    partial.add('process list')
+                    continue
+                try:
                     cwd = os.readlink(process / 'cwd')
                     removed = cwd.endswith(' (deleted)') and (process / 'cwd').stat().st_nlink == 0
                     tree = owner(roots, cwd.removesuffix(' (deleted)') if removed else cwd, pid)
@@ -151,13 +180,22 @@ def processes(proc, roots, listeners, partial):
                     if tree and tool != 'other' and (reason := suspected(process, removed)):
                         workers.append(dict(**identity, reason=reason))
                 except FileNotFoundError:
+                    # A zombie leader can have live threads. Only skip a confirmed last thread.
+                    try:
+                        fields = process_stat(process)
+                        if fields[0] == b'Z' and fields[17] == b'1':
+                            continue
+                    except (OSError, IndexError):
+                        pass
                     if process.exists():
-                        partial.add('process details')
+                        unavailable.append(pid)
                 except (OSError, IndexError, ValueError):
-                    partial.add('process details')
+                    unavailable.append(pid)
     except OSError:
         partial.add('process list')
-    return owners, sorted(workers, key=lambda row: row['pid'])
+    if unavailable:
+        partial.add('process details')
+    return owners, sorted(workers, key=lambda row: row['pid']), sorted(unavailable)
 
 
 def report(directory, port=None, proc=Path('/proc')):
@@ -168,21 +206,22 @@ def report(directory, port=None, proc=Path('/proc')):
         partial.add('Git worktrees')
         roots = {}
     listeners = sockets(proc, port, partial)
-    owners, workers = processes(proc, roots, listeners, partial)
+    owners, workers, unavailable = processes(proc, roots, listeners, partial)
     rows = []
-    for link, (local, family) in listeners.items():
+    for link, (local, family, bind) in listeners.items():
         if link not in owners:
             partial.add('listener owner')
-            rows.append(dict(port=local, family=family, pid=None, tool=None, worktree=None))
+            rows.append(dict(port=local, family=family, bind=bind, pid=None, tool=None, worktree=None))
         else:
             for identity in owners[link].values():
-                rows.append(dict(port=local, family=family, **identity))
-    rows.sort(key=lambda row: (row['port'], row['family'], row['pid'] or 0))
+                rows.append(dict(port=local, family=family, bind=bind, **identity))
+    rows.sort(key=lambda row: (row['port'], row['family'], row['bind'], row['pid'] or 0))
     for tree in roots.values():
         tree['busy_pids'] = sorted(tree['busy_pids'])
         tree['review'] = tree['prunable'] and not (partial or tree['main'] or tree['selected']
                                                   or tree['locked'] or tree['busy_pids'])
-    return dict(listeners=rows, workers=workers, worktrees=list(roots.values()), partial=sorted(partial))
+    return dict(listeners=rows, workers=workers, worktrees=list(roots.values()),
+                partial=sorted(partial), unavailable_pids=unavailable)
 
 
 def display(result):
@@ -193,9 +232,11 @@ def display(result):
 
     if result['partial']:
         print('Partial evidence for', ', '.join(result['partial']))
+    if result['unavailable_pids']:
+        print('Unavailable process details for PIDs', ', '.join(map(str, result['unavailable_pids'])))
     print(f"TCP listeners ({len(result['listeners'])})")
     for row in result['listeners']:
-        print(f"  {row['family']} {row['port']}  {identity(row)}")
+        print(f"  {row['family']} {row['port']} {row['bind']}  {identity(row)}")
     print(f"Suspected abandoned workers ({len(result['workers'])})")
     for row in result['workers']:
         print(f"  {identity(row)}  {row['reason']}")

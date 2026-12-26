@@ -8,6 +8,7 @@ runuser -u ituser -- /usr/bin/python3 -ISB - <<'PY'
 import json
 import os
 from pathlib import Path
+import socket
 import subprocess
 import tempfile
 
@@ -52,25 +53,40 @@ sys.stdin.read()
     with subprocess.Popen(['/usr/bin/python3', '-ISB', '-c', server, 'private-argument'], cwd=work,
                           stdin=subprocess.PIPE, stdout=subprocess.PIPE) as child:
         port = int(child.stdout.readline())
+        os.chdir(main)
+        alternate = socket.socket()
+        alternate.bind(('127.0.0.2', port))
+        alternate.listen()
 
-        def check():
+        def check(*ignored):
             before = snapshot()
             result = subprocess.run([helper, '--json', '--port', str(port)], cwd=main, check=True, timeout=15,
                                     env=dict(os.environ, GIT_TRACE=str(root / 'trace'), GIT_DIR='invalid'),
                                     capture_output=True)
             assert snapshot() == before and not result.stderr
-            assert all(s not in result.stdout for s in (b'private-', b'127.0.0.1', bytes(root)))
+            assert all(s not in result.stdout for s in (b'private-', b'127.0.0.', bytes(root)))
             data = json.loads(result.stdout)
             primary, missing, busy = data['worktrees']
             assert primary['selected'] and primary['main']
             assert missing['prunable'] and missing['review'] == (not data['partial'])
             assert busy['locked'] and child.pid in busy['busy_pids'] and not busy['review']
-            assert data['listeners'] == [dict(port=port, family='tcp', pid=child.pid, tool='python', worktree=busy['id'])]
+            # The systemd user manager and its PAM helper can be unreadable in a developer session.
+            unavailable = data['unavailable_pids']
+            assert ('process details' in data['partial']) == bool(unavailable)
+            assert not set(unavailable).intersection((child.pid, os.getpid(), *ignored)), unavailable
+            assert data['listeners'] == [
+                dict(port=port, family='tcp', bind='loopback-other', pid=os.getpid(), tool='python', worktree=primary['id']),
+                dict(port=port, family='tcp', bind='loopback-v4', pid=child.pid, tool='python', worktree=busy['id'])]
             return [row for row in data['workers'] if row['pid'] == child.pid]
 
-        assert not check()
+        # Leave one child unreaped while taking a snapshot.
+        with subprocess.Popen(['/usr/bin/true']) as ended:
+            os.waitid(os.P_PID, ended.pid, os.WEXITED | os.WNOWAIT)
+            assert not check(ended.pid)
         work.rmdir()
         assert check()[0]['reason'] == 'working directory removed'
+        alternate.close()
+        os.chdir(inbox)
         child.stdin.close()
         assert child.wait(timeout=5) == 0
 PY

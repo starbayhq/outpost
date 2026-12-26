@@ -29,7 +29,7 @@ Add resources to a component’s `Resources` slice. The [personal starter tests]
 
 The [agent build](agent-vps.md) selects a user manager, five developer commands and, on amd64, a T3 Code service. In a machine build, keep its existing components and choose the resources you use.
 
-- [`workspace.Report()`](../extensions/workspace/README.md) installs `outpost-workspace`. Run `outpost-workspace --json --port 3000` in a checkout to see listener ownership, busy worktrees and evidence of abandoned workers. Check `partial` for gaps. It never stops a process or prunes a checkout.
+- [`workspace.Report()`](../extensions/workspace/README.md) installs `outpost-workspace`. Run `outpost-workspace --json --port 3000` in a checkout to see listener addresses by scope, ownership, busy worktrees and evidence of abandoned workers. Check `partial` for gaps. It never stops a process or prunes a checkout.
 - [`workspace.Checkpoint()`](../extensions/workspace/checkpoint.md) installs `outpost-checkpoint`. Save unfinished Git work without a new commit and restore to a fresh directory with an independently recorded digest.
 - [`browser.WithDesktop()`](../extensions/browser/desktop.md) includes the headless helper and `outpost-desktop` for an interactive handoff over SSH. Pick this or `browser.Resources()`, once per component. A desktop needs a running user manager.
 
