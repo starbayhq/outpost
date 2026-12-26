@@ -2,8 +2,10 @@
 """Run foreground jobs in the developer's systemd user manager."""
 import os
 import re
+import signal
 import subprocess
 import sys
+import time
 
 usage = """Usage: outpost-job start NAME [--timeout SECONDS] -- COMMAND [ARG...]
        outpost-job list
@@ -11,8 +13,13 @@ usage = """Usage: outpost-job start NAME [--timeout SECONDS] -- COMMAND [ARG...]
 name_pattern = r'[a-z0-9][a-z0-9-]{0,62}'
 all_jobs = 'outpost-job-*.service'
 properties = ('Id,LoadState,Transient,RuntimeDirectory,SyslogIdentifier,ActiveState,SubState,'
-              'Result,ExecMainCode,ExecMainStatus')
+              'Result,ExecMainCode,ExecMainStatus,StatusText')
 runtime = f'/run/user/{os.getuid()}'
+storage_errors = {
+    'space': 'Low free space. Jobs require 10% free or 1 GiB, whichever is smaller.',
+    'inodes': 'Low free inodes. Jobs require 10% free or 16384 inodes, whichever is smaller.',
+    'unknown': 'Cannot measure available job storage.',
+}
 
 
 def error(message):
@@ -21,8 +28,10 @@ def error(message):
 
 
 def run(tool, *args):
-    # Use the local user bus. Never copy the login environment into the unit.
+    # Use the local user bus. Pass only PATH and an explicit TMPDIR to the unit.
     env = {'XDG_RUNTIME_DIR': runtime, 'PATH': os.environ['PATH'], 'LC_ALL': 'C.UTF-8'}
+    if tool == 'systemd-run' and os.environ.get('TMPDIR'):
+        env['TMPDIR'] = os.environ['TMPDIR']
     try:
         return subprocess.run(['/usr/bin/' + tool, '--user', *args], env=env, check=True,
                               stdin=subprocess.DEVNULL, capture_output=True, timeout=120).stdout
@@ -35,6 +44,90 @@ def run(tool, *args):
         error('Cannot complete the request. Check the systemd user manager.')
 
 
+def storage_paths(command):
+    temporary = os.environ.get('TMPDIR')
+    # Also cover the documented "env TMPDIR=... command" form.
+    if command[0] in ('env', '/usr/bin/env', '/bin/env'):
+        for arg in command[1:]:
+            if '=' not in arg:
+                break
+            if arg.startswith('TMPDIR='):
+                temporary = arg[7:]
+    return '/', '.', os.path.expanduser('~'), runtime, temporary or '/tmp'
+
+
+def storage_problem(paths):
+    try:
+        for path in paths:
+            stats = os.statvfs(os.path.join(path, '.'))
+            if (stats.f_blocks <= 0 or stats.f_frsize <= 0 or stats.f_bavail > stats.f_blocks
+                    or stats.f_files and stats.f_favail > stats.f_files):
+                return 'unknown'
+            capacity = stats.f_blocks * stats.f_frsize
+            if stats.f_bavail * stats.f_frsize < min((capacity + 9) // 10, 1 << 30):
+                return 'space'
+            # Some filesystems have no fixed inode pool.
+            if stats.f_files and stats.f_favail < min((stats.f_files + 9) // 10, 16384):
+                return 'inodes'
+    except OSError:
+        return 'unknown'
+    return None
+
+
+def supervise(command):
+    import ctypes
+    import socket
+
+    if os.environ.pop('WATCHDOG_PID', None) != str(os.getpid()):
+        error(usage)
+    os.environ.pop('WATCHDOG_USEC')
+    # Adopt orphans before spawning. waitpid then covers double forks and
+    # new sessions without scanning PIDs or racing a changing cgroup.
+    PR_SET_CHILD_SUBREAPER = 36
+    if ctypes.CDLL(None).prctl(PR_SET_CHILD_SUBREAPER, 1, 0, 0, 0):
+        error('Cannot supervise job descendants.')
+    paths = storage_paths(command)
+    with socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM) as manager:
+        manager.connect(os.environ.pop('NOTIFY_SOCKET'))
+        problem = storage_problem(paths)
+        if problem:
+            error(storage_errors[problem])
+        pid = os.posix_spawnp(command[0], command, os.environ, setsigdef=(signal.SIGPIPE, signal.SIGXFSZ))
+        manager.send(b'READY=1')
+        children = {signal.SIGCHLD}
+        signal.pthread_sigmask(signal.SIG_BLOCK, children)
+        result = None
+        check_at = time.monotonic() + 0.25
+        while True:
+            try:
+                child, status = os.waitpid(-1, os.WNOHANG)
+            except ChildProcessError:
+                break
+            if child == pid and result is None:
+                result = os.waitstatus_to_exitcode(status)
+            delay = check_at - time.monotonic()
+            if delay <= 0:
+                problem = storage_problem(paths)
+                if problem:
+                    break
+                manager.send(b'WATCHDOG=1')
+                check_at = time.monotonic() + 0.25
+            elif not child:
+                signal.sigtimedwait(children, delay)
+        # Check fast jobs too. Only systemd signals the job's own cgroup.
+        problem = problem or storage_problem(paths)
+        if problem:
+            print(storage_errors[problem], file=sys.stderr)
+            manager.send(f'STATUS={problem}\nWATCHDOG=trigger'.encode())
+            sys.exit(1)
+        if result is None:
+            error('Cannot determine job result.')
+        if result < 0:
+            manager.send(f'STATUS=Signal {-result}'.encode())
+            sys.exit(128 - result)
+        sys.exit(result)
+
+
 def start(name, args):
     seconds = '86400'
     if len(args) > 1 and args[0] == '--timeout':
@@ -43,6 +136,9 @@ def start(name, args):
             error('Timeout must be 1 to 86400 seconds.')
     if len(args) < 2 or args[0] != '--' or not args[1]:
         error(usage)
+    problem = storage_problem(storage_paths(args[1:]))
+    if problem:
+        error(storage_errors[problem])
     # Keep agent slice limits. A login scope outside the user manager has no user slice to inherit.
     try:
         with open('/proc/self/cgroup', 'rb') as cgroup:
@@ -54,13 +150,17 @@ def start(name, args):
     scratch = 'outpost-job-' + os.urandom(16).hex()
     # Track descendants through the deadline. Keep bulky build files off /run.
     run('systemd-run', '--quiet', '--no-ask-password', f'--unit=outpost-job-{name}.service',
-        f'--description=Outpost job {name}', '--service-type=exec', '--remain-after-exit',
+        f'--description=Outpost job {name}', '--service-type=notify', '--remain-after-exit',
         '--same-dir', '--setenv=PATH', '--expand-environment=no',
         f'--property=RuntimeMaxSec={seconds}s', f'--property=RuntimeDirectory={scratch}',
         '--property=RuntimeDirectoryMode=0700', '--property=ExitType=cgroup',
+        # A stopped or failed supervisor must not leave an unguarded job.
+        '--property=WatchdogSec=5s', '--property=WatchdogSignal=SIGKILL',
+        '--property=TimeoutStartSec=10s', '--property=TimeoutStopSec=2s',
         # Journald can lose unit metadata if the process exits before it looks up the PID.
         f'--property=SyslogIdentifier={scratch}', '--property=StandardOutput=journal', '--property=StandardError=inherit',
-        *(['--slice-inherit'] if managed else []), *args)
+        *(['--slice-inherit'] if managed else []), *(['--setenv=TMPDIR'] if os.environ.get('TMPDIR') else []),
+        '--', os.path.realpath(__file__), '--guard', *args[1:])
     print(name, 'started')
 
 
@@ -109,8 +209,13 @@ def inspect(unit):
 
 
 def main(args):
-    if not os.getuid() or not os.geteuid():
+    if not os.getuid() or os.getuid() != os.geteuid():
         error('Run outpost-job as the developer.')
+    if len(args) > 1 and args[0] == '--guard':
+        try:
+            supervise(args[1:])
+        except (KeyError, OSError, ValueError):
+            error('Cannot start or supervise job.')
     if args == ['--help']:
         print(usage)
         return
@@ -138,6 +243,12 @@ def main(args):
             reason = {'1': 'Exit code', '2': 'Signal', '3': 'Signal'}.get(info['ExecMainCode'])
             if info['Result'] == 'oom-kill':
                 print('The kernel killed a process in this job for lack of memory.', file=sys.stderr)
+            elif info['StatusText'] in storage_errors:
+                print(storage_errors[info['StatusText']], file=sys.stderr)
+            elif info['Result'] == 'watchdog':
+                print('The job storage monitor stopped responding.', file=sys.stderr)
+            elif re.fullmatch('Signal [1-9][0-9]?', info['StatusText']):
+                print(info['StatusText'], file=sys.stderr)
             elif reason and re.fullmatch('[1-9][0-9]{0,2}', info['ExecMainStatus']):
                 print(reason, info['ExecMainStatus'], file=sys.stderr)
         sys.exit(int(result in ('failed', 'timeout')))

@@ -3,6 +3,7 @@ import json
 from pathlib import Path
 import os
 import re
+import socket
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
@@ -91,6 +92,30 @@ with TemporaryDirectory() as tmp:
     work.mkdir()
     source = (Path(__file__).parent / 'scripts/outpost-job').read_text()
     script = source.replace('/usr/bin/', tmp + '/').replace('/proc/self/cgroup', 'cgroup')
+    probe = '''
+import os
+from pathlib import Path
+def statvfs(path):
+    # Exactly the two thresholds, regardless of host filesystem or free space.
+    blocks, available, files, inodes = 4 << 20, 1 << 18, 200000, 16384
+    if Path('pressure').exists():
+        target, problem = Path('pressure').read_text().split(':')
+        if os.path.normpath(path) == target:
+            if problem == 'space':
+                available -= 1
+            if problem == 'inodes':
+                inodes -= 1
+            if problem == 'unknown':
+                raise OSError('private diagnostic')
+            if problem == 'small':
+                blocks, available, files, inodes = 100, 10, 100, 10
+            if problem == 'dynamic':
+                files, inodes = 0, 0
+    return os.statvfs_result((8192, 4096, blocks, blocks, available, files, files, inodes, 0, 255))
+os.statvfs = statvfs
+'''
+    script = probe + script
+    helper = Path(tmp) / 'outpost-job'
     calls = work / 'calls'
     fake = Path(tmp) / 'tool'
     fake.write_text(r'''#!/usr/bin/python3 -ISB
@@ -100,6 +125,10 @@ tool = Path(sys.argv[0]).name
 assert os.environ['XDG_RUNTIME_DIR'] == '/run/user/1234'
 assert os.environ['PATH'] == '/dev/null:~/test path'
 assert 'SECRET' not in os.environ and 'DBUS_SESSION_BUS_ADDRESS' not in os.environ
+if '--setenv=TMPDIR' in sys.argv:
+    assert os.environ['TMPDIR'] == '/private space/$x %i'
+else:
+    assert 'TMPDIR' not in os.environ
 with open('calls', 'a') as log:
     print(json.dumps([tool, *sys.argv[1:]]), file=log)
 fail = Path('fail').read_text()
@@ -115,22 +144,25 @@ if tool == 'journalctl':
     for tool in ('systemd-run', 'systemctl', 'journalctl'):
         (Path(tmp) / tool).symlink_to(fake)
 
-    def job(*args, code=0, stdout='', units='', fail='', uid=1234, euid=1234, detail=''):
+    def job(*args, code=0, stdout='', units='', fail='', uid=1234, euid=1234, detail='', temp=None):
         calls.write_text('')
         (work / 'units').write_text(units)
         (work / 'fail').write_text(fail)
-        body = script.replace('os.getuid()', str(uid)).replace('os.geteuid()', str(euid))
-        env = {'PATH': '/dev/null:~/test path', 'SECRET': 'private', 'DBUS_SESSION_BUS_ADDRESS': 'remote'}
-        r = subprocess.run([sys.executable, '-ISB', '-c', body, *args], cwd=work, env=env,
+        helper.write_text(script.replace('os.getuid()', str(uid)).replace('os.geteuid()', str(euid)))
+        env = {'PATH': '/dev/null:~/test path', 'SECRET': 'private', 'DBUS_SESSION_BUS_ADDRESS': 'remote', 'HOME': '/home/dev'}
+        if temp:
+            env['TMPDIR'] = temp
+        r = subprocess.run([sys.executable, '-ISB', helper, *args], cwd=work, env=env,
                            capture_output=True, timeout=5)
         assert r.returncode == code and r.stdout == stdout.encode(), (args, r.returncode, r.stdout[:200], r.stderr)
         assert b'private' not in r.stderr and b'Traceback' not in r.stderr, r.stderr
-        assert r.stderr if code == 2 else r.stderr == detail.encode(), r.stderr
+        assert r.stderr if code == 2 and not detail else r.stderr == detail.encode(), r.stderr
         return [json.loads(line) for line in calls.read_text().splitlines()]
 
     assert not job('--help', stdout='Usage: outpost-job start NAME [--timeout SECONDS] -- COMMAND [ARG...]\n'
                    '       outpost-job list\n       outpost-job {status|log|stop} NAME\n')
     assert not job('list', uid=0, code=2)
+    assert not job('list', euid=1235, code=2)
     assert not job('start', 'x', '--', 'true', euid=0, code=2)
     for bad in ('', '*', 'a?', '[a]', '-x', 'x.service', '../x', 'x@a', 'x\n', 'A', 'x' * 64):
         for action in ('status', 'stop', 'log'):
@@ -138,7 +170,7 @@ if tool == 'journalctl':
         assert not job('start', bad, '--', 'true', code=2)
     for bad in ('0', '-1', '+1', '86401', '1h', '2\n', '9' * 5000):
         assert not job('start', 'x', '--timeout', bad, '--', 'true', code=2)
-    for bad in ((), ('list', 'x'), ('stop', 'x', 'y'), ('restart', 'x'), ('start', 'x'),
+    for bad in ((), ('list', 'x'), ('stop', 'x', 'y'), ('restart', 'x'), ('--guard', 'true'), ('start', 'x'),
                 ('start', 'x', 'true'), ('start', 'x', '--'), ('start', 'x', '--', '')):
         assert not job(*bad, code=2)
 
@@ -155,13 +187,31 @@ if tool == 'journalctl':
         assert re.fullmatch('outpost-job-[a-f0-9]{32}', directory), start
         scratch.add(directory)
         assert start == ['systemd-run', '--user', '--quiet', '--no-ask-password', '--unit=' + unit,
-                         '--description=Outpost job checks', '--service-type=exec', '--remain-after-exit',
+                         '--description=Outpost job checks', '--service-type=notify', '--remain-after-exit',
                          '--same-dir', '--setenv=PATH', '--expand-environment=no',
                          f'--property=RuntimeMaxSec={seconds}s', '--property=RuntimeDirectory=' + directory,
                          '--property=RuntimeDirectoryMode=0700', '--property=ExitType=cgroup',
+                         '--property=WatchdogSec=5s', '--property=WatchdogSignal=SIGKILL',
+                         '--property=TimeoutStartSec=10s', '--property=TimeoutStopSec=2s',
                          '--property=SyslogIdentifier=' + directory, '--property=StandardOutput=journal',
-                         '--property=StandardError=inherit', *inherit, '--', *literal], start
+                         '--property=StandardError=inherit', *inherit, '--', str(helper), '--guard', *literal], start
     assert len(scratch) == 2 and not (work / 'escaped').exists()
+    scratch = '/private space/$x %i'
+    start, = job('start', 'checks', '--', 'true', temp=scratch, stdout='checks started\n')
+    assert '--setenv=TMPDIR' in start and scratch not in start
+    pressure = work / 'pressure'
+    errors = dict(space='Low free space. Jobs require 10% free or 1 GiB, whichever is smaller.\n',
+                  inodes='Low free inodes. Jobs require 10% free or 16384 inodes, whichever is smaller.\n',
+                  unknown='Cannot measure available job storage.\n')
+    for path in ('/', '.', '/home/dev', '/run/user/1234', '/tmp', scratch):
+        for problem, detail in errors.items():
+            pressure.write_text(f'{path}:{problem}')
+            assert not job('start', 'x', '--', 'true', temp=scratch if path == scratch else None, code=2, detail=detail)
+    assert not job('start', 'x', '--', 'env', 'TMPDIR=' + scratch, 'true', code=2, detail=errors['unknown'])
+    for problem in ('small', 'dynamic'):
+        pressure.write_text(f'.:{problem}')
+        job('start', 'x', '--', 'true', stdout='x started\n')
+    pressure.unlink()
     # The manager refuses occupied names. Never stop or retry on a failed start.
     collision, = job('start', 'checks', '--', 'private', fail='systemd-run', code=2)
     assert collision[0] == 'systemd-run'
@@ -169,14 +219,14 @@ if tool == 'journalctl':
     assert not job('start', 'checks', '--', 'true', code=2)
 
     show = ['systemctl', '--user', '--no-pager', 'show', '--all',
-            '--property=Id,LoadState,Transient,RuntimeDirectory,SyslogIdentifier,ActiveState,SubState,Result,ExecMainCode,ExecMainStatus']
+            '--property=Id,LoadState,Transient,RuntimeDirectory,SyslogIdentifier,ActiveState,SubState,Result,ExecMainCode,ExecMainStatus,StatusText']
     exact = [show + [unit]]
     listing = [show + ['outpost-job-*.service']]
 
     def reply(name='checks', **changes):
         fields = dict(Result='success', ExecMainCode='0', ExecMainStatus='0', Id=f'outpost-job-{name}.service',
                       LoadState='loaded', RuntimeDirectory=directory, Transient='yes',
-                      SyslogIdentifier=directory, ActiveState='active', SubState='running')
+                      SyslogIdentifier=directory, ActiveState='active', SubState='running', StatusText='')
         fields.update(changes)
         return ''.join(f'{k}={v}\n' for k, v in fields.items())
 
@@ -188,8 +238,14 @@ if tool == 'journalctl':
                                 ('stopping', dict(ActiveState='deactivating'), 0)]:
         assert job('status', 'checks', units=reply(**fields), code=code, stdout=f'checks {state}\n') == exact
     for fields, detail in [(failed, 'Exit code 7\n'),
+                           (dict(failed, StatusText='private'), 'Exit code 7\n'),
+                           (dict(failed, StatusText='Signal 15', ExecMainStatus='143'), 'Signal 15\n'),
+                           (dict(failed, Result='watchdog'), 'The job storage monitor stopped responding.\n'),
                            (dict(done, ExecMainCode='2', ExecMainStatus='15'), 'Signal 15\n'),
                            (dict(failed, Result='oom-kill'), 'The kernel killed a process in this job for lack of memory.\n')]:
+        assert job('status', 'checks', units=reply(**fields), code=1, stdout='checks failed\n', detail=detail) == exact
+    for reason, detail in errors.items():
+        fields = dict(failed, Result='watchdog', StatusText=reason)
         assert job('status', 'checks', units=reply(**fields), code=1, stdout='checks failed\n', detail=detail) == exact
     assert job('list') == listing
     units = '\n'.join([reply(), reply('old', **done), reply('broken', **failed), reply('long', **expired),
@@ -212,3 +268,60 @@ if tool == 'journalctl':
     (work / 'output').write_bytes(b'private' + b'a' * 65534 + b'\x1b\n')
     assert job('log', 'checks', units=reply(**expired), stdout='a' * 65534 + '?\n') == exact + [journal]
     assert job('log', 'checks', units=reply(), fail='journalctl', code=2) == exact + [journal]
+
+    # Exercise the real supervisor with a private notification socket. Only
+    # the test children run here. No signal goes to a unit or another job.
+    with socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM) as manager:
+        address = str(Path(tmp) / 'notify')
+        manager.bind(address)
+        manager.setblocking(False)
+
+        def guard(child, code=0, detail='', stdout='', mock=''):
+            env = dict(PATH='/usr/bin', HOME='/home/dev', TMPDIR=scratch, NOTIFY_SOCKET=address, WATCHDOG_USEC='5000000')
+            body = "import os\nos.environ['WATCHDOG_PID'] = str(os.getpid())\n" + mock + script
+            helper.write_text(body.replace('os.getuid()', '1234').replace('os.geteuid()', '1234'))
+            p = subprocess.run([sys.executable, '-ISB', helper, '--guard', sys.executable, '-ISB', '-c',
+                                child, *literal], cwd=work, env=env, capture_output=True, text=True, timeout=5)
+            assert (p.returncode, p.stdout, p.stderr) == (code, stdout, detail), p
+            messages = []
+            while True:
+                try:
+                    messages.append(manager.recv(512).decode())
+                except BlockingIOError:
+                    return messages
+
+        assert guard('''import sys, os, json
+assert not any(k in os.environ for k in ('NOTIFY_SOCKET', 'WATCHDOG_USEC', 'WATCHDOG_PID'))
+print(json.dumps(sys.argv[1:]))''', stdout=json.dumps(literal) + '\n') == ['READY=1']
+        assert guard('raise SystemExit(125)', code=125) == ['READY=1']
+        assert guard('import os; os.kill(os.getpid(), 15)', code=143) == ['READY=1', 'STATUS=Signal 15']
+        # A grandchild in a new session must keep the supervisor checking,
+        # without replacing the original command's exit code.
+        messages = guard('''import os, time
+if os.fork():
+    os._exit(7)
+os.setsid()
+if os.fork():
+    os._exit(0)
+time.sleep(.4)''', code=7)
+        assert messages[0] == 'READY=1' and 'WATCHDOG=1' in messages, messages
+        for path in (scratch, '/run/user/1234'):
+            for problem, detail in errors.items():
+                pressure.write_text(f'{path}:{problem}')
+                assert guard('raise AssertionError', code=2, detail=detail) == []
+                pressure.unlink()
+                child = f"import pathlib; pathlib.Path('pressure').write_text({path!r} + ':{problem}')"
+                assert guard(child, code=1, detail=detail) == ['READY=1', f'STATUS={problem}\nWATCHDOG=trigger']
+                pressure.unlink()
+
+        # Keep a simulated writer running until the next poll. There is no
+        # live manager to stop a real process when the watchdog triggers.
+        writer = '''
+def spawn(*args, **kwargs):
+    with open('pressure', 'w') as f:
+        f.write('.:space')
+    return 42
+os.posix_spawnp = spawn
+os.waitpid = lambda *args: (0, 0)
+'''
+        assert guard('', code=1, detail=errors['space'], mock=writer) == ['READY=1', 'STATUS=space\nWATCHDOG=trigger']
