@@ -33,6 +33,9 @@ done
 [[ $(ss -H -lnt 'sport = :22222') == *'127.0.0.1:22222'* ]]
 awk '{print "[127.0.0.1]:22222",$1,$2}' /etc/ssh/ssh_host_ed25519_key.pub >"$keys/known_hosts"
 chmod 0644 "$keys/known_hosts"
+# The session scope can outlive the SSH client. Record what existed before login.
+scopes() { systemctl list-unit-files --no-legend --no-pager | awk '$1 ~ /^session-.*\.scope$/ {print $1}' | sort; }
+before=$(scopes)
 # The remote developer shell expands HOME and PATH.
 # shellcheck disable=SC2016
 remote='case "$PATH" in "$HOME/.local/share/mise/shims:$HOME/.local/bin:"*) /usr/bin/id -u;; *) exit 1;; esac'
@@ -50,3 +53,12 @@ fi
 rc=0
 as_dev sudo -n -u root -- /usr/bin/id -u >"$out" 2>&1 || rc=$?
 [[ $rc == 1 ]]
+
+# Let logind retire this login before the next case snapshots all unit files.
+for ((try=0; try<50; try++)); do
+    current=$(scopes)
+    if [[ $current == "$before" ]]; then exit 0; fi
+    sleep 0.2
+done
+echo 'Session scopes did not settle after the test login.' >&2
+exit 1

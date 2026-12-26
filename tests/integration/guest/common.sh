@@ -36,8 +36,9 @@ snapshot() {
     digest=$(bash "$guest/snapshot.sh" "$@") && printf '%s\n' "$digest"
 }
 repeat_apply() {
-    local log
+    local log after
     call 0 root apply --yes
     log=$(sed -n 's/^Command log: //p' "$out")
-    [[ $(snapshot --repeat "$log") == "$1" ]]
+    after=$(snapshot --repeat "$log") || { echo 'Cannot snapshot repeat apply.' >&2; return 1; }
+    [[ $after == "$1" ]] || { echo 'Repeat apply changed the host snapshot.' >&2; return 1; }
 }
