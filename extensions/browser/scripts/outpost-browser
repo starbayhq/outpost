@@ -1,0 +1,153 @@
+#!/usr/bin/python3 -IB
+"""Capture a local web application on a fresh virtual display."""
+import argparse
+import json
+import os
+from pathlib import Path
+import re
+import subprocess
+import sys
+import tempfile
+
+
+def options():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('url', help='http://127.0.0.1:PORT/path')
+    parser.add_argument('--size', default='1280x720', help='viewport in pixels (default 1280x720)')
+    parser.add_argument('--click', help='click a CSS selector on this page')
+    parser.add_argument('--wait-for', help='wait for a CSS selector to occupy space before capture')
+    args = parser.parse_args()
+    url = re.fullmatch(r'(http://127\.0\.0\.1:([1-9][0-9]{0,4}))(?:/[^\s\\]*)?', args.url)
+    if not url or int(url[2]) > 65535:
+        parser.error('use http://127.0.0.1:PORT/path')
+    args.origin = url[1].removesuffix(':80')
+    if not re.fullmatch('[1-9][0-9]{2,3}x[1-9][0-9]{2,3}', args.size):
+        parser.error('use WIDTHxHEIGHT')
+    args.width, args.height = map(int, args.size.split('x'))
+    if not (240 <= args.width <= 2560 and 160 <= args.height <= 2048):
+        parser.error('choose a viewport between 240x160 and 2560x2048')
+    return args
+
+
+def render(args):
+    import gi
+    gi.require_version('Gtk', '4.0')
+    gi.require_version('WebKit', '6.0')
+    from gi.repository import GLib, Gtk, WebKit
+
+    loop = GLib.MainLoop()
+    view = WebKit.WebView(network_session=WebKit.NetworkSession.new_ephemeral())
+    view.get_settings().set_hardware_acceleration_policy(WebKit.HardwareAccelerationPolicy.NEVER)
+    window = Gtk.Window(decorated=False, default_width=args.width, default_height=args.height, child=view)
+
+    checking = False
+    status = 1
+
+    def finish(code):
+        nonlocal status
+        status = code
+        loop.quit()
+
+    def policy(view, decision, kind):
+        if kind == WebKit.PolicyDecisionType.NAVIGATION_ACTION:
+            target = decision.get_navigation_action().get_request().get_uri()
+            if not checking and target.startswith(args.origin + '/'):
+                return False
+        elif kind != WebKit.PolicyDecisionType.NEW_WINDOW_ACTION:
+            return False
+        decision.ignore()
+        finish(os.EX_NOPERM)
+        return True
+
+    def loaded(view, event):
+        nonlocal checking
+        if event != WebKit.LoadEvent.FINISHED or checking:
+            return
+        checking = True
+        response = view.get_main_resource().get_response()
+        if not response or not 200 <= response.get_status_code() < 300:
+            finish(os.EX_PROTOCOL)
+            return
+        # Selectors are values, never JavaScript source supplied by the caller.
+        body = """
+            const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
+            async function find(selector, clickable = false) {
+                while (true) {
+                    const el = document.querySelector(selector);
+                    if (el && !(clickable && el.matches(':disabled')) &&
+                        Array.from(el.getClientRects()).some(r => r.width > 0 && r.height > 0)) return el;
+                    await frame();
+                }
+            }
+            if (click !== null) (await find(click, true)).click();
+            if (wait !== null) await find(wait);
+            await document.fonts.ready;
+            await frame(); await frame();
+            return true;
+        """
+        params = 'const [click, wait] = ' + json.dumps([args.click, args.wait_for]) + ';'
+        view.call_async_javascript_function(params + body, -1, None, None, None, None, ready)
+
+    def ready(view, result):
+        try:
+            view.call_async_javascript_function_finish(result)
+        except GLib.Error:
+            finish(os.EX_DATAERR)
+            return
+        view.get_snapshot(WebKit.SnapshotRegion.VISIBLE, WebKit.SnapshotOptions.NONE, None, capture)
+
+    def capture(view, result):
+        try:
+            image = view.get_snapshot_finish(result)
+            if image and (image.get_width(), image.get_height()) == (args.width, args.height):
+                with open('page.png', 'xb') as stream:
+                    stream.write(image.save_to_png_bytes().get_data())
+                return finish(0)
+        except (GLib.Error, OSError):
+            pass
+        finish(1)
+
+    view.connect('decide-policy', policy)
+    view.connect('load-changed', loaded)
+    view.connect('load-failed', lambda *_: loop.quit() or True)
+    view.connect('web-process-terminated', lambda *_: loop.quit())
+    window.present()
+    view.load_uri(args.url)
+    loop.run()
+    return status
+
+
+def main():
+    args = options()
+    if not os.getuid() or not os.geteuid():
+        sys.exit('Run outpost-browser as the developer.')
+    if 'WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS' in os.environ:
+        sys.exit('Refusing a disabled WebKit sandbox.')
+    os.umask(0o077)
+    if os.getenv('OUTPOST_BROWSER_CHILD') == os.getcwd() == os.getenv('HOME') == os.getenv('XDG_RUNTIME_DIR'):
+        return render(args)
+
+    with tempfile.TemporaryDirectory(prefix='browser-', dir='/tmp') as work:
+        env = dict(PATH='/usr/bin:/bin', HOME=work, XDG_RUNTIME_DIR=work, LC_ALL='C.UTF-8',
+                   GDK_BACKEND='x11', GSK_RENDERER='cairo', GTK_A11Y='none', OUTPOST_BROWSER_CHILD=work)
+        result = subprocess.run(['/usr/bin/xvfb-run', '-a', '-s', '-screen 0 ' + args.size + 'x24',
+                                 '/usr/bin/timeout', '-k', '3', '30', sys.executable, '-IB', __file__, *sys.argv[1:]],
+                                cwd=work, env=env, stdin=subprocess.DEVNULL,
+                                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        image = Path(work, 'page.png')
+        if result.returncode or not image.is_file():
+            # Report the failed step without copying browser diagnostics or page data.
+            sys.exit({
+                os.EX_NOPERM: 'Blocked navigation or a new window during capture.',
+                os.EX_PROTOCOL: 'The page did not return a successful HTTP response.',
+                os.EX_DATAERR: 'Page interaction failed. Check the CSS selectors.',
+                124: 'Capture exceeded 30 seconds. Check the page and selectors.',
+            }.get(result.returncode, 'Capture failed. Check the local server and browser installation.'))
+        fd, path = tempfile.mkstemp(prefix='outpost-browser-', suffix='.png', dir='/tmp')
+        os.close(fd)
+        image.replace(path)
+        print(path)
+
+
+if __name__ == '__main__':
+    sys.exit(main())

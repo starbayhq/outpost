@@ -12,6 +12,7 @@ import (
 	"example.com/personal/components/workspace"
 	"github.com/starbayhq/outpost"
 	"github.com/starbayhq/outpost/extensions/aptupdate"
+	"github.com/starbayhq/outpost/extensions/browser"
 	"github.com/starbayhq/outpost/extensions/githubapp"
 	"github.com/starbayhq/outpost/extensions/gitupdate"
 	"github.com/starbayhq/outpost/extensions/misepin"
@@ -224,7 +225,21 @@ func TestOperationHistory(t *testing.T) {
 	}
 }
 
-// TestOptionalGitHubApp adds the extension only to this fake development machine.
+func TestAgentChecks(t *testing.T) {
+	checks := func(outpost.Config) outpost.Component {
+		return outpost.Component{
+			Name: "checks", Requires: []string{"user-manager"},
+			Resources: append(browser.Resources(), usermanager.Jobs()),
+		}
+	}
+	if _, err := outpost.ValidateConfig(config, usermanager.Component, checks); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := outpost.ValidateConfig(config, checks); err == nil {
+		t.Fatal("missing user manager")
+	}
+}
+
 func TestOptionalExtensions(t *testing.T) {
 	app := gitupdate.Checkout{Dir: "app", Origin: "https://example.com/dev/app.git"}
 	op := gitupdate.Operation([]gitupdate.Checkout{app}, "projects/active")
@@ -255,6 +270,7 @@ func TestOptionalExtensions(t *testing.T) {
 	}
 }
 
+// TestOptionalGitHubApp adds the extension only to this fake development machine.
 func TestOptionalGitHubApp(t *testing.T) {
 	app := githubapp.Options{
 		Slug: "example-app", Owner: "dev", Repository: "example-private",
