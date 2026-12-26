@@ -29,7 +29,7 @@ Add resources to a component’s `Resources` slice. The [personal starter tests]
 
 The [agent build](agent-vps.md) selects a user manager, five developer commands and, on amd64, a T3 Code service. In a machine build, keep its existing components and choose the resources you use.
 
-- [`workspace.Report()`](../extensions/workspace/README.md) installs `outpost-workspace`. Run `outpost-workspace --json --port 3000` in a checkout to see listener addresses by scope, ownership, busy worktrees and evidence of abandoned workers. Check `partial` for gaps. It never stops a process or prunes a checkout.
+- [`workspace.Report()`](../extensions/workspace/README.md) installs `outpost-workspace`. Check a port, busy worktrees and suspected abandoned workers. Use [`--handoff`](../extensions/workspace/README.md#pick-up-another-session) to connect active job IDs with launch directories, Git revisions and listening processes. Check `partial` for gaps. It never stops a process or prunes a checkout.
 - [`workspace.Checkpoint()`](../extensions/workspace/checkpoint.md) installs `outpost-checkpoint`. Save unfinished Git work without a new commit and restore to a fresh directory with an independently recorded digest.
 - [`browser.WithDesktop()`](../extensions/browser/desktop.md) includes the headless helper and `outpost-desktop` for an interactive handoff over SSH. Pick this or `browser.Resources()`, once per component. A desktop needs a running user manager.
 
@@ -64,12 +64,18 @@ The helper checks available space and inodes at launch, roughly four times a sec
 
 This is a sampled check. A fast writer can use the remaining space between checks. Other mounts, changes to paths inside a command and processes outside the job can escape observation. A different writer can trigger a stop on a shared filesystem. The helper never prunes project data.
 
-For a large build, check [session limits](#check-session-limits) first. To put a ceiling on one job, pass `--memory-mib N` before `--` with a positive whole number of MiB. This sets [`MemoryMax`](https://www.freedesktop.org/software/systemd/man/259/systemd.resource-control.html#MemoryMax=) for the job’s cgroup, including the supervisor. The command starts only after the helper verifies `memory.max` in that group. A tighter parent limit still applies. Swap settings stay unchanged. The kernel can kill processes that exceed the budget. Omitting the option adds no ceiling.
+For a large build, [check the job budget](#check-a-job-budget) first. To put a ceiling on one job, pass `--memory-mib N` before `--` with a positive whole number of MiB. This sets [`MemoryMax`](https://www.freedesktop.org/software/systemd/man/259/systemd.resource-control.html#MemoryMax=) for the job’s cgroup, including the supervisor. The command starts only after the helper verifies `memory.max` in that group. A tighter parent limit still applies. Swap settings stay unchanged. The kernel can kill processes that exceed the budget. Omitting the option adds no ceiling.
 
 The next example requires Go and room for a 1 GiB job. Choose a budget that fits alongside other work. Keep temporary files on a filesystem with room until the job stops. Review its contents before cleanup.
 
 ```sh
 scratch=$(mktemp -d "$HOME/.build-XXXXXXXX") || exit 1
+TMPDIR="$scratch" /usr/local/bin/outpost-job check --memory-mib 1024 --json
+```
+
+After a `fits` result, start the approved job with the same budget and temporary directory.
+
+```sh
 /usr/local/bin/outpost-job start build-42 --memory-mib 1024 -- env TMPDIR="$scratch" go test ./...
 ```
 
@@ -113,6 +119,22 @@ List rows and individual status and wait reports contain `name`, `job_id`, `stat
 `failure` is `null` unless the job failed or timed out. Its `reason` can be `exit-code` (with `exit_code`), `signal` (with the signal number), `timeout`, `oom-kill`, `exec`, `memory`, `space`, `inodes`, `storage-unknown`, `watchdog` or `unknown`. `memory` means the requested limit could not be verified.
 
 On exit 2, treat the observation as incomplete. A stale ID or reuse during a wait gives `id-mismatch` without returning the newer job. A guarded log request also refuses a mismatch. Never retry a mismatched request by dropping the ID. `stop` targets a name alone. Coordinate ownership before releasing or cancelling a job. The manager offers no atomic check of this ID when stopping a unit.
+
+### Check a job budget
+
+As the developer, run `outpost-job check --memory-mib 2048` for a proposed 2 GiB job. Include the supervisor in your estimate. Use the intended shell, checkout and `TMPDIR`. The check starts nothing and reserves nothing. Rerun it if other work starts or finishes. On helpers without `check` in `--help`, inspect [session limits](#check-session-limits) and available host memory separately.
+
+| Result | Exit | Decision |
+| --- | --- | --- |
+| `fits` | 0 | The request fits available host memory and both visible memory margins. At least three task slots are free and storage passes the job guard. Leave room for other work. |
+| `wait` | 10 | Wait for capacity or reduce the workload. Inspect the shortage before deciding. |
+| `unknown` | 2 | At least one required measurement failed. Check that reading and any other reported shortages before starting. |
+
+Add `--json` for `schema: 1`, `command: "check"`, `complete`, `exit_code`, `result`, `requested_memory_mib`, `reasons`, `host_available_bytes` and the [session fields](#check-session-limits). Match the process exit. An unknown result has `complete: false`. Invalid input can also exit 2 without a decision.
+
+Shortages use `host-memory` (Linux `MemAvailable`), `memory-high`, `memory-max`, `tasks`, `space` or `inodes`. Unknown readings use `host-memory-unknown`, `memory-high-unknown`, `memory-max-unknown`, `tasks-unknown` or `storage-unknown`. Check `storage` for the affected locations. CPU and open-file readings are informational.
+
+During startup, `systemd-run`, the supervisor and the command can overlap. A build with many threads needs more slots. A login scope and the eventual job can also have different ceilings. Check pressure, other writers and the previous job’s peak before choosing concurrency. Only the `--memory-mib` option on `start` sets a job limit.
 
 ### Check session limits
 

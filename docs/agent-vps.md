@@ -53,12 +53,14 @@ r=/usr/local/bin/starbay-outpost
 
 Run these separately and follow the [report checks](../.agents/skills/starbay-outpost/SKILL.md#pick-the-smallest-relevant-check). Match the extras to the table. [Info](cli.md#info) reports tools, host pressure and jobs. Look for `jobs_status` of `available` before treating the job list as complete. Use `status` for exact resource details. For example, `agents/file:/usr/local/bin/outpost-job` must be present with no preserved, skipped or waiting flag before using that file. Full developer status can exit 10 because `user-manager/enable` needs root. Cross-check that row against the root report. Use the verified absolute paths for the developer commands below.
 
-From a Git checkout, check the preview port, project runtimes and [session limits](extensions.md#check-session-limits). If `storage` reports a problem, inspect the affected location. On a small VPS, check whether `/tmp` uses memory before unpacking a large archive.
+From a Git checkout, check the preview port and whether there’s room for another build. Look for `--handoff` and `check` in the respective helpers’ `--help`. Run the following with the intended temporary directory. The example checks a 1 GiB budget.
 
 ```sh
-/usr/local/bin/outpost-workspace --port 3000
-/usr/local/bin/outpost-job limits
+/usr/local/bin/outpost-workspace --handoff --port 3000 --json
+/usr/local/bin/outpost-job check --memory-mib 1024 --json
 ```
+
+In the [handoff](../extensions/workspace/README.md#pick-up-another-session), match the listener’s `job_id` and worktree. Compare the Git revision and check local edits before reusing a preview. Review `partial` even on exit 0. The [budget check](extensions.md#check-a-job-budget) returns `fits`, `wait` or `unknown`. It reserves nothing. For a shortage, inspect the reported reason and any affected storage locations. On a small VPS, check whether `/tmp` uses memory before unpacking a large archive. Older helpers offer `outpost-workspace --port 3000` and [`outpost-job limits`](extensions.md#check-session-limits).
 
 Choose a fresh name for each job. Check `/usr/local/bin/outpost-job --help` for `--json` and `--expect-id` before using the handoff below. If listed, `--memory-mib N` before `--` sets a hard limit for that job in MiB. Allow room for the supervisor and other work. The following small check looks for whitespace errors and conflict markers in unstaged changes.
 

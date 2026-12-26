@@ -29,6 +29,8 @@ The [agent VPS build](docs/agent-vps.md) includes five developer commands and, o
 
 > Find out which checkout is serving port 3000. Tell me whether there’s room to run the tests alongside it. Leave the current preview running.
 
+The agent can [match a listening process to a job and checkout](extensions/workspace/README.md#pick-up-another-session) and [check a proposed memory budget](docs/extensions.md#check-a-job-budget) without starting more work.
+
 Use the [operator skill](.agents/skills/starbay-outpost/SKILL.md) with the installed binary. Invoke it with `$starbay-outpost` in Codex or `/starbay-outpost` in Claude Code. [Use the skill from other projects](docs/workbench.md#publication-and-setup)
 
 ## Try it

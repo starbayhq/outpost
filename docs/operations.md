@@ -109,14 +109,16 @@ Monitor disk space and security updates, including whether the host needs a rebo
 
 As the developer, verify the installed build, the current worktree and the tool versions visible in the shell that runs the build. For a task that will outlast a connection, use [Rex](#reconnect-to-a-coding-session) for interactive work or the optional [job helper](extensions.md#developer-jobs) for a foreground command. For parallel tasks, use a distinct worktree, private scratch directory and loopback port per task. Shared Git history and caches still belong to the same account.
 
-Use [`starbay-outpost info --json`](cli.md#info) for the developer’s current jobs and host pressure. Check the [original job ID](extensions.md#resume-a-job) after reconnecting. Run `starbay-outpost doctor --json` before and after a heavy task. Read the [measurements](cli.md#doctor) with the findings. When installed, [`outpost-job limits`](extensions.md#check-session-limits) shows the current session’s memory margins, CPU and task constraints and open-file limit. Otherwise check the live shell’s `ulimit -Sn` for open files. Check `df -h . "${TMPDIR:-/tmp}"` for the actual build paths. Run `df -i` on those paths if file creation fails despite available space. A custom worktree mount or job-specific scratch directory can differ from the paths in the report.
+Use [`starbay-outpost info --json`](cli.md#info) for the developer’s current jobs and host pressure. Check the [original job ID](extensions.md#resume-a-job) after reconnecting. Run `starbay-outpost doctor --json` before and after a heavy task. Read the [measurements](cli.md#doctor) with the findings.
+
+When supported, use [`outpost-job check --memory-mib 2048 --json`](extensions.md#check-a-job-budget) in the intended session for a 2 GiB job. A `fits` result reserves nothing. [`outpost-job limits`](extensions.md#check-session-limits) shows memory margins, CPU and task constraints and the open-file limit. Otherwise check the live shell’s `ulimit -Sn` for open files. Check `df -h . "${TMPDIR:-/tmp}"` for the actual build paths. Run `df -i` on those paths if file creation fails despite available space. A custom worktree mount or job-specific scratch directory can differ from the paths in the report.
 
 | Symptom | Check first |
 | --- | --- |
 | Slow builds | Check CPU and I/O stalls. Try fewer parallel workers and compare another sample after a minute |
 | A build disappears | Compare OOM counts on the same boot. A rise means a kernel kill occurred somewhere on the host. Check the job result and any user slice memory limits |
 | A file watcher stops | Compare inotify limits. Exclude generated directories and find duplicate dev servers before asking for higher limits |
-| A preview is unavailable | Check `outpost-job list` and [`outpost-workspace --port 3000`](../extensions/workspace/README.md) with the expected port. Check for partial results. Confirm the session before starting a second copy |
+| A preview is unavailable | Use [`outpost-workspace --handoff --port 3000`](../extensions/workspace/README.md#pick-up-another-session) with the expected port. Check for partial results and compare the job ID and checkout. On older helpers, check `outpost-job list` and `outpost-workspace --port 3000` |
 | A job stops for storage | Inspect free bytes and inodes in the working, home, runtime and temporary directories. [The guard](extensions.md#developer-jobs) samples shared filesystems. Check other writers before retrying |
 | A local app needs review | Use a [browser check](extensions.md#headless-browser-checks) for one page or a [private desktop](../extensions/browser/desktop.md) for live control. Pause agent input and screenshots during handoff |
 
