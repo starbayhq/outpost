@@ -153,6 +153,33 @@ func exercise(t *testing.T, arch string) {
 		if !slices.Equal(found, tools) {
 			t.Fatalf("found helpers %v, want %v", found, tools)
 		}
+		var info struct {
+			Architecture string
+			Tools        []struct{ Name, State string }
+		}
+		raw = run(0, "info", "--json")
+		if json.Unmarshal([]byte(raw), &info) != nil || info.Architecture != arch {
+			t.Fatal(raw)
+		}
+		found = nil
+		for _, item := range info.Tools {
+			if tool, ok := strings.CutPrefix(item.Name, "outpost-"); ok {
+				want := "installed"
+				if tool == preserved {
+					want = "preserved"
+				} else if state == "pending" {
+					want = "missing"
+				}
+				if item.State != want {
+					t.Fatalf("%s: want %s, got %s", tool, want, raw)
+				}
+				found = append(found, tool)
+			}
+		}
+		slices.Sort(found)
+		if !slices.Equal(found, tools) {
+			t.Fatal(raw)
+		}
 	}
 	t.Logf("Simulated Ubuntu 26.04 %s with coding-box.toml and %s. %d pending changes.\n%s",
 		arch, strings.Join(expected, ", "), pending, run(10, "plan", "--compact", "--exit-code"))
