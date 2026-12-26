@@ -22,7 +22,7 @@ On every new server you make a scratch directory for experiments. You’d like t
 <Learn>
 
 - Choose between changing a setting and adding a component.
-- Follow a small extension from the Go source to the plan and its tests.
+- Follow a small component from the Go source to the plan and its tests.
 - See why a new script needs a new build, and when the installed one can run again.
 
 </Learn>
@@ -35,7 +35,7 @@ If the directory is a convenience for today, make it yourself as the developer. 
 
 ## The entry point names the additions
 
-In the personal example, the `dev` build has one extra component. Here’s the part that selects it.
+You can write a component yourself or use one supplied by an [Outpost extension](/handbook/recipes/). The personal starter’s `dev` build adds one component of its own.
 
 ```go title="examples/personal/machines/dev/main.go" source
 func main() {
@@ -68,7 +68,7 @@ Once the files match, a separate request from the root session can run the opera
 
 <DeepDive title="Why the component function gets called twice">
 
-For a plan with extensions, Outpost first asks each function for its component with an empty `Config`. This gives the command an inventory of names and scripts before it inspects the host. The same inventory supplies the offline list of operations. Keep the function free of host access. <Source file="internal/cli/cli.go" />
+When planning a custom build, Outpost first asks each function for its component with an empty `Config`. This gives the command an inventory of names and scripts before it inspects the host. The same inventory supplies the offline list of operations. Keep the function free of host access. <Source file="internal/cli/cli.go" />
 
 After reading the settings, Outpost calls the functions again. Component names must stay the same, and the script declarations must agree with the first pass. You can use a guard to control when a script applies. Don’t build a different script body for each developer name. <Source file="internal/cli/compose.go" /> <Source file="internal/resources/script.go" />
 

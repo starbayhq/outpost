@@ -63,7 +63,7 @@ When the developer account is pending, Outpost adds the SHA-256 digest of the pu
 
 <Anatomy id="review-inputs" title="Inside planID" lang="go" source={{ file: 'internal/cli/confirmation.go' }} parts={[
   { text: 'h := sha256.New()\nfmt.Fprintf(h, "%x %#v\\n",\n  ' },
-  { text: 'sum, cfg', id: 'inputs', label: 'Program and settings', body: '`sum` identifies the running executable, including compiled extensions. `cfg` contains the parsed values. The configuration file’s spelling and path are outside this pair.' },
+  { text: 'sum, cfg', id: 'inputs', label: 'Program and settings', body: '`sum` identifies the running executable, including any custom components. `cfg` contains the parsed values. The configuration file’s spelling and path are outside this pair.' },
   { text: ')\nif m != nil {\n  fmt.Fprintf(h, "%q %q\\n",\n    ' },
   { text: 'm.name, m.id', id: 'machine', label: 'Optional machine identity', body: 'Only a build using `MainForMachine` supplies this pair. A normal `Main` skips the entire branch.' },
   { text: ')\n}\nfor _, row := range pending {\n  fmt.Fprintf(h, "%q %t %t %q\\n",\n    ' },

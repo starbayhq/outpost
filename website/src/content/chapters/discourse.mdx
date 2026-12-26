@@ -33,7 +33,7 @@ You can ask an agent to stop after the local checks.
 
 <Prompt id="discourse" />
 
-For the same work by hand, read the three [recipes](/handbook/recipes/) and their embedded scripts. The example uses `Main`, so there’s no <Term id="machine-claim">machine claim</Term>. The program’s compiled command name will be `discourse-outpost`. <Source file="examples/discourse/main.go" />
+For the same work by hand, review the three [extensions](/handbook/recipes/) and their embedded scripts. The handbook’s revision keeps them under `recipes/`. The example uses `Main`, so there’s no <Term id="machine-claim">machine claim</Term>. The program’s compiled command name will be `discourse-outpost`. <Source file="examples/discourse/main.go" />
 
 <Steps>
 
@@ -139,7 +139,7 @@ Built-in [Docker preparation](/handbook/rootless-docker/) masks the system units
 
 With no existing pin, setup uses the reviewed <Term id="mise">mise</Term> 2026.12.6 to fetch `dv_1.0.116_linux_amd64.tar.gz` from the [dv 1.0.116 release](https://github.com/discourse/dv/releases/tag/v1.0.116) with the expected SHA-256. It runs the downloaded executable’s version command and checks which file mise selects. A later apply keeps a newer managed pin. <Source file="recipes/discoursedev/scripts/action.py" /> <Source file="recipes/discoursedev/scripts/common.py" />
 
-Docker runs as the developer’s `docker.service` and listens on a Unix socket. These recipes don’t clone Discourse, pull an image, start a site or publish a web port. <Source file="recipes/rootlessdocker/scripts/setup" /> <Source file="examples/discourse/README.md" />
+Docker runs as the developer’s `docker.service` and listens on a Unix socket. These extensions don’t clone Discourse, pull an image, start a site or publish a web port. <Source file="recipes/rootlessdocker/scripts/setup" /> <Source file="examples/discourse/README.md" />
 
 Keep the workbench Node settings. Another mise release, extra configuration or a second `dv` in `~/.local/bin` can prevent setup. Check these before replacing a tool by hand. <Source file="recipes/discoursedev/scripts/common.py" />
 
@@ -155,7 +155,7 @@ If setup fails, earlier changes stay in place. Read the failed row and [recover 
 
 <DeepDive title="A Docker setup that stops halfway">
 
-The recipe needs at least 65,536 subordinate user IDs and as many group IDs for the developer. A probe result of 3 calls for manual review of `/etc/subuid` and `/etc/subgid`. Outpost reports the failed inspection with exit 1.
+The rootless Docker extension needs at least 65,536 subordinate user IDs and as many group IDs for the developer. A probe result of 3 calls for manual review of `/etc/subuid` and `/etc/subgid`. Outpost reports the failed inspection with exit 1.
 
 With a recognized user unit, another approved apply can finish enabling the service or selecting its context. The probe expects the exact unit bytes reviewed against Docker 29.10.2. A different unit or an existing context without the unit can stop setup. Inspect the conflict before trying again. Avoid forcing a second installation. <Source file="recipes/rootlessdocker/scripts/probe" />
 

@@ -16,7 +16,9 @@ Start in `main.go` with the program you want to build. The same list of function
 
 ## How the pieces fit
 
-Import `github.com/starbayhq/outpost` in your program and `github.com/starbayhq/outpost/testsupport` in your tests. The personal starter’s server has two extra [components](/handbook/components-and-resources/).
+Import `github.com/starbayhq/outpost` in your program and `github.com/starbayhq/outpost/testsupport` in your tests. The personal starter’s server has two extra [components](/handbook/components-and-resources/). One comes from its own `workspace` package. The other comes from the `usermanager` [extension](/handbook/recipes/).
+
+The handbook’s revision keeps the optional packages under `recipes/`. Some Go comments below also use “extension” for custom components and their scripts.
 
 ```go title="examples/personal/machines/server/main.go" source
 package main
@@ -80,4 +82,4 @@ Use `Facts` for observations. A custom resource receives `System` and a context 
 
 <GoApi package="system" names={['File', 'File.RootOwnedFile']} />
 
-For a complete program using these types, [write a component](/handbook/write-a-component/) or start from one of the [recipes](/handbook/recipes/).
+For a complete program using these types, [write a component](/handbook/write-a-component/) or start with one of the [Outpost Extensions](/handbook/recipes/).

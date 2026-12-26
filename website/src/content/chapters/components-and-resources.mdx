@@ -81,9 +81,9 @@ With `docker.rootless` off, the Docker group has no resources. The text report o
 
 This matters if you add a component of your own. It can ask to come after Docker. That guarantees a place in the list, even if Docker contributed no work. To rely on a particular file, the new component still has to check for it. <Source file="outpost.go" />
 
-<DeepDive title="What Requires promises an extension">
+<DeepDive title="How Requires checks component order">
 
-[Compiled extensions](/handbook/compiled-extensions/) follow the built-ins in the order given to `outpost.Main`. The `Requires` field checks that the names it lists occur earlier. Outpost rejects the wrong order. It doesn’t rearrange your components for you. <Source file="internal/cli/compose.go" />
+[Custom components](/handbook/compiled-extensions/) follow the built-ins in the order given to `outpost.Main`. The `Requires` field checks that the names it lists occur earlier. Outpost rejects the wrong order. It doesn’t rearrange your components for you. <Source file="internal/cli/compose.go" />
 
 Requiring `docker` succeeds even when its group is empty. Check `cfg.DockerRootless` to see whether the operator wants it. A separate guard such as `DockerConflict` can tell you why the built-in resources would leave another installation alone. Neither test proves that a developer daemon is running. <Source file="outpost.go" />
 

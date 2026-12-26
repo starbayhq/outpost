@@ -18,7 +18,7 @@ function directory(base: URL, files: Map<string, string>) {
     `- [${name}](${new URL(path, base)}) (${Buffer.byteLength(files.get(path)!)} bytes) · ${summary}`;
   return [
     '# Starbay Outpost',
-    '> Outpost sets up and maintains a personal development server. A configuration file describes the machine. A plan shows what would change. Apply asks before making those changes.',
+    '> Use Outpost to set up and check a development server for its owner. A configuration file describes the machine. A plan shows what would change. Apply asks before making those changes.',
     revision,
     'Outpost is pre-release. Build it from source with Go 1.27 or later. Start with a fresh Ubuntu Server 26.04 LTS machine on amd64.',
     '## Before you start',

@@ -8,9 +8,9 @@
 
 export const handbook = {
   title: 'Outpost’s Handbook',
-  subtitle: 'From an empty server to a shell that is still running tomorrow. Set up your machine, use it every day and see what each command changes.',
+  subtitle: 'See how your coding agent sets up your server and checks it for you. Follow along or run the commands yourself.',
   description:
-    'The handbook for Starbay Outpost: prepare a server, review and approve a plan, keep a shell running while your laptop is closed, and look after the machine.'
+    'Learn how your coding agent uses Starbay Outpost to set up and check your server, how to review a plan and how to run the commands yourself.'
 } as const;
 
 /** The revision of Outpost that every explanation, quote and source link was checked against. */
@@ -250,7 +250,7 @@ export const chapters: Chapter[] = [
     summary: 'Who is trusted with what on the machine, and the risks Outpost leaves with you.'
   },
   {
-    slug: 'compiled-extensions', part: 'understand', title: 'Why extensions are compiled', kind: 'explain', effect: 'read',
+    slug: 'compiled-extensions', part: 'understand', title: 'Why custom components are compiled', kind: 'explain', effect: 'read',
     summary: 'Your own setup becomes part of one tested program. See what that buys and what it costs.'
   },
 
@@ -276,8 +276,8 @@ export const chapters: Chapter[] = [
     summary: 'Compile for the server, verify the file there and give the machine its name.'
   },
   {
-    slug: 'recipes', part: 'build', title: 'Recipes', kind: 'explain', effect: 'read',
-    summary: 'Eight recipes for Docker, user services, GitHub access and more, and when to use each one.'
+    slug: 'recipes', part: 'build', title: 'Outpost Extensions', kind: 'explain', effect: 'read',
+    summary: 'Choose from eight optional Go packages for Docker, user services, GitHub access and more.'
   },
   {
     slug: 'discourse', part: 'build', title: 'A machine for Discourse', kind: 'guide', effect: 'change',
@@ -326,7 +326,7 @@ export const chapters: Chapter[] = [
 export const paths = [
   {
     id: 'agent', title: 'With a coding agent',
-    blurb: 'Your agent does the typing. You approve the installation and the plan.',
+    blurb: 'Your agent builds and tests your setup. You approve installation and the plan separately.',
     chapters: ['what-outpost-does', 'choose-a-server', 'prepare-ssh', 'start-with-an-agent', 'your-first-plan', 'apply-and-verify', 'rex-sessions']
   },
   {

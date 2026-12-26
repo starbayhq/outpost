@@ -83,6 +83,8 @@ Keep this build in a new directory. All paths in the file titles start at the ro
 
 4. Compile the program text and the unit into the Outpost binary. Reserve these two destinations for this component. It can replace regular files with one link and owner and group `root:root`. <Source file="outpost.go" />
 
+   The [systemd extension](/handbook/recipes/#keep-a-service-running) supplies the health check. The import below uses `recipes/systemd`, the path in the [revision used by this handbook](/handbook/try-it-locally/#get-the-source). <Source file="examples/webapp/main.go" />
+
    ```go title="machines/preview/main.go"
    package main
 

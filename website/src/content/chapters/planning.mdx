@@ -54,7 +54,7 @@ For a firewall change, first [check console access and keep a root session open]
 
 A <Term id="waiting">waiting</Term> row is outside the proposal. Outpost can name a missing prerequisite, but it won’t schedule that row. For example, it can’t safely propose enabling a disabled firewall if it can’t establish which SSH ports to keep open. Read the reason and [check access](/handbook/ssh-and-firewall/) before deciding what to change. <Source file="internal/components/baseline.go" />
 
-In a [custom build](/handbook/compiled-extensions/), the GitHub App recipe can wait for the developer’s credentials before checking out a repository. Installing the operation that puts those credentials in place doesn’t run it. Once the prerequisite is met, a **new plan** can consider the checkout. <Source file="recipes/githubapp/githubapp.go" />
+In a [custom build](/handbook/compiled-extensions/), the [GitHub App extension](/handbook/recipes/#get-a-checkout-or-update-one) can wait for the developer’s credentials before checking out a repository. Installing the operation that puts those credentials in place doesn’t run it. Once the prerequisite is met, a **new plan** can consider the checkout. <Source file="recipes/githubapp/githubapp.go" />
 
 | What the initial plan found | What this apply can do |
 | --- | --- |

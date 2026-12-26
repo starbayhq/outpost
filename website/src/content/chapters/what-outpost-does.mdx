@@ -29,7 +29,7 @@ You start a long test run from your laptop, close the lid and head home. On your
 
 How did the tests finish with the lid closed? The copy of your project, the shell you typed into and the tests themselves were all on a computer that stayed on. That computer is your <Term id="development-server">development server</Term>. It can be a machine you own or one you rent.
 
-Outpost sets up a [fresh Ubuntu server](/handbook/choose-a-server/) for one person. You bring the machine and a way to log in. Outpost can create an account for your work, install the tools you use there and check the machine again whenever you ask. It’s one Go program called `starbay-outpost`. There’s no Outpost service to keep running or hosted account to set up. <Source file="docs/product.md" />
+Your <Term id="coding-agent">coding agent</Term> can use Outpost to set up a [fresh Ubuntu server](/handbook/choose-a-server/) for one developer. You bring the machine and a way to log in. Outpost can create an account for your work, install the tools you use there and check the machine again whenever you ask. You can also run `starbay-outpost` yourself in a terminal. It’s a single Go program with no background service or hosted account of its own. <Source file="docs/product.md" />
 
 The program that keeps your shell open is <Term id="rex">Rex</Term>. On your computer, a <Term id="rex-client">Rex client</Term> shows you the terminal and sends your keystrokes over SSH, the same secure connection you use to log in. On the server, Rex keeps the shell running when the client goes away. A plain SSH login gives you a separate shell.
 
@@ -88,7 +88,7 @@ Turning the setting back off leaves the installed tool in place. There’s no au
 
 You’re also responsible for Ubuntu updates, reboots and [backups](/handbook/backups/). A copy of your configuration can help you build another server. It can’t bring back the changes you made to `pantry` this afternoon. Save a copy of your work somewhere else while the disk is healthy.
 
-If you’d like to see a plan before you spend anything, [try it on your computer](/handbook/try-it-locally/). Otherwise, [choose a server](/handbook/choose-a-server/).
+Before you rent a server, [ask your agent for a proposal](/handbook/start-with-an-agent/) or [try Outpost in a terminal](/handbook/try-it-locally/). When you’re ready, [choose a server](/handbook/choose-a-server/).
 
 <Recap>
 

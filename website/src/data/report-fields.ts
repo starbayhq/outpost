@@ -11,7 +11,7 @@ export const fields: Record<string, Record<string, string>> = {
     complete: 'True when inspection finished, even if it found problems.',
     plan_id: 'Review ID from a complete root plan with trusted files and pending work.',
     files_only_eligible: 'Present only with a plan ID and only when every pending row qualifies for apply --files-only. Always true when present.',
-    extra_components: 'Names of compiled extensions in declaration order. Empty on the stock build.',
+    extra_components: 'Names of custom components in declaration order. Empty on the stock build.',
     findings: 'Doctor checks in display order. An unsupported host gets just the platform finding. Absent if the doctor stops before reporting.',
     measurements: 'Doctor readings. Omitted when no measurement is available.',
     summary: 'Counts for the selected rows of a complete status report.',

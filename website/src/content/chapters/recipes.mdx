@@ -8,8 +8,8 @@ sources:
   - recipes/githubapp/README.md
 terms:
   - id: recipe
-    term: Recipe
-    definition: A Go package supplied with Outpost that adds a reusable component, resource or script to a build you compile yourself.
+    term: Extension
+    definition: An optional Go package supplied with Outpost. You compile it into your build to add a component or individual resources.
 ---
 
 <Lede>
@@ -20,17 +20,19 @@ You want a container engine that comes back after a reboot. Someone else needs j
 
 <Learn>
 
-- Which of the eight recipes fits the job.
+- Which of the eight extensions fits the job.
 - Where to put a whole component and where to put a single resource.
 - Which actions still need your request after apply.
 
 </Learn>
 
-## Two places to add a recipe
+## <span id="two-places-to-add-a-recipe">Two ways to use an extension</span>
 
-A <Term id="recipe">recipe</Term> lives under `github.com/starbayhq/outpost/recipes/`. It comes from the same Go module as Outpost. Choose it in your [machine repository](/handbook/machine-repository/) and build again. The standard command has no switch that loads one. <Source file="docs/recipes.md" />
+An <Term id="recipe">extension</Term> is an optional Go package in the Outpost module. Import it in your [machine repository](/handbook/machine-repository/) and compile it into your build. The standard command has no switch that loads one. <Source file="docs/recipes.md" />
 
-For a whole component, pass its factory to `Main` or `MainForMachine`. The Discourse example collects the factories in one list so its tests can use the same order.
+The [revision used in this handbook](/handbook/try-it-locally/#get-the-source) calls extensions “recipes”. For that revision, keep `github.com/starbayhq/outpost/recipes/` in your imports. <Source file="examples/discourse/main.go" />
+
+For a whole component, pass its factory to `Main` or `MainForMachine`. The Discourse example shares the list of factories named `recipes` with its tests.
 
 ```go title="examples/discourse/main.go" source
 var recipes = []func(outpost.Config) outpost.Component{
@@ -44,7 +46,7 @@ func main() {
 }
 ```
 
-A smaller recipe can return one [resource](/handbook/components-and-resources/) for your own list. Here the webapp component supplies the exact text of two systemd files to a third resource that checks them.
+You can also use a single [resource](/handbook/components-and-resources/) from an extension in a component of your own. Here the webapp component passes the text of two unit files to the `systemd` extension for verification.
 
 ```go title="examples/webapp/main.go" source
 outpost.OwnedFile(unitPath, serviceUnit, 0644),
@@ -52,9 +54,9 @@ outpost.OwnedFile(timerPath, timerUnit, 0644),
 systemd.VerifyTimer("webapp", serviceUnit, timerUnit),
 ```
 
-The difference matters when you look for a row. The Docker component has its own name, `rootless-docker`. The timer check belongs to the component that used it, so its row is `webapp/verify-units`.
+The plan and the `extra_components` field in the [JSON report](/handbook/json-reports/) use component names. The `rootlessdocker` extension supplies the `rootless-docker` component. The timer check belongs to `webapp`, so its row is `webapp/verify-units`. <Source file="internal/cli/compose.go" />
 
-<Compare id="choices" title="What each recipe adds to a build"
+<Compare id="choices" title="What each extension adds to a build"
   columns={[
     { id: 'apply', label: 'At apply', layer: 'outpost' },
     { id: 'you', label: 'Left to you', layer: 'laptop' }
@@ -81,7 +83,7 @@ The difference matters when you look for a row. The Docker component has its own
 
 **usermanager** enables [lingering](/handbook/rex-sessions/#lingering-keeps-the-server-alive) and starts the developer’s systemd manager as root. Use it on its own when a user service must start without a login. The account has to be local, with a matching user ID that resolves back to the same name. <Source file="recipes/usermanager/usermanager.go" />
 
-**rootlessdocker** goes after `user-manager`. It also needs `docker.rootless = true` for the built-in package preparation. A disabled setting or a conflicting Docker installation stops inspection. The recipe finishes the part of [rootless Docker setup](/handbook/rootless-docker/) you would otherwise do as the developer. <Source file="recipes/rootlessdocker/rootlessdocker.go" />
+**rootlessdocker** goes after `user-manager`. It also needs `docker.rootless = true` for the built-in package preparation. A disabled setting or a conflicting Docker installation stops inspection. The extension finishes the part of [rootless Docker setup](/handbook/rootless-docker/) you would otherwise do as the developer. <Source file="recipes/rootlessdocker/rootlessdocker.go" />
 
 **t3code** can install just the CLI on Linux amd64. The optional service needs the user manager and a unit you supply. It expects the server to use `~/.t3` and listen on `127.0.0.1:3773`. Reach it through [SSH forwarding](/handbook/private-previews/). Request `t3code/update` from outside the service because an update can restart the program you’re using. <Source file="recipes/t3code/t3code.go" />
 
@@ -101,9 +103,9 @@ Review a fresh plan before creating the checkout. The `github-app/verify` operat
 
 ## Choose who updates a tool
 
-**misepin** takes an exact three-part version for Go or lazygit. For Go, the recipe sets the version you chose in your build, even if another version was pinned. For lazygit the version you choose is a starting point. A later apply respects the existing pin. Add `UpdateLazygit` if you also want a named operation that moves it forward. `NodeCheck` returns script text to use in a probe. <Source file="recipes/misepin/misepin.go" />
+**misepin** takes an exact three-part version for Go or lazygit. For Go, the extension sets the version you chose in your build, even if another version was pinned. For lazygit the version you choose is a starting point. A later apply respects the existing pin. Add `UpdateLazygit` if you also want a named operation that moves it forward. `NodeCheck` returns script text to use in a probe. <Source file="recipes/misepin/misepin.go" />
 
-**discoursedev** installs `dv` through mise. It needs the workbench, so you can include it without either Docker recipe when you manage containers yourself. The initial install and the later update are separate scripts. Getting the CLI leaves the development site for you to create. <Source file="recipes/discoursedev/discoursedev.go" />
+**discoursedev** installs `dv` through mise. It needs the workbench. If you manage containers yourself, you can use it without `usermanager` or `rootlessdocker`. The initial install and the later update are separate scripts. Getting the CLI leaves the development site for you to create. <Source file="recipes/discoursedev/discoursedev.go" />
 
 ## What the tests tell you
 
@@ -113,7 +115,7 @@ The Discourse tests simulate a failed Docker setup and a retry. Neither proves l
 
 <Recap>
 
-- A recipe can supply a whole component or a single row in one you already have.
+- An extension can supply a whole component or a single resource in one you already have.
 - Keep prerequisites ahead of the work that needs them.
 - Apply publishes operations. Each run still needs its own decision.
 
@@ -121,7 +123,7 @@ The Discourse tests simulate a failed Docker setup and a retry. Neither proves l
 
 <Quiz id="recipe-choices" questions={[
   { q: 'A user service needs to run after logout. You don’t use containers. What can you include on its own?',
-    options: ['The Docker setup recipe', 'The user manager component', 'The Discourse CLI'],
+    options: ['The rootless Docker extension', 'The user manager extension', 'The Discourse CLI'],
     answer: 1, why: 'The manager setup enables lingering and starts the manager. Your unit still needs to be enabled.' },
   { q: 'The backup check passes this morning. What have you established?',
     options: ['A restore completed', 'Outpost copied your files', 'The timer is active, the last result was successful and the marker is recent'],
@@ -131,4 +133,4 @@ The Discourse tests simulate a failed Docker setup and a retry. Neither proves l
     answer: 0, why: 'The update operation only fast-forwards eligible clean branches. Finish your edits before asking it to try again.' }
 ]} />
 
-For a build that combines three recipes, [prepare a Discourse development machine](/handbook/discourse/).
+For a build that combines three extensions, [prepare a Discourse development machine](/handbook/discourse/).

@@ -5,7 +5,7 @@ export const site = {
   name: 'Starbay Outpost',
   title: 'Starbay Outpost · Your server. Always on.',
   description:
-    'Outpost sets up and maintains your own development server. Your agent prepares a plan, you approve it, and your shell keeps running when you close the laptop.',
+    'Your coding agent uses Outpost to set up and check your development server. You decide what changes. You can also run the commands yourself.',
   preview: {
     path: '/social-preview.png',
     alt: 'Starbay Outpost. Your server. Always on. Beside the words, a satellite with two solar panels above the sunlit horizon.'
