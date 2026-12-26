@@ -16,7 +16,7 @@ The first target is Ubuntu Server 26.04 LTS on amd64. Installation and host chan
 
 ## Intended workflow
 
-You can [ask an agent](../README.md#ask-an-agent) to prepare a private build before you rent a machine. It uses the [personal starter](../examples/personal/README.md), tests your choices locally and shows what it proposes. With verified access and approval to install, the agent can then inspect the live root plan. It keeps the plan ID for [approved changes](cli.md#apply) and checks the result. Personal sign-ins and first-time trust decisions stay with you.
+You can [ask an agent](../README.md#ask-an-agent) to prepare a private build before you rent a machine. It keeps machine details in a private repository, tests your choices locally and shows what it proposes. Choose the [agent VPS build](agent-vps.md) for supervised jobs and previews. The [personal starter](../examples/personal/README.md) also has two smaller examples. With verified access and approval to install, the agent can then inspect the live root plan. It keeps the plan ID for [approved changes](cli.md#apply) and checks the result. Personal sign-ins and first-time trust decisions stay with you.
 
 For day-to-day work, the agent checks the installed build and relevant `status --json` rows before using a helper. On the [agent VPS build](agent-vps.md), it can identify which checkout owns a preview port, supervise a test job across a disconnect and check the result. It leaves other sessions alone. If someone needs to take over a window, the agent pauses input and waits for control to return.
 

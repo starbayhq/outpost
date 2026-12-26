@@ -21,11 +21,11 @@ Your projects, tools and running jobs live on the server. Outpost is a single Go
 
 Open this checkout in Codex or Claude Code. You can start before you rent a server.
 
-> Prepare a coding box from the personal starter with Codex and a new dev account. Build and test it locally. Show me the login, shell and network changes. Stop before connecting to a server.
+> Prepare the amd64 agent VPS build with Codex, a new dev account, background jobs and private previews. Rehearse the setup and build it locally. Show me the login, shell, service and network changes. Stop before connecting to a server.
 
 The agent follows [AGENTS.md](AGENTS.md) and keeps your machine details in a [private copy](examples/personal/README.md#copy-and-test-locally). If you proceed, its [operator instructions](examples/personal/AGENTS.md) separate approval to install from approval to apply the live plan. You handle sign-ins and first-time trust decisions. Keep credentials out of chat.
 
-Once the [agent VPS build](docs/agent-vps.md) is installed, you can ask the agent to investigate a busy server.
+The [agent VPS build](docs/agent-vps.md) includes five developer commands and, on amd64, T3 Code on loopback. The [smaller personal examples](examples/personal/README.md) use different components. Once the agent build is installed, you can ask about a busy server.
 
 > Find out which checkout is serving port 3000. Tell me whether there’s room to run the tests alongside it. Leave the current preview running.
 
