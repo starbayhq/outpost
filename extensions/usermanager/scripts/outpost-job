@@ -9,6 +9,7 @@ import time
 
 usage = """Usage: outpost-job start NAME [--timeout SECONDS] -- COMMAND [ARG...]
        outpost-job list
+       outpost-job wait NAME [--timeout SECONDS]
        outpost-job {status|log|stop} NAME"""
 name_pattern = r'[a-z0-9][a-z0-9-]{0,62}'
 all_jobs = 'outpost-job-*.service'
@@ -28,14 +29,14 @@ def error(message):
     sys.exit(2)
 
 
-def run(tool, *args):
+def run(tool, *args, timeout=120):
     # Use the local user bus. Pass only PATH and an explicit TMPDIR to the unit.
     env = {'XDG_RUNTIME_DIR': runtime, 'PATH': os.environ['PATH'], 'LC_ALL': 'C.UTF-8'}
     if tool == 'systemd-run' and os.environ.get('TMPDIR'):
         env['TMPDIR'] = os.environ['TMPDIR']
     try:
         return subprocess.run(['/usr/bin/' + tool, '--user', *args], env=env, check=True,
-                              stdin=subprocess.DEVNULL, capture_output=True, timeout=120).stdout
+                              stdin=subprocess.DEVNULL, capture_output=True, timeout=timeout).stdout
     except (OSError, subprocess.SubprocessError):
         # Tool diagnostics can include arguments or another unit's description.
         if tool == 'systemd-run':
@@ -133,12 +134,7 @@ def supervise(command):
         sys.exit(result)
 
 
-def start(name, args):
-    seconds = '86400'
-    if len(args) > 1 and args[0] == '--timeout':
-        seconds, *args = args[1:]
-        if not re.fullmatch('[1-9][0-9]{0,4}', seconds) or int(seconds) > 86400:
-            error('Timeout must be 1 to 86400 seconds.')
+def start(name, seconds, args):
     if len(args) < 2 or args[0] != '--' or not args[1]:
         error(usage)
     problem = storage_problem(storage_paths(args[1:]))
@@ -185,8 +181,8 @@ def state(info):
     error('Unexpected job state.')
 
 
-def inspect(unit):
-    data = run('systemctl', '--no-pager', 'show', '--all', '--property=' + properties, unit)
+def inspect(unit, timeout=120):
+    data = run('systemctl', '--no-pager', 'show', '--all', '--property=' + properties, unit, timeout=timeout)
     if not data and unit == all_jobs:
         return
     blocks = data.decode().rstrip('\n').split('\n\n')
@@ -213,6 +209,28 @@ def inspect(unit):
         yield match[1], info
 
 
+def observe(name, seconds):
+    deadline = time.monotonic() + seconds
+    identity, delay = None, .25
+    while True:
+        # Allow a final short query at the end of a wait.
+        timeout = min(120, max(1, deadline - time.monotonic())) if seconds else 120
+        job = next(inspect(f'outpost-job-{name}.service', timeout), None)
+        if not job:
+            print(name, 'missing')
+            sys.exit(3)
+        _, info = job
+        if identity and info['RuntimeDirectory'] != identity:
+            error('Job name was reused while waiting. Check outpost-job list.')
+        identity = info['RuntimeDirectory']
+        result = state(info)
+        remaining = deadline - time.monotonic()
+        if remaining <= 0 or result in ('succeeded', 'failed', 'timeout'):
+            return result, info
+        time.sleep(min(delay, remaining))
+        delay = min(5, delay * 2)
+
+
 def main(args):
     if not os.getuid() or os.getuid() != os.geteuid():
         error('Run outpost-job as the developer.')
@@ -231,19 +249,20 @@ def main(args):
     if len(args) < 2 or not re.fullmatch(name_pattern, args[1]):
         error(usage)
     action, name, *args = args
+    seconds = '86400' if action == 'start' else '30'
+    if action in ('start', 'wait') and len(args) > 1 and args[0] == '--timeout':
+        seconds, *args = args[1:]
+        if not re.fullmatch('[1-9][0-9]{0,4}', seconds) or int(seconds) > 86400:
+            error('Timeout must be 1 to 86400 seconds.')
     if action == 'start':
-        return start(name, args)
-    if action not in ('status', 'log', 'stop') or args:
+        return start(name, seconds, args)
+    if action not in ('status', 'wait', 'log', 'stop') or args:
         error(usage)
-    unit = f'outpost-job-{name}.service'
-    job = next(inspect(unit), None)
-    if not job:
-        print(name, 'missing')
-        sys.exit(3)
-    _, info = job
-    result = state(info)
-    if action == 'status':
+    result, info = observe(name, int(seconds) if action == 'wait' else 0)
+    if action in ('status', 'wait'):
         print(name, result)
+        if action == 'wait' and result in ('starting', 'running', 'stopping'):
+            sys.exit(10)
         if result == 'failed':
             reason = {'1': 'Exit code', '2': 'Signal', '3': 'Signal'}.get(info['ExecMainCode'])
             if info['Result'] == 'oom-kill':
@@ -259,7 +278,7 @@ def main(args):
         sys.exit(int(result in ('failed', 'timeout')))
     if action == 'stop':
         verb = 'reset-failed' if info['ActiveState'] == 'failed' else 'stop'
-        run('systemctl', '--no-ask-password', verb, unit)
+        run('systemctl', '--no-ask-password', verb, info['Id'])
         print(name, 'stopped')
         return
     data = run('journalctl', '--quiet', '--no-pager', '--lines=100', '--output=cat',

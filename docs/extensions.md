@@ -51,7 +51,7 @@ Add `usermanager.Jobs()` to a component’s `Resources` to install `/usr/local/b
 ```sh
 outpost-job start checks --timeout 300 -- git diff --check
 outpost-job list
-outpost-job status checks
+outpost-job wait checks --timeout 30
 outpost-job log checks
 ```
 
@@ -69,6 +69,8 @@ For a large build, check the project toolchain and free space under the develope
 scratch=$(mktemp -d "$HOME/.build-XXXXXXXX") || exit 1
 outpost-job start build-42 -- env TMPDIR="$scratch" go test ./...
 ```
+
+Use `wait NAME` when the next step depends on success. It returns 0 only for `succeeded`, 1 on job failure or job timeout, 2 on errors (including name reuse during the wait) and 3 for a missing job. Exit 10 means the job was still starting, running or stopping when checked. Wait again without starting a duplicate. The default wait is 30 seconds. Pass `--timeout SECONDS` from 1 to 86400 to change the wait. Allow up to one extra second for the final status check. This never changes the job’s deadline or stops it. A wait tracks the job present on the first check, so use unique names across sessions.
 
 `list` and `status` show the job name and state. `status` exits 0 for running, starting, stopping or succeeded, 1 for failed or timeout, 3 for missing and 2 on error. For a failure, it reports the exit code, signal or an out-of-memory kill on stderr when systemd identifies one. `log` shows up to 100 recent stdout and stderr entries, capped at 64 KiB. Each start sets a fresh journal identifier so a reused name shows only the new run. It needs a readable [persistent user journal](https://www.freedesktop.org/software/systemd/man/259/journalctl.html). Wait for `succeeded` before treating the command as a pass. The foreground command must propagate any child failures. Run `outpost-job stop checks` only to cancel the job or clear its retained result. Names stay reserved until then. Jobs and results do not survive reboot.
 

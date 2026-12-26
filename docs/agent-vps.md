@@ -42,7 +42,7 @@ outpost-workspace --port 3000
 outpost-job start checks --timeout 300 -- git diff --check
 ```
 
-After reconnecting, use `outpost-job list`, `outpost-job status checks` and `outpost-job log checks`. Wait for `succeeded`. Keep one worktree and one loopback port per concurrent task. A [storage guard](extensions.md#developer-jobs) can stop a job before the deadline. Inspect failures before retrying. Use [Rex](operations.md#reconnect-to-a-coding-session) for interactive work. A reboot ends these sessions.
+After reconnecting, use `outpost-job list` and `outpost-job wait checks --timeout 30`. Only exit 0 confirms success. Exit 10 means the wait ended with work still in progress. Wait again on the same job. Inspect `outpost-job log checks` privately. Keep one worktree and one loopback port per concurrent task. A [storage guard](extensions.md#developer-jobs) can stop a job before the deadline. Inspect failures before retrying. Use [Rex](operations.md#reconnect-to-a-coding-session) for interactive work. A reboot ends these sessions.
 
 For a trusted app already running on `http://127.0.0.1:3000/`, use `outpost-browser http://127.0.0.1:3000/` for a [single screenshot](extensions.md#headless-browser-checks). When someone needs to interact with the same window, [open a temporary desktop](../extensions/browser/desktop.md) and pause agent input during handoff. The shared developer account is one trust boundary.
 

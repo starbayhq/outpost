@@ -137,6 +137,8 @@ if fail == tool or (tool == 'systemctl' and fail == sys.argv[3]):
     sys.exit(1)
 if tool == 'systemctl' and 'show' in sys.argv:
     sys.stdout.buffer.write(Path('units').read_bytes())
+    if Path('next').exists():
+        Path('next').replace('units')
 if tool == 'journalctl':
     sys.stdout.buffer.write(Path('output').read_bytes())
 ''')
@@ -160,16 +162,19 @@ if tool == 'journalctl':
         return [json.loads(line) for line in calls.read_text().splitlines()]
 
     assert not job('--help', stdout='Usage: outpost-job start NAME [--timeout SECONDS] -- COMMAND [ARG...]\n'
-                   '       outpost-job list\n       outpost-job {status|log|stop} NAME\n')
+                   '       outpost-job list\n       outpost-job wait NAME [--timeout SECONDS]\n'
+                   '       outpost-job {status|log|stop} NAME\n')
     assert not job('list', uid=0, code=2)
     assert not job('list', euid=1235, code=2)
     assert not job('start', 'x', '--', 'true', euid=0, code=2)
     for bad in ('', '*', 'a?', '[a]', '-x', 'x.service', '../x', 'x@a', 'x\n', 'A', 'x' * 64):
-        for action in ('status', 'stop', 'log'):
+        for action in ('status', 'wait', 'stop', 'log'):
             assert not job(action, bad, code=2)
         assert not job('start', bad, '--', 'true', code=2)
     for bad in ('0', '-1', '+1', '86401', '1h', '2\n', '9' * 5000):
         assert not job('start', 'x', '--timeout', bad, '--', 'true', code=2)
+        assert not job('wait', 'x', '--timeout', bad, code=2)
+    assert not job('wait', 'x', '--', 'true', code=2)
     for bad in ((), ('list', 'x'), ('stop', 'x', 'y'), ('restart', 'x'), ('--guard', 'true'), ('start', 'x'),
                 ('start', 'x', 'true'), ('start', 'x', '--'), ('start', 'x', '--', '')):
         assert not job(*bad, code=2)
@@ -249,12 +254,24 @@ if tool == 'journalctl':
     for reason, detail in errors.items():
         fields = dict(failed, Result='watchdog', StatusText=reason)
         assert job('status', 'checks', units=reply(**fields), code=1, stdout='checks failed\n', detail=detail) == exact
+    assert job('wait', 'checks', units=reply(**done), stdout='checks succeeded\n') == exact
+    assert job('wait', 'checks', units=reply(**failed), code=1, stdout='checks failed\n', detail='Exit code 7\n') == exact
+    assert job('wait', 'checks', units=reply(**expired), code=1, stdout='checks timeout\n') == exact
+    polls = job('wait', 'checks', '--timeout', '1', units=reply(), code=10, stdout='checks running\n')
+    assert len(polls) > 1 and polls == exact * len(polls)
+    for changes, code, out, err in [
+            (done, 0, 'checks succeeded\n', ''),
+            (dict(LoadState='not-found'), 3, 'checks missing\n', ''),
+            (dict(done, RuntimeDirectory='outpost-job-' + '1' * 32, SyslogIdentifier='outpost-job-' + '1' * 32),
+             2, '', 'Job name was reused while waiting. Check outpost-job list.\n')]:
+        (work / 'next').write_text(reply(**changes))
+        assert job('wait', 'checks', units=reply(), code=code, stdout=out, detail=err) == exact * 2
     assert job('list') == listing
     units = '\n'.join([reply(), reply('old', **done), reply('broken', **failed), reply('long', **expired),
                        reply('foreign', RuntimeDirectory='private'), reply('other', Transient='no'),
                        reply('unrelated', Id='other.service')])
     assert job('list', units=units, stdout='checks running\nold succeeded\nbroken failed\nlong timeout\n') == listing
-    for action in ('status', 'log', 'stop'):
+    for action in ('status', 'wait', 'log', 'stop'):
         assert job(action, 'checks', units=reply(LoadState='not-found'), code=3, stdout='checks missing\n') == exact
         assert job(action, 'checks', fail='systemctl', code=2) == exact
         for bad in ('', 'invalid\n', reply(Transient='no'), reply(RuntimeDirectory='private'), reply(SyslogIdentifier='outpost-job-' + '0' * 32),

@@ -53,6 +53,7 @@ def job(*args, code=0, detail=None):
 
 assert job('status', 'page') == 'page running'
 job('start', 'page', '--', 'true', code=2)
+assert job('wait', 'page', '--timeout', '1', code=10) == 'page running'
 job('start', 'missing', '--', './nonexistent-command', code=2)
 assert job('status', 'missing', code=1, detail='Cannot execute the job command. Check its name, permissions and interpreter.') == 'missing failed'
 assert job('stop', 'missing') == 'missing stopped'
@@ -91,19 +92,16 @@ for width in (1280, 390):
     assert log.count(f'GET /?clicked={width} HTTP/') == 1
 assert 'sample-error' in job('log', 'broken')
 assert job('status', 'broken', code=1, detail='Exit code 7') == 'broken failed'
-for _ in range(60):
-    if 'deadline timeout' in job('list'):
-        break
-    time.sleep(.2)
-assert job('status', 'deadline', code=1) == 'deadline timeout'
+assert job('wait', 'deadline', '--timeout', '12', code=1) == 'deadline timeout'
 for name in ('page', 'broken', 'deadline'):
     job('stop', name)
 assert not job('list')
 assert job('status', 'broken', code=3) == 'broken missing'
 # Reuse a cleared name. Literal arguments and logs belong to this invocation.
-job('start', 'broken', '--', 'echo', '$HOME %i')
+job('start', 'broken', '--', 'sh', '-c', 'sleep 1; echo "$1"', 'sh', '$HOME %i')
+assert job('wait', 'broken') == 'broken succeeded'
 for _ in range(40):
-    if job('status', 'broken') == 'broken succeeded' and job('log', 'broken') == '$HOME %i':
+    if job('log', 'broken') == '$HOME %i':
         break
     time.sleep(.1)
 else:
