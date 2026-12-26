@@ -147,7 +147,12 @@ time.sleep(55)
     assert len(matches) == 1 and matches[0]['worktree'] == primary['id'] and matches[0]['bind'] == 'loopback-v4'
     assert read(job, 'status', 'preview', '--expect-id', active['job_id'], '--json')['state'] == 'running'
     budget(10)
-    subprocess.run([job, 'stop', 'preview'], check=True, timeout=10)
+    stale = subprocess.run([job, 'stop', 'preview', '--expect-id', other['job_id'], '--json'],
+                           capture_output=True, timeout=10)
+    assert stale.returncode == 2 and json.loads(stale.stdout)['failure'] == {'reason': 'id-mismatch'}
+    assert read(helper, '--handoff', '--json')['jobs'] == [build, active]
+    released = read(job, 'stop', 'preview', '--expect-id', active['job_id'], '--json')
+    assert released['job_id'] == web['job_id'] and released['state'] == 'stopped' and released['previous_state'] == 'running'
     budget()
     assert read(helper, '--handoff', '--json')['jobs'] == [build]
     for name in ('build', 'completed'):
@@ -163,5 +168,5 @@ time.sleep(55)
         assert data['tasks_margin'] == slots and data['reasons'] == (['tasks'] if slots == 2 else [])
     run = read(*scope, job, 'start', 'fits', '--json', '--', 'true')
     assert read(job, 'wait', 'fits', '--expect-id', run['job_id'], '--json')['state'] == 'succeeded'
-    subprocess.run([job, 'stop', 'fits'], check=True, timeout=10)
+    assert read(job, 'stop', 'fits', '--expect-id', run['job_id'], '--json')['previous_state'] == 'succeeded'
 PY

@@ -134,12 +134,15 @@ assert 'sample-error' in job('log', 'broken', *guard)
 assert job('status', 'broken', code=1, detail='Exit code 7') == 'broken failed'
 assert job('wait', 'deadline', '--timeout', '12', code=1) == 'deadline timeout'
 for name in ('page', 'broken', 'deadline'):
-    job('stop', name)
+    saved = next(j['job_id'] for j in jobs if j['name'] == name)
+    released = json.loads(job('stop', name, '--expect-id', saved, '--json'))
+    assert released['job_id'] == saved and released['state'] == 'stopped' and released['complete']
+    assert released['previous_state'] == {'page': 'running', 'broken': 'failed', 'deadline': 'timeout'}[name]
 assert not job('list')
 assert job('status', 'broken', code=3) == 'broken missing'
 # Reuse a cleared name. Literal arguments and logs belong to this invocation.
 job('start', 'broken', '--', 'sh', '-c', 'sleep 1; echo "$1"', 'sh', '$HOME %i')
-for action in ('wait', 'status'):
+for action in ('wait', 'status', 'stop'):
     stale = json.loads(job(action, 'broken', *guard, '--json', code=2))
     assert not stale['complete'] and stale['failure'] == {'reason': 'id-mismatch'} and 'job_id' not in stale
 assert not job('log', 'broken', *guard, code=2)
@@ -151,6 +154,30 @@ for _ in range(40):
 else:
     raise AssertionError('unexpected result or journal entry after job reuse')
 job('stop', 'broken')
+assert not job('list')
+
+# Force the name to change hands after the helper resolves the invocation
+# but before systemd receives Stop or ResetFailed. Use the unmodified helper.
+interleave = """
+import runpy, subprocess, sys
+method = sys.argv.pop(1)
+def reuse(event, args):
+    if event == 'subprocess.Popen' and args[0] == '/usr/bin/busctl' and method in args[1]:
+        subprocess.check_output(['./outpost-job', *sys.argv[1:]])
+        subprocess.check_output(['./outpost-job', 'start', 'race', '--', 'sleep', '40'])
+sys.addaudithook(reuse)
+runpy.run_path('./outpost-job', run_name='__main__')
+"""
+for method, command in [('Stop', ['sleep', '40']), ('ResetFailed', ['false'])]:
+    old = json.loads(job('start', 'race', '--json', '--', *command))['job_id']
+    if method == 'ResetFailed':
+        assert job('wait', 'race', code=1) == 'race failed'
+    p = subprocess.run(['/usr/bin/python3', '-ISB', '-c', interleave, method, 'stop', 'race',
+                        '--expect-id', old, '--json'], capture_output=True, timeout=15)
+    assert p.returncode == 2 and json.loads(p.stdout)['failure']['reason'] == 'stop-unconfirmed'
+    current = json.loads(job('status', 'race', '--json'))
+    assert current['state'] == 'running' and current['job_id'] != old
+    job('stop', 'race', '--expect-id', current['job_id'])
 assert not job('list')
 PY
 
