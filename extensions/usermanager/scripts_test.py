@@ -164,7 +164,7 @@ if tool == 'journalctl':
         assert r.stderr if code == 2 and not detail else r.stderr == detail.encode(), r.stderr
         return [json.loads(line) for line in calls.read_text().splitlines()]
 
-    assert not job('--help', stdout='Usage: outpost-job start NAME [--timeout SECONDS] -- COMMAND [ARG...]\n'
+    assert not job('--help', stdout='Usage: outpost-job start NAME [--timeout SECONDS] [--memory-mib N] -- COMMAND [ARG...]\n'
                    '       outpost-job list\n       outpost-job limits\n       outpost-job wait NAME [--timeout SECONDS]\n'
                    '       outpost-job {status|log|stop} NAME\n')
     assert not job('limits', uid=0, code=2)
@@ -227,6 +227,11 @@ if tool == 'journalctl':
     for bad in ('0', '-1', '+1', '86401', '1h', '2\n', '9' * 5000):
         assert not job('start', 'x', '--timeout', bad, '--', 'true', code=2)
         assert not job('wait', 'x', '--timeout', bad, code=2)
+    for bad in ('0', '-1', '+1', '1.5', '2G', '32\n', '01', str(1 << 43), '1' * 5000):
+        assert not job('start', 'x', '--memory-mib', bad, '--', 'true', code=2)
+    for flag in ('--memory-mib', '--timeout'):
+        assert not job('start', 'x', flag, '200', flag, '100', '--', 'true', code=2)
+    assert not job('wait', 'x', '--memory-mib', '100', code=2)
     assert not job('wait', 'x', '--', 'true', code=2)
     for bad in ((), ('list', 'x'), ('stop', 'x', 'y'), ('restart', 'x'), ('--guard', 'true'), ('start', 'x'),
                 ('start', 'x', 'true'), ('start', 'x', '--'), ('start', 'x', '--', '')):
@@ -252,8 +257,14 @@ if tool == 'journalctl':
                          '--property=WatchdogSec=5s', '--property=WatchdogSignal=SIGKILL',
                          '--property=TimeoutStartSec=10s', '--property=TimeoutStopSec=2s',
                          '--property=SyslogIdentifier=' + directory, '--property=StandardOutput=journal',
-                         '--property=StandardError=inherit', *inherit, '--', str(helper), '--guard', *literal], start
+                         '--property=StandardError=inherit', *inherit, '--', str(helper), '--guard', '0', *literal], start
     assert len(scratch) == 2 and not (work / 'escaped').exists()
+    for flags in (['--memory-mib', '128'], ['--memory-mib', '128', '--timeout', '60'],
+                  ['--timeout', '60', '--memory-mib', '128']):
+        start, = job('start', 'checks', *flags, '--', *literal, stdout='checks started\n')
+        assert start.count('--property=MemoryMax=134217728') == 1 and '--slice-inherit' in start
+        assert start[start.index('--guard'):] == ['--guard', '134217728', *literal]
+        assert ('--property=RuntimeMaxSec=60s' in start) == ('--timeout' in flags)
     scratch = '/private space/$x %i'
     start, = job('start', 'checks', '--', 'true', temp=scratch, stdout='checks started\n')
     assert '--setenv=TMPDIR' in start and scratch not in start
@@ -301,6 +312,7 @@ if tool == 'journalctl':
         assert job('status', 'checks', units=reply(**fields), code=code, stdout=f'checks {state}\n') == exact
     for fields, detail in [(failed, 'Exit code 7\n'),
                            (dict(failed, StatusText='exec'), 'Cannot execute the job command. Check its name, permissions and interpreter.\n'),
+                           (dict(failed, StatusText='memory'), 'Cannot verify the requested job memory limit.\n'),
                            (dict(failed, StatusText='private'), 'Exit code 7\n'),
                            (dict(failed, StatusText='Signal 15', ExecMainStatus='143'), 'Signal 15\n'),
                            (dict(failed, Result='watchdog'), 'The job storage monitor stopped responding.\n'),
@@ -351,11 +363,11 @@ if tool == 'journalctl':
         manager.bind(address)
         manager.setblocking(False)
 
-        def guard(child, code=0, detail='', stdout='', mock='', executable=sys.executable):
+        def guard(child, code=0, detail='', stdout='', mock='', executable=sys.executable, memory='0'):
             env = dict(PATH='/usr/bin', HOME='/home/dev', TMPDIR=scratch, NOTIFY_SOCKET=address, WATCHDOG_USEC='5000000')
             body = "import os\nos.environ['WATCHDOG_PID'] = str(os.getpid())\n" + mock + script
             helper.write_text(body.replace('os.getuid()', '1234').replace('os.geteuid()', '1234'))
-            p = subprocess.run([sys.executable, '-ISB', helper, '--guard', executable, '-ISB', '-c',
+            p = subprocess.run([sys.executable, '-ISB', helper, '--guard', memory, executable, '-ISB', '-c',
                                 child, *literal], cwd=work, env=env, capture_output=True, text=True, timeout=5)
             assert (p.returncode, p.stdout, p.stderr) == (code, stdout, detail), p
             messages = []
@@ -370,6 +382,17 @@ assert not any(k in os.environ for k in ('NOTIFY_SOCKET', 'WATCHDOG_USEC', 'WATC
 print(json.dumps(sys.argv[1:]))''', stdout=json.dumps(literal) + '\n') == ['READY=1']
         assert guard('', code=2, executable='./private-missing',
                      detail='Cannot execute the job command. Check its name, permissions and interpreter.\n') == ['STATUS=exec']
+        # Do not run the payload if the user manager ignored the requested ceiling.
+        (work / 'cgroup').write_text('0::/private.slice/build.scope\n')
+        for value in ('max', '1', '268435456', None):
+            if value is None:
+                (leaf / 'memory.max').unlink()
+            else:
+                (leaf / 'memory.max').write_text(value)
+            assert guard('raise AssertionError', code=2, memory='134217728',
+                         detail='Cannot verify the requested job memory limit.\n') == ['STATUS=memory']
+        (leaf / 'memory.max').write_text('134217728\n')
+        assert guard('', memory='134217728') == ['READY=1']
         assert guard('raise SystemExit(125)', code=125) == ['READY=1']
         assert guard('import os; os.kill(os.getpid(), 15)', code=143) == ['READY=1', 'STATUS=Signal 15']
         # A grandchild in a new session must keep the supervisor checking,

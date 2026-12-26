@@ -34,10 +34,14 @@ HTML
 XDG_RUNTIME_DIR=/run/user/$(id -u)
 export XDG_RUNTIME_DIR
 systemctl --user set-property --runtime app-measure.slice MemoryHigh=256M MemoryMax=384M CPUQuota=50% TasksMax=100
-systemd-run --user --quiet --scope --slice=app-measure.slice ./outpost-job start capacity -- ./outpost-job limits
+systemd-run --user --quiet --scope --slice=app-measure.slice ./outpost-job start capacity --memory-mib 320 -- ./outpost-job limits
 systemd-run --user --quiet --scope --slice=app-agent.slice ./outpost-job start deadline --timeout 2 -- bash -c 'sleep 60 &'
 [[ $(systemctl --user show -p Slice --value outpost-job-deadline.service) == app-agent.slice ]]
 ./outpost-job start broken -- bash -c 'echo sample-error >&2; exit 7'
+# Keep the test deterministic even if the guest has swap. Only the job sets a RAM ceiling.
+systemctl --user set-property --runtime app-small.slice MemorySwapMax=0
+systemd-run --user --quiet --scope --slice=app-small.slice ./outpost-job start small --timeout 30 --memory-mib 96 -- \
+    python3 -ISB -c 'import time; time.sleep(.5); data = bytearray(160 << 20)'
 SH
 
 # Reconnect from a separate session.
@@ -55,17 +59,24 @@ def job(*args, code=0, detail=None):
     return p.stdout.strip()
 
 assert job('wait', 'capacity') == 'capacity succeeded'
+peak = subprocess.check_output(['/usr/bin/systemctl', '--user', 'show', 'outpost-job-capacity.service',
+                                '-p', 'MemoryPeak', '-p', 'MemoryMax'], text=True,
+                               env={**os.environ, 'XDG_RUNTIME_DIR': f'/run/user/{os.getuid()}'})
+memory = dict(row.split('=', 1) for row in peak.splitlines())
+assert 0 < int(memory['MemoryPeak']) < int(memory['MemoryMax']) == 320 << 20, memory
 for _ in range(40):
     if sample := job('log', 'capacity'):
         break
     time.sleep(.1)
 limits = json.loads(sample)
 assert 0 <= limits['memory_high_margin_bytes'] < 256 << 20
-assert 0 <= limits['memory_max_margin_bytes'] < 384 << 20
+assert 0 <= limits['memory_max_margin_bytes'] < 320 << 20
 assert 0 < limits['cpu_quota_cores'] <= .5 and 0 <= limits['tasks_margin'] < 100
 assert limits['affinity_cpus'] > 0 and limits['open_files_soft'] > 0
 job('stop', 'capacity')
 
+assert job('wait', 'small', code=1, detail='The kernel killed a process in this job for lack of memory.') == 'small failed'
+job('stop', 'small')
 assert job('status', 'page') == 'page running'
 job('start', 'page', '--', 'true', code=2)
 assert job('wait', 'page', '--timeout', '1', code=10) == 'page running'

@@ -64,12 +64,16 @@ The helper checks available space and inodes at launch, roughly four times a sec
 
 This is a sampled check. A fast writer can use the remaining space between checks. Other mounts, changes to paths inside a command and processes outside the job can escape observation. A different writer can trigger a stop on a shared filesystem. The helper never prunes project data.
 
-For a large build, check the project toolchain and free space under the developer’s home and `/tmp`. The next example needs Go on the server. Either can be on a separate mount. If temporary storage is tight, use a dedicated directory on a filesystem with room. Keep it until the job stops and review its contents before cleanup.
+For a large build, check [session limits](#check-session-limits) first. To put a ceiling on one job, pass `--memory-mib N` before `--` with a positive whole number of MiB. This sets [`MemoryMax`](https://www.freedesktop.org/software/systemd/man/259/systemd.resource-control.html#MemoryMax=) for the job’s cgroup, including the supervisor. The command starts only after the helper verifies `memory.max` in that group. A tighter parent limit still applies. Swap settings stay unchanged. The kernel can kill processes that exceed the budget. Omitting the option adds no ceiling.
+
+The next example requires Go and room for a 1 GiB job. Choose a budget that fits alongside other work. Keep temporary files on a filesystem with room until the job stops. Review its contents before cleanup.
 
 ```sh
 scratch=$(mktemp -d "$HOME/.build-XXXXXXXX") || exit 1
-outpost-job start build-42 -- env TMPDIR="$scratch" go test ./...
+/usr/local/bin/outpost-job start build-42 --memory-mib 1024 -- env TMPDIR="$scratch" go test ./...
 ```
+
+Once `outpost-job wait build-42` reports `succeeded`, `failed` or `timeout`, check the peak before releasing the name. As the developer, run `/usr/bin/systemctl --user show outpost-job-build-42.service -p MemoryPeak -p MemoryMax`. Replace `build-42` with your job name. `MemoryPeak` shows peak usage in bytes including the supervisor. `MemoryMax` shows the job’s configured ceiling. Treat unavailable readings as unknown. Leave margin for the next build. A running service can already show `Result=success`, so use `wait` to confirm completion.
 
 Use `wait NAME` when the next step depends on success. It returns 0 only for `succeeded`, 1 on job failure or job timeout, 2 on errors (including name reuse during the wait) and 3 for a missing job. Exit 10 means the job was still starting, running or stopping when checked. Wait again without starting a duplicate. The default wait is 30 seconds. Pass `--timeout SECONDS` from 1 to 86400 to change the wait. Allow up to one extra second for the final status check. This never changes the job’s deadline or stops it. A wait tracks the job present on the first check, so use unique names across sessions.
 
@@ -89,7 +93,7 @@ Run `outpost-job limits` as the developer before choosing build concurrency. It 
 | `open_files_soft` | This process’s soft file descriptor limit |
 | `storage` | Job guard result for `root`, `work`, `home`, `runtime` and `temporary` |
 
-Each margin subtracts usage at the same level as the limit, including sibling work there. Zero means at or beyond the limit. `"max"` means no finite limit was visible. `null` means unknown. Shared usage and reclaimable file cache can change immediately. These values do not reserve capacity or predict a safe worker count.
+Each margin subtracts usage at the same level as the limit, including sibling work there. A job’s hard limit can be lower than its parent’s throttle threshold. Check both memory margins and plan around the smaller known value. Zero means at or beyond the limit. `"max"` means no finite limit was visible. `null` means unknown. Shared usage and reclaimable file cache can change immediately. These values do not reserve capacity or predict a safe worker count.
 
 Each storage result is `ok`, `space`, `inodes` or `unknown`. Only `ok` meets both reserves. Check from the intended working directory with the same temporary directory, for example `TMPDIR="$scratch" outpost-job limits`. A single mount can back several locations. Use `df -hT -- . "$HOME" "${TMPDIR:-/tmp}"` to check filesystem types. Large writes to `tmpfs` can consume the memory needed by a build.
 

@@ -50,23 +50,23 @@ r=/usr/local/bin/starbay-outpost
 "$r" doctor --json
 ```
 
-Run these separately and follow the [report checks](../.agents/skills/starbay-outpost/SKILL.md#pick-the-smallest-relevant-check). Match the extras to the table. For example, `agents/file:/usr/local/bin/outpost-job` must be present with no preserved, skipped or waiting flag before using that file. Full developer status can exit 10 because `user-manager/enable` needs root. Cross-check that row against the root report. Use the verified absolute path if the shell could resolve a different command.
+Run these separately and follow the [report checks](../.agents/skills/starbay-outpost/SKILL.md#pick-the-smallest-relevant-check). Match the extras to the table. For example, `agents/file:/usr/local/bin/outpost-job` must be present with no preserved, skipped or waiting flag before using that file. Full developer status can exit 10 because `user-manager/enable` needs root. Cross-check that row against the root report. Use the verified absolute paths for the developer commands below.
 
 From a Git checkout, check the preview port, project runtimes and [session limits](extensions.md#check-session-limits). If `storage` reports a problem, inspect the affected location. On a small VPS, check whether `/tmp` uses memory before unpacking a large archive.
 
 ```sh
-outpost-workspace --port 3000
-outpost-job limits
+/usr/local/bin/outpost-workspace --port 3000
+/usr/local/bin/outpost-job limits
 ```
 
-Choose a fresh name for each job. The example checks unstaged changes for whitespace errors and conflict markers.
+Choose a fresh name for each job. For a large build, check the installed helper’s `--help`. If listed, `--memory-mib N` before `--` sets a hard limit for that job in MiB. Allow room for the supervisor and other work. The following small check looks for whitespace errors and conflict markers in unstaged changes.
 
 ```sh
-outpost-job start checks --timeout 300 -- git diff --check
+/usr/local/bin/outpost-job start checks --timeout 300 -- git diff --check
 ```
 
-After reconnecting, use `outpost-job list` and `outpost-job wait checks --timeout 30`. Only exit 0 confirms success. Exit 10 means the wait ended with work still in progress. Wait again on the same job. Inspect `outpost-job log checks` privately. After recording the outcome, release your finished job with `outpost-job stop checks`. Stop only your own work. Keep one worktree and one loopback port per concurrent task. A [storage guard](extensions.md#developer-jobs) can stop a job before the deadline. Inspect failures before retrying. Use [Rex](operations.md#reconnect-to-a-coding-session) for interactive work. A reboot ends these sessions.
+After reconnecting, use `/usr/local/bin/outpost-job list` and `/usr/local/bin/outpost-job wait checks --timeout 30`. Only exit 0 confirms success. Exit 10 means the wait ended with work still in progress. Wait again on the same job. Inspect `/usr/local/bin/outpost-job log checks` privately. After recording the outcome, release your finished job with `/usr/local/bin/outpost-job stop checks`. Stop only your own work. Keep one worktree and one loopback port per concurrent task. A [storage guard](extensions.md#developer-jobs) can stop a job before the deadline. Inspect failures before retrying. Use [Rex](operations.md#reconnect-to-a-coding-session) for interactive work. A reboot ends these sessions.
 
-For a trusted app already running on `http://127.0.0.1:3000/`, use `outpost-browser http://127.0.0.1:3000/` for a [single screenshot](extensions.md#headless-browser-checks). When someone needs to interact with the same window, [open a temporary desktop](../extensions/browser/desktop.md) and pause agent input during handoff. The shared developer account is one trust boundary.
+For a trusted app already running on `http://127.0.0.1:3000/`, use `/usr/local/bin/outpost-browser http://127.0.0.1:3000/` for a [single screenshot](extensions.md#headless-browser-checks). When someone needs to interact with the same window, [open a temporary desktop](../extensions/browser/desktop.md) and pause agent input during handoff. The shared developer account is one trust boundary.
 
 Use [workspace diagnostics](../extensions/workspace/README.md) to identify a listener or review an abandoned checkout. Never treat a quiet worktree as permission to delete it. Before rebuilding the server, [save and restore a checkpoint](../extensions/workspace/checkpoint.md) for unfinished Git work. Keep an independent copy off the machine and test it before relying on it.

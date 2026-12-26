@@ -1,13 +1,14 @@
 #!/usr/bin/python3 -ISB
 """Run foreground jobs in the developer's systemd user manager."""
 import os
+from pathlib import Path
 import re
 import signal
 import subprocess
 import sys
 import time
 
-usage = """Usage: outpost-job start NAME [--timeout SECONDS] -- COMMAND [ARG...]
+usage = """Usage: outpost-job start NAME [--timeout SECONDS] [--memory-mib N] -- COMMAND [ARG...]
        outpost-job list
        outpost-job limits
        outpost-job wait NAME [--timeout SECONDS]
@@ -17,7 +18,9 @@ all_jobs = 'outpost-job-*.service'
 properties = ('Id,LoadState,Transient,RuntimeDirectory,SyslogIdentifier,ActiveState,SubState,'
               'Result,ExecMainCode,ExecMainStatus,StatusText')
 runtime = f'/run/user/{os.getuid()}'
+root = Path('/sys/fs/cgroup')
 job_errors = {
+    'memory': 'Cannot verify the requested job memory limit.',
     'exec': 'Cannot execute the job command. Check its name, permissions and interpreter.',
     'space': 'Low free space. Jobs require 10% free or 1 GiB, whichever is smaller.',
     'inodes': 'Low free inodes. Jobs require 10% free or 16384 inodes, whichever is smaller.',
@@ -47,10 +50,16 @@ def run(tool, *args, timeout=120):
         error('Cannot complete the request. Check the systemd user manager.')
 
 
+def current_group():
+    line, = Path('/proc/self/cgroup').read_text().splitlines()
+    if not line.startswith('0::/') or '..' in line.split('/'):
+        raise ValueError
+    return root / Path(line[3:]).relative_to('/')
+
+
 def limits():
     """Sample this process, including constraints shared with sibling work."""
     import json
-    from pathlib import Path
     import resource
 
     def number(raw):
@@ -87,18 +96,13 @@ def limits():
     fields = dict(memory_high_margin_bytes='memory.high', memory_max_margin_bytes='memory.max',
                   tasks_margin='pids.max', cpu_quota_cores='cpu.max')
     try:
-        membership = Path('/proc/self/cgroup')
-        line, = membership.read_text().splitlines()
-        if not line.startswith('0::/') or '..' in line.split('/'):
-            raise ValueError
-        root = Path('/sys/fs/cgroup')
-        group = root / Path(line[3:]).relative_to('/')
+        group = initial = current_group()
         groups = []
         while group.is_relative_to(root):
             groups.append((group, (group / 'cgroup.controllers').read_text().split()))
             group = group.parent
         result = {label: margin(key) for label, key in fields.items()}
-        if membership.read_text().splitlines() != [line]:
+        if current_group() != initial:
             raise ValueError
     except (OSError, ValueError):
         result = dict.fromkeys(fields)
@@ -145,7 +149,7 @@ def storage_problem(paths):
     return None
 
 
-def supervise(command):
+def supervise(memory, command):
     import ctypes
     import socket
 
@@ -160,6 +164,15 @@ def supervise(command):
     paths = storage_paths(command).values()
     with socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM) as manager:
         manager.connect(os.environ.pop('NOTIFY_SOCKET'))
+        if memory != '0':
+            # A manager can accept MemoryMax even without a delegated memory controller.
+            try:
+                verified = (current_group() / 'memory.max').read_text().strip() == memory
+            except (OSError, ValueError):
+                verified = False
+            if not verified:
+                manager.send(b'STATUS=memory')
+                error(job_errors['memory'])
         problem = storage_problem(paths)
         if problem:
             error(job_errors[problem])
@@ -203,7 +216,7 @@ def supervise(command):
         sys.exit(result)
 
 
-def start(name, seconds, args):
+def start(name, seconds, memory, args):
     if len(args) < 2 or args[0] != '--' or not args[1]:
         error(usage)
     problem = storage_problem(storage_paths(args[1:]).values())
@@ -230,7 +243,8 @@ def start(name, seconds, args):
         # Journald can lose unit metadata if the process exits before it looks up the PID.
         f'--property=SyslogIdentifier={scratch}', '--property=StandardOutput=journal', '--property=StandardError=inherit',
         *(['--slice-inherit'] if managed else []), *(['--setenv=TMPDIR'] if os.environ.get('TMPDIR') else []),
-        '--', os.path.realpath(__file__), '--guard', *args[1:])
+        *([f'--property=MemoryMax={memory}'] if memory else []),
+        '--', os.path.realpath(__file__), '--guard', str(memory), *args[1:])
     print(name, 'started')
 
 
@@ -303,9 +317,9 @@ def observe(name, seconds):
 def main(args):
     if not os.getuid() or os.getuid() != os.geteuid():
         error('Run outpost-job as the developer.')
-    if len(args) > 1 and args[0] == '--guard':
+    if len(args) > 2 and args[0] == '--guard':
         try:
-            supervise(args[1:])
+            supervise(args[1], args[2:])
         except (KeyError, OSError, ValueError):
             error('Cannot start or supervise job.')
     if args == ['--help']:
@@ -320,16 +334,24 @@ def main(args):
     if len(args) < 2 or not re.fullmatch(name_pattern, args[1]):
         error(usage)
     action, name, *args = args
-    seconds = '86400' if action == 'start' else '30'
-    if action in ('start', 'wait') and len(args) > 1 and args[0] == '--timeout':
-        seconds, *args = args[1:]
-        if not re.fullmatch('[1-9][0-9]{0,4}', seconds) or int(seconds) > 86400:
-            error('Timeout must be 1 to 86400 seconds.')
+    seconds, memory = None, 0
+    while action in ('start', 'wait') and len(args) > 1 and args[0] != '--':
+        option, value, *args = args
+        if option == '--timeout' and seconds is None:
+            if not re.fullmatch('[1-9][0-9]{0,4}', value) or int(value) > 86400:
+                error('Timeout must be 1 to 86400 seconds.')
+            seconds = value
+        elif option == '--memory-mib' and action == 'start' and not memory:
+            if not re.fullmatch('[1-9][0-9]{0,12}', value) or int(value) >= 1 << 43:
+                error('Invalid memory limit. Supply a positive whole number of MiB.')
+            memory = int(value) << 20
+        else:
+            error(usage)
     if action == 'start':
-        return start(name, seconds, args)
+        return start(name, seconds or '86400', memory, args)
     if action not in ('status', 'wait', 'log', 'stop') or args:
         error(usage)
-    result, info = observe(name, int(seconds) if action == 'wait' else 0)
+    result, info = observe(name, int(seconds or 30) if action == 'wait' else 0)
     if action in ('status', 'wait'):
         print(name, result)
         if action == 'wait' and result in ('starting', 'running', 'stopping'):
