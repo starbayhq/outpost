@@ -31,7 +31,8 @@ func TestBrowser(t *testing.T) {
 		return out.String()
 	}
 	plan := run(10, "plan", "--exit-code")
-	if !strings.Contains(plan, packages+".") ||
+	if strings.Contains(plan, "outpost-desktop") || strings.Contains(plan, "tigervnc") ||
+		!strings.Contains(plan, packages+".") ||
 		!strings.Contains(plan, "web/file:"+path) {
 		t.Fatal(plan)
 	}

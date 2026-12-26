@@ -1,0 +1,304 @@
+#!/usr/bin/python3 -IB
+"""Run a temporary X desktop under the developer's systemd user manager."""
+import os
+from pathlib import Path
+import re
+import secrets
+import socket
+import stat
+import subprocess
+import sys
+import tempfile
+import time
+
+usage = """Usage: outpost-desktop start NAME [--timeout SECONDS]
+       outpost-desktop list
+       outpost-desktop {status|screenshot|stop} NAME
+       outpost-desktop exec NAME -- COMMAND [ARG...]
+       outpost-desktop browse NAME http://127.0.0.1:PORT/path"""
+name_pattern = r'[a-z0-9][a-z0-9-]{0,62}'
+directory_pattern = 'outpost-desktop-[0-9a-f]{32}'
+runtime = Path('/run/user') / str(os.getuid())
+manager_env = dict(PATH='/usr/bin:/bin', XDG_RUNTIME_DIR=str(runtime), LC_ALL='C.UTF-8')
+
+
+def error(message):
+    print(message, file=sys.stderr)
+    sys.exit(2)
+
+
+def manager(tool, *args):
+    # Keep login variables, diagnostics and command lines out of reports.
+    return subprocess.run(['/usr/bin/' + tool, '--user', '--no-ask-password', *args],
+                          env=manager_env, stdin=subprocess.DEVNULL, capture_output=True,
+                          text=True, check=True, timeout=45).stdout
+
+
+def service(*args):
+    # Inherit the limits of the calling agent's slice. A login scope has no user slice.
+    managed = f'/user@{os.getuid()}.service/' in Path('/proc/self/cgroup').read_text()
+    return ['--quiet', '--collect', '--expand-environment=no', '--property=TimeoutStartSec=30s',
+            '--property=TimeoutStopSec=5s', '--property=UMask=0077',
+            *(['--slice-inherit'] if managed else []), *args]
+
+
+def launch(*args):
+    manager('systemd-run', *service('--service-type=notify', '--property=StandardOutput=null',
+                                  '--property=StandardError=null', *args))
+
+
+def ready(address):
+    if address.startswith('@'):
+        address = '\0' + address[1:]
+    with socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM) as sock:
+        sock.sendto(b'READY=1', address)
+
+
+def private(path, mode):
+    info = path.lstat()
+    if info.st_uid != os.getuid() or info.st_mode != mode:
+        error('Unsafe desktop files.')
+
+
+def check_work(work):
+    if work.parent != runtime or not re.fullmatch(directory_pattern, work.name):
+        error('Invalid desktop directory.')
+    private(work, stat.S_IFDIR | 0o700)
+
+
+def environment(work, display):
+    return dict(PATH='/usr/local/bin:/usr/bin:/bin', HOME=str(work), XDG_RUNTIME_DIR=str(work),
+                TMPDIR=str(work), LC_ALL='C.UTF-8', DISPLAY=display, XAUTHORITY=str(work / 'Xauthority'),
+                GDK_BACKEND='x11', GSK_RENDERER='cairo', GTK_A11Y='none', GSETTINGS_BACKEND='memory')
+
+
+def client_environment(work):
+    check_work(work)
+    display = (work / 'display').read_text()
+    if not re.fullmatch(':[0-9]{3,5}', display):
+        error('Invalid display.')
+    private(work / 'Xauthority', stat.S_IFREG | 0o600)
+    return environment(work, display)
+
+
+def session(work, notify):
+    check_work(work)
+    os.chdir(work)
+    display = ':' + str(100 + secrets.randbelow(50000))
+    env = environment(work, display)
+    # Keep the cookie off the command line. Require our own X server's readiness
+    # signal before sending it to any X client, including the window manager.
+    subprocess.run(['/usr/bin/xauth', '-q'], env=env, check=True,
+                   input=f'add {display} MIT-MAGIC-COOKIE-1 {secrets.token_hex(16)}\n', text=True)
+    private(work / 'Xauthority', stat.S_IFREG | 0o600)
+    viewer = work / 'viewer.sock'
+    server = subprocess.Popen(['/usr/bin/Xtigervnc', display, '-displayfd', '1', '-noreset',
+                               '-geometry', '1280x800', '-desktop', 'Outpost', '-nolisten', 'tcp',
+                               '-auth', env['XAUTHORITY'], '-rfbport', '-1', '-rfbunixpath', str(viewer),
+                               '-rfbunixmode', '0600', '-SecurityTypes', 'None', '-noclipboard',
+                               '-AcceptCutText=0', '-SendCutText=0', '-AcceptSetDesktopSize=0'],
+                              env=env, stdout=subprocess.PIPE, text=True)
+    if server.stdout.readline() != display[1:] + '\n':
+        error('X server did not start.')
+    private(viewer, stat.S_IFSOCK | 0o600)
+    wm = subprocess.Popen(['/usr/bin/openbox', '--sm-disable'], env=env)
+    while subprocess.run(['/usr/bin/xdotool', 'get_desktop'], env=env).returncode:
+        if server.poll() is not None or wm.poll() is not None:
+            error('Desktop did not start.')
+        time.sleep(.1)
+    (work / 'display').write_text(display)
+    ready(notify)
+    # Both children are essential. On either exit, systemd stops the remaining
+    # processes and removes this invocation's entire runtime directory.
+    os.wait()
+    sys.exit(1)
+
+
+def origin(url):
+    match = re.fullmatch(r'(http://127\.0\.0\.1:([1-9][0-9]{0,4}))(?:/[^\s\\]*)?', url)
+    if not match or int(match[2]) > 65535:
+        error('Use http://127.0.0.1:PORT/path')
+    return match[1].removesuffix(':80')
+
+
+def browse(url, notify):
+    allowed = origin(url) + '/'
+    import gi
+    gi.require_version('Gtk', '4.0')
+    gi.require_version('WebKit', '6.0')
+    from gi.repository import GLib, Gtk, WebKit
+
+    loop = GLib.MainLoop()
+    view = WebKit.WebView(network_session=WebKit.NetworkSession.new_ephemeral())
+    view.get_settings().set_hardware_acceleration_policy(WebKit.HardwareAccelerationPolicy.NEVER)
+    window = Gtk.Window(title='Outpost preview', default_width=1180, default_height=700, child=view)
+
+    def failed(*_):
+        nonlocal notify
+        # WebKit still emits FINISHED after a failed load. Keep an already
+        # opened session alive when a later navigation fails.
+        if notify:
+            notify = False
+            loop.quit()
+        return True
+
+    def policy(view, decision, kind):
+        if kind == WebKit.PolicyDecisionType.NAVIGATION_ACTION:
+            if decision.get_navigation_action().get_request().get_uri().startswith(allowed):
+                return False
+        elif kind == WebKit.PolicyDecisionType.RESPONSE and decision.is_main_frame_main_resource():
+            # A server redirect can change origins after the navigation decision.
+            if decision.get_response().get_uri().startswith(allowed):
+                return False
+        elif kind != WebKit.PolicyDecisionType.NEW_WINDOW_ACTION:
+            return False
+        decision.ignore()
+        return failed()
+
+    def loaded(view, event):
+        nonlocal notify
+        if notify and event == WebKit.LoadEvent.FINISHED:
+            resource = view.get_main_resource()
+            response = resource and resource.get_response()
+            if not response or not 200 <= response.get_status_code() < 300:
+                return loop.quit()
+            ready(notify)
+            notify = None
+
+    window.connect('close-request', lambda *_: loop.quit())
+    view.connect('decide-policy', policy)
+    view.connect('load-changed', loaded)
+    view.connect('load-failed', failed)
+    view.connect('web-process-terminated', lambda *_: loop.quit())
+    window.present()
+    view.load_uri(url)
+    loop.run()
+    return int(notify is not None)
+
+
+def inspect(unit):
+    fields = 'Id,LoadState,Transient,RuntimeDirectory,ActiveState'
+    data = manager('systemctl', '--no-pager', 'show', '--all', '--property=' + fields, unit)
+    blocks = data.strip().split('\n\n') if data else []
+    if '*' not in unit and len(blocks) != 1:
+        error('Expected one desktop unit.')
+    for block in blocks:
+        rows = block.splitlines()
+        info = dict(row.split('=', 1) for row in rows)
+        if len(info) != len(rows) or info.keys() != set(fields.split(',')):
+            error('Invalid desktop properties.')
+        if info['LoadState'] == 'not-found':
+            continue
+        match = re.fullmatch(rf'outpost-desktop-({name_pattern})\.service', info['Id'])
+        directory = info['RuntimeDirectory']
+        if (not match or info['Transient'] != 'yes' or info['LoadState'] != 'loaded'
+                or not re.fullmatch(directory_pattern, directory)):
+            if '*' in unit:
+                continue
+            error('Name belongs to another service.')
+        if '*' not in unit and info['Id'] != unit:
+            error('Unexpected unit name.')
+        yield match[1], info['ActiveState'], runtime / directory
+
+
+def report(name, state, work):
+    if state == 'active':
+        check_work(work)
+        private(work / 'viewer.sock', stat.S_IFSOCK | 0o600)
+        print(name, 'running', work / 'viewer.sock')
+    else:
+        print(name, state)
+
+
+def screenshot(work, env):
+    with tempfile.NamedTemporaryFile(dir=work, suffix='.png', delete=False) as image:
+        try:
+            subprocess.run(['/usr/bin/scrot', '-'], env=env, cwd=work, stdout=image,
+                           stderr=subprocess.DEVNULL, check=True, timeout=10)
+        except (OSError, subprocess.SubprocessError):
+            Path(image.name).unlink(missing_ok=True)
+            raise
+    print(image.name)
+
+
+def main(args):
+    if not os.getuid() or os.getuid() != os.geteuid():
+        error('Run outpost-desktop as the developer.')
+    os.umask(0o077)
+    if args == ['--help']:
+        print(usage)
+        return
+    if args == ['list']:
+        for item in inspect('outpost-desktop-*.service'):
+            report(*item)
+        return
+    if args == ['_session']:
+        return session(Path(os.environ['RUNTIME_DIRECTORY']), os.environ['NOTIFY_SOCKET'])
+    if len(args) > 1 and args[0] == '_exec':
+        os.execvpe(args[1], args[1:], client_environment(Path.cwd()))
+    if len(args) == 2 and args[0] == '_browse':
+        notify = os.environ['NOTIFY_SOCKET']
+        env = client_environment(Path.cwd())
+        os.environ.clear()
+        os.environ.update(env)
+        return browse(args[1], notify)
+    if len(args) < 2 or not re.fullmatch(name_pattern, args[1]):
+        error(usage)
+    action, name, *args = args
+    unit = f'outpost-desktop-{name}.service'
+    if action == 'start':
+        seconds = '1800'
+        if args:
+            if len(args) != 2 or args[0] != '--timeout':
+                error(usage)
+            seconds = args[1]
+            if not re.fullmatch('[1-9][0-9]{0,4}', seconds) or int(seconds) > 86400:
+                error('Timeout must be 1 to 86400 seconds.')
+        # StartTransientUnit rejects occupied names. Never reuse an existing
+        # session's scratch directory or ask systemd to remove it.
+        directory = 'outpost-desktop-' + secrets.token_hex(16)
+        launch('--unit=' + unit, '--description=Outpost desktop ' + name,
+               '--property=RuntimeDirectory=' + directory, '--property=RuntimeDirectoryMode=0700',
+               '--property=RuntimeMaxSec=' + seconds + 's', __file__, '_session')
+        return report(name, 'active', runtime / directory)
+    if action == 'browse' and len(args) == 1:
+        origin(args[0])
+        if 'WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS' in os.environ:
+            error('Refusing a disabled WebKit sandbox.')
+    elif action == 'exec' and len(args) >= 2 and args[0] == '--' and args[1]:
+        args = args[1:]
+    elif action not in ('stop', 'status', 'screenshot') or args:
+        error(usage)
+    item = next(inspect(unit), None)
+    if not item:
+        print(name, 'missing')
+        return 3
+    _, state, work = item
+    if action == 'status':
+        report(*item)
+        return int(state != 'active')
+    if action == 'stop':
+        manager('systemctl', 'stop', unit)
+        print(name, 'stopped')
+        return
+    if state != 'active':
+        error('Desktop is not running.')
+    if action == 'screenshot':
+        return screenshot(work, client_environment(work))
+    # Stop the application with its desktop, including on timeout or X failure.
+    client = ['--property=BindsTo=' + unit, '--property=After=' + unit,
+              '--working-directory=' + str(work), '--description=Outpost desktop application']
+    if action == 'browse':
+        launch(*client, __file__, '_browse', args[0])
+        print(name, 'opened')
+        return
+    options = service('--pipe', '--wait', '--service-type=exec', *client)
+    os.execve('/usr/bin/systemd-run', ['systemd-run', '--user', '--no-ask-password', *options,
+              __file__, '_exec', *args], manager_env)
+
+
+if __name__ == '__main__':
+    try:
+        sys.exit(main(sys.argv[1:]))
+    except (OSError, KeyError, ValueError, subprocess.SubprocessError):
+        error('Desktop request failed. Check the user manager, desktop name and application.')

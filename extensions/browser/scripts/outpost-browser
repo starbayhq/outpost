@@ -53,6 +53,10 @@ def render(args):
             target = decision.get_navigation_action().get_request().get_uri()
             if not checking and target.startswith(args.origin + '/'):
                 return False
+        elif kind == WebKit.PolicyDecisionType.RESPONSE and decision.is_main_frame_main_resource():
+            # The final response can follow a redirect to another origin.
+            if decision.get_response().get_uri().startswith(args.origin + '/'):
+                return False
         elif kind != WebKit.PolicyDecisionType.NEW_WINDOW_ACTION:
             return False
         decision.ignore()
@@ -119,7 +123,7 @@ def render(args):
 
 def main():
     args = options()
-    if not os.getuid() or not os.geteuid():
+    if not os.getuid() or os.getuid() != os.geteuid():
         sys.exit('Run outpost-browser as the developer.')
     if 'WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS' in os.environ:
         sys.exit('Refusing a disabled WebKit sandbox.')

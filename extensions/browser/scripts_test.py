@@ -14,7 +14,7 @@ url = 'http://127.0.0.1:3000/'
 selector = 'button[name="save"]'
 
 
-def invoke(*args, uid=1000, rc=0, env=None):
+def invoke(*args, uid=1000, euid=1000, rc=0, env=None):
     def display(argv, *, cwd, env, **streams):
         assert argv[:3] == ['/usr/bin/xvfb-run', '-a', '-s']
         assert argv[3] == '-screen 0 390x844x24'
@@ -29,7 +29,7 @@ def invoke(*args, uid=1000, rc=0, env=None):
     output = io.StringIO()
     with patch.dict(os.environ, env or {'SECRET': 'private', 'DISPLAY': ':42'}, clear=True), \
             patch.object(sys, 'argv', [str(helper), *args]), patch.object(os, 'getuid', return_value=uid), \
-            patch.object(os, 'geteuid', return_value=uid), patch.object(subprocess, 'run', side_effect=display) as run, \
+            patch.object(os, 'geteuid', return_value=euid), patch.object(subprocess, 'run', side_effect=display) as run, \
             contextlib.redirect_stdout(output), contextlib.redirect_stderr(io.StringIO()):
         try:
             main()
@@ -47,7 +47,8 @@ for bad in ('https://example.com/', 'file:///tmp/page', 'http://127.0.0.1', 'htt
     invoke(bad)
 for size in ('x', '240x159', '2561x2048', '390x844 -listen tcp'):
     invoke(url, '--size', size)
-invoke(url, uid=0)
+invoke(url, uid=0, euid=0)
+invoke(url, euid=1001)
 invoke(url, env={'WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS': '1'})
 args = (url, '--size', '390x844', '--click', selector, '--wait-for', '.saved')
 invoke(*args, rc=124)
