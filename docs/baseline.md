@@ -52,7 +52,7 @@ Check `/etc/ssh/sshd_config.d/` before enabling this switch. Files with differen
 
 - **Inspect.** While Outpost’s source file is absent, an installed `tailscale` package or the vendor’s own `/etc/apt/sources.list.d/tailscale.list` causes Outpost to report the group as present and leave it alone. Two sources for one repository with different keys would break every `apt-get update`.
 - **Apply.** Outpost creates `/etc/apt/sources.list.d/outpost-tailscale.sources`, a deb822 file for `https://pkgs.tailscale.com/stable/ubuntu`, suite `resolute`, component `main`, with the vendor’s public key inline in `Signed-By`. It creates `/etc/apt/apt.conf.d/52outpost-tailscale` with exactly `Unattended-Upgrade::Origins-Pattern { "site=pkgs.tailscale.com"; };` so unattended upgrades can include this stable source when configured. It then installs `tailscale` through apt.
-- **Report.** Outpost leaves network enrollment to you. The next step for the operator is `tailscale up --accept-dns=false --accept-routes=false --ssh=false`. Public SSH stays as the recovery path. The vendor’s daemon runs as root and listens on UDP port 41641.
+- **Report.** Outpost leaves network enrollment to you. The next step for the operator is `tailscale up --accept-dns=false --accept-routes=false --ssh=false`. The server then can’t look up names in the tailnet. A custom build can add only those with the [tailnet extension](extensions.md#optional-resources). Public SSH stays as the recovery path. The vendor’s daemon runs as root and listens on UDP port 41641.
 
 ## Docker
 
