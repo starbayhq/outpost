@@ -11,7 +11,8 @@ import tempfile
 from unittest.mock import MagicMock, patch
 
 helper = Path(__file__).with_name('scripts') / 'outpost-desktop'
-main = runpy.run_path(str(helper))['main']
+common = runpy.run_path(str(helper.with_name('webkit.py')))
+main = runpy.run_path(str(helper), init_globals=common)['main']
 desktop = main.__globals__
 unit = 'outpost-desktop-demo.service'
 token = 'a' * 32

@@ -91,9 +91,13 @@ stage=/var/lib/outpost-it
 machine_exec "$name" ituser mkdir -m 0700 -- /home/ituser/inbox
 machine_push "$name" "$work/suite.tgz" "$dist/$archive" inbox/
 if [[ $selected == agents ]]; then
+    browser=$here/../../extensions/browser/scripts
+    for tool in outpost-browser outpost-desktop; do
+        cat "$browser/webkit.py" "$browser/$tool" >"$work/$tool"
+    done
     machine_push "$name" "$here/../../extensions/usermanager/scripts/outpost-job" \
-        "$here/../../extensions/browser/scripts/outpost-browser" \
-        "$here/../../extensions/browser/scripts/outpost-desktop" \
+        "$work/outpost-browser" \
+        "$work/outpost-desktop" \
         "$here/../../extensions/workspace/scripts/outpost-workspace" \
         "$here/../../extensions/workspace/scripts/outpost-checkpoint" \
         "$here/../../extensions/workspace/checkpoint_test.py" inbox/

@@ -7,6 +7,9 @@ import (
 	"github.com/starbayhq/outpost"
 )
 
+//go:embed scripts/webkit.py
+var webkit string
+
 //go:embed scripts/outpost-browser
 var helper string
 
@@ -17,7 +20,7 @@ var desktop string
 // Include a systemd user manager in the same build.
 func WithDesktop() []outpost.Resource {
 	return append(resources("tigervnc-standalone-server", "xauth", "openbox", "scrot", "xdotool"),
-		outpost.OwnedFile("/usr/local/bin/outpost-desktop", desktop, 0755))
+		outpost.OwnedFile("/usr/local/bin/outpost-desktop", webkit+desktop, 0755))
 }
 
 // Resources adds the Ubuntu packages and developer command to one component.
@@ -29,6 +32,6 @@ func resources(extra ...string) []outpost.Resource {
 	packages := []string{"python3-gi", "gir1.2-webkit-6.0", "xvfb", "fonts-dejavu-core", "fonts-liberation"}
 	return []outpost.Resource{
 		outpost.AptPackages(append(packages, extra...)...),
-		outpost.OwnedFile("/usr/local/bin/outpost-browser", helper, 0755),
+		outpost.OwnedFile("/usr/local/bin/outpost-browser", webkit+helper, 0755),
 	}
 }

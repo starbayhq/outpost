@@ -9,7 +9,8 @@ import sys
 from unittest.mock import patch
 
 helper = Path(__file__).with_name('scripts') / 'outpost-browser'
-main = runpy.run_path(helper)['main']
+common = runpy.run_path(str(helper.with_name('webkit.py')))
+main = runpy.run_path(str(helper), init_globals=common)['main']
 url = 'http://127.0.0.1:3000/'
 selector = 'button[name="save"]'
 

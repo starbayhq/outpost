@@ -1,14 +1,8 @@
-#!/usr/bin/python3 -IB
-"""Run a temporary X desktop under the developer's systemd user manager."""
-import os
-from pathlib import Path
-import re
+
+# Appended to webkit.py in the installed command.
 import secrets
 import socket
 import stat
-import subprocess
-import sys
-import tempfile
 import time
 
 usage = """Usage: outpost-desktop start NAME [--timeout SECONDS]
@@ -114,25 +108,7 @@ def session(work, notify):
     sys.exit(1)
 
 
-def origin(url):
-    match = re.fullmatch(r'(http://127\.0\.0\.1:([1-9][0-9]{0,4}))(?:/[^\s\\]*)?', url)
-    if not match or int(match[2]) > 65535:
-        error('Use http://127.0.0.1:PORT/path')
-    return match[1].removesuffix(':80')
-
-
 def browse(url, notify):
-    allowed = origin(url) + '/'
-    import gi
-    gi.require_version('Gtk', '4.0')
-    gi.require_version('WebKit', '6.0')
-    from gi.repository import GLib, Gtk, WebKit
-
-    loop = GLib.MainLoop()
-    view = WebKit.WebView(network_session=WebKit.NetworkSession.new_ephemeral())
-    view.get_settings().set_hardware_acceleration_policy(WebKit.HardwareAccelerationPolicy.NEVER)
-    window = Gtk.Window(title='Outpost preview', default_width=1180, default_height=700, child=view)
-
     def failed(*_):
         nonlocal notify
         # WebKit still emits FINISHED after a failed load. Keep an already
@@ -142,31 +118,19 @@ def browse(url, notify):
             loop.quit()
         return True
 
-    def policy(view, decision, kind):
-        if kind == WebKit.PolicyDecisionType.NAVIGATION_ACTION:
-            if decision.get_navigation_action().get_request().get_uri().startswith(allowed):
-                return False
-        elif kind == WebKit.PolicyDecisionType.RESPONSE and decision.is_main_frame_main_resource():
-            # A server redirect can change origins after the navigation decision.
-            if decision.get_response().get_uri().startswith(allowed):
-                return False
-        elif kind != WebKit.PolicyDecisionType.NEW_WINDOW_ACTION:
-            return False
-        decision.ignore()
-        return failed()
+    GLib, WebKit, window, view = preview(
+        origin(url, error), failed, title='Outpost preview', default_width=1180, default_height=700)
+    loop = GLib.MainLoop()
 
     def loaded(view, event):
         nonlocal notify
         if notify and event == WebKit.LoadEvent.FINISHED:
-            resource = view.get_main_resource()
-            response = resource and resource.get_response()
-            if not response or not 200 <= response.get_status_code() < 300:
+            if not successful(view):
                 return loop.quit()
             ready(notify)
             notify = None
 
     window.connect('close-request', lambda *_: loop.quit())
-    view.connect('decide-policy', policy)
     view.connect('load-changed', loaded)
     view.connect('load-failed', failed)
     view.connect('web-process-terminated', lambda *_: loop.quit())
@@ -262,7 +226,7 @@ def main(args):
                '--property=RuntimeMaxSec=' + seconds + 's', __file__, '_session')
         return report(name, 'active', runtime / directory)
     if action == 'browse' and len(args) == 1:
-        origin(args[0])
+        origin(args[0], error)
         if 'WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS' in os.environ:
             error('Refusing a disabled WebKit sandbox.')
     elif action == 'exec' and len(args) >= 2 and args[0] == '--' and args[1]:

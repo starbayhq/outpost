@@ -37,7 +37,7 @@ func TestBrowser(t *testing.T) {
 		t.Fatal(plan)
 	}
 	run(0, "apply", "--yes")
-	if n := f.Nodes[path]; n == nil || !n.RootOwnedFile() || n.Mode != 0755 || n.Data != helper {
+	if n := f.Nodes[path]; n == nil || !n.RootOwnedFile() || n.Mode != 0755 || n.Data != webkit+helper {
 		t.Fatal("missing or incorrect browser helper")
 	}
 	run(0, "plan", "--exit-code")

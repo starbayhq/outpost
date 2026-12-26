@@ -16,6 +16,7 @@ cat >index.html <<'HTML'
 <!doctype html>
 <fieldset disabled><button>Click</button></fieldset>
 <div class="result"></div>
+<a id="next" href="/next">Same origin</a>
 <a id="other" href="http://127.0.0.1:8766/">Other origin</a>
 <script>
 const button = document.querySelector('button');
@@ -98,7 +99,7 @@ for size, check in zip(sizes, checks):
     assert png.startswith(b'\x89PNG\r\n\x1a\n') and struct.unpack('>II', png[16:24]) == tuple(map(int, size.split('x')))
     images.add(path)
 for args, hint in [([url + 'missing'], 'HTTP response'), ([url, '--wait-for', '['], 'CSS selectors'),
-                   ([url, '--click', '#other'], 'Blocked navigation')]:
+                   ([url, '--click', '#next'], 'Blocked navigation'), ([url, '--click', '#other'], 'Blocked navigation')]:
     error = subprocess.run(['./outpost-browser', *args], capture_output=True, text=True)
     assert error.returncode == 1 and not error.stdout and hint in error.stderr, (hint, error.stderr)
 log = job('log', 'page')
