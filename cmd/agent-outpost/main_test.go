@@ -1,6 +1,7 @@
 package main
 
 import (
+	_ "embed"
 	"encoding/json"
 	"slices"
 	"strings"
@@ -9,6 +10,11 @@ import (
 	"github.com/starbayhq/outpost"
 	"github.com/starbayhq/outpost/testsupport"
 )
+
+// tests/check.sh checks this embedded fixture against the separate personal module.
+//
+//go:embed testdata/coding-box.toml
+var codingBox string
 
 func TestAgentBuild(t *testing.T) {
 	for _, arch := range []string{"amd64", "arm64"} {
@@ -52,16 +58,14 @@ func exercise(t *testing.T, arch string) {
 	if cfg, err := outpost.ValidateConfig([]byte(starter), extra...); err != nil || cfg.Developer != "dev" || !cfg.CreateDeveloper {
 		t.Fatalf("starter rejected: %v", err)
 	}
-	// Mirror examples/personal/coding-box.toml for the reduced plan.
-	const config = "schema_version = 1\n[machine]\ndeveloper = \"dev\"\ncreate_developer = true\n[shell]\npath_block = true\n[agents]\ncodex = true\n"
-	f.File("/etc/outpost/config.toml", config, 0, 0644)
+	f.File("/etc/outpost/config.toml", codingBox, 0, 0644)
 	if arch == "arm64" {
 		if !strings.Contains(run(3, "plan"), "--allow-experimental-platform") {
 			t.Fatal("missing experimental architecture warning")
 		}
 		experimental = true
 	}
-	if _, err := outpost.ValidateConfig([]byte(config), agents); err == nil {
+	if _, err := outpost.ValidateConfig([]byte(codingBox), agents); err == nil {
 		t.Fatal("missing user manager accepted")
 	}
 	for _, pkg := range strings.Fields("iproute2 python3-gi gir1.2-webkit-6.0 xvfb fonts-dejavu-core fonts-liberation tigervnc-standalone-server xauth openbox scrot xdotool") {
@@ -85,17 +89,24 @@ func exercise(t *testing.T, arch string) {
 		f.Script(outpost.Result{}, argv[0]+".check")
 		return outpost.Result{}, nil
 	}
+	run(0, "doctor", "--json")
 	var plan struct {
+		Complete  bool
+		ExitCode  int    `json:"exit_code"`
 		ID        string `json:"plan_id"`
-		Resources []struct{ ID string }
+		Resources []struct{ ID, State string }
 	}
 	raw := run(10, "plan", "--exit-code", "--json")
-	if json.Unmarshal([]byte(raw), &plan) != nil || len(plan.ID) != 64 {
+	if json.Unmarshal([]byte(raw), &plan) != nil || !plan.Complete || plan.ExitCode != 10 || len(plan.ID) != 64 {
 		t.Fatal(raw)
 	}
 	var ids []string
+	pending := 0
 	for _, row := range plan.Resources {
 		ids = append(ids, row.ID)
+		if row.State == "pending" {
+			pending++
+		}
 		if strings.HasPrefix(row.ID, "baseline/") || strings.HasPrefix(row.ID, "docker/") {
 			t.Fatalf("unexpected baseline change %s", row.ID)
 		}
@@ -143,8 +154,11 @@ func exercise(t *testing.T, arch string) {
 			t.Fatalf("found helpers %v, want %v", found, tools)
 		}
 	}
+	t.Logf("Simulated Ubuntu 26.04 %s with coding-box.toml and %s. %d pending changes.\n%s",
+		arch, strings.Join(expected, ", "), pending, run(10, "plan", "--compact", "--exit-code"))
 	checkHelpers(10, "pending", "")
 	run(0, "apply", "--yes", "--expect-plan", plan.ID)
+	t.Log("Simulated apply accepted the reviewed JSON plan ID.")
 	for _, tool := range tools {
 		path := "/usr/local/bin/outpost-" + tool
 		n := f.Nodes[path]
@@ -158,11 +172,19 @@ func exercise(t *testing.T, arch string) {
 		t.Fatal("unexpected T3 Code unit")
 	}
 	run(0, "plan", "--exit-code")
-	run(0, "status", "--exit-code")
+	run(0, "status", "--exit-code", "--json")
+	t.Log("Root plan and status both returned 0 after apply.")
 	run(0, "apply", "--yes")
 	run(0, "plan", "--exit-code")
 	f.UID = f.Accounts["dev"].UID
 	checkHelpers(0, "present", "")
+	run(0, "doctor", "--json")
+	status := run(10, "status", "--compact", "--exit-code")
+	if strings.Count(status, "attention  ") != 1 || !strings.Contains(status, "attention  user-manager/enable") || !strings.Contains(status, "check=unavailable") {
+		t.Fatal(status)
+	}
+	t.Log("As dev, doctor and status agents returned 0. All five helpers are present. Full status returned 10 because user-manager/enable requires root.")
+
 	f.File("/usr/local/bin/outpost-job", "foreign file", f.UID, 0755)
 	checkHelpers(0, "present", "job")
 }

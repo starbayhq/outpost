@@ -24,6 +24,8 @@ if command -v shellcheck >/dev/null && git rev-parse --is-inside-work-tree >/dev
 else
     echo 'Skipping ShellCheck. It needs shellcheck and a Git checkout.'
 fi
+# Go embed cannot cross module roots. Keep the rehearsal on the exact starter.
+cmp examples/personal/coding-box.toml cmd/agent-outpost/testdata/coding-box.toml
 for module in . examples/{personal,discourse,webapp}; do
     echo "Checking $module"
     go -C "$module" vet -mod=readonly ./...

@@ -1,0 +1,11 @@
+schema_version = 1
+
+[machine]
+developer = "dev"
+create_developer = true
+
+[shell]
+path_block = true
+
+[agents]
+codex = true
