@@ -41,8 +41,9 @@ func TestServiceCatalog(t *testing.T) {
 	// Keep the Bash fixture and the installed entry points in sync.
 	common := "#!/bin/bash\nunit=editor.service\ndigest=" + digest + "\n" + text("scripts/service.sh")
 	actions := common + text("scripts/manage.sh")
-	if setup.Check != common+"probe\n" || setup.Body != actions+"setup\n" ||
-		update.Body != actions+"update\n" || update.Check != CLI().Check+text("scripts/version.sh") {
+	record := text("scripts/runtime.sh")
+	if setup.Check != common+record+"probe\n" || setup.Body != actions+"setup\n" ||
+		update.Body != actions+"update\n" || update.Check != CLI().Check+"unit=editor.service\n"+record+text("scripts/version.sh") {
 		t.Error("unexpected service script binding")
 	}
 }

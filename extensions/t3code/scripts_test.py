@@ -10,7 +10,8 @@ unit = (here / "editor.service").read_bytes()
 prefix = f"#!/bin/bash\nunit=editor.service\ndigest={sha256(unit).hexdigest()}\n"
 common = prefix + (here / "scripts/service.sh").read_text()
 actions = common + (here / "scripts/manage.sh").read_text()
-version_check = (here / "scripts/cli.check").read_text() + (here / "scripts/version.sh").read_text()
+record = (here / "scripts/runtime.sh").read_text()
+version_check = (here / "scripts/cli.check").read_text() + "unit=editor.service\n" + record + (here / "scripts/version.sh").read_text()
 status = {"lan": {"enabled": False}, "connect": {"enabled": False}, "service": {"installed": False}}
 state = {"host": "127.0.0.1", "port": 3773, "pid": 42, "serverVersion": "1.0.0"}
 
@@ -32,9 +33,16 @@ with TemporaryDirectory() as tmp:
         script.chmod(0o700)
 
     tool("id", 'if [[ $1 == -u ]]; then echo "${ACCOUNT-1234}"; else echo dev; fi')
-    tool("sleep", "exit 0")
+    tool("sleep", """
+if [[ $1 == 0.25 ]]; then
+    echo tick >> waits
+    if [[ -f publishing ]]; then mv publishing .t3/userdata/server-runtime.json; fi
+fi
+""")
     tool("systemctl", """
+if [[ $1 == --user ]]; then echo query >> user-bus; fi
 case $* in
+    "--user is-active --quiet editor.service") [[ -e active && -z ${STOPPED-} ]] ;;
     "list-units --state=active,reloading,refreshing --no-legend --no-pager user@1234.service")
         [[ -n ${STOPPED-} ]] || echo user@1234.service ;;
     "--user is-enabled editor.service")
@@ -90,7 +98,7 @@ esac
     launcher.chmod(0o700)
 
     def run(command, code=0, **options):
-        body = common if command == "probe" else actions
+        body = common + record if command == "probe" else actions
         body = version_check if command == "version" else body + command + "\n"
         env = dict(USER="dev", HOME=tmp, PATH=f"{tools}:/usr/bin:/bin", STATUS=json.dumps(status),
                    SESSION='{"authenticated":false,"auth":{}}')
@@ -146,6 +154,37 @@ esac
     run("version", 1)
     runtime.unlink()
     runtime.write_text(json.dumps(state))
+    waits = home / "waits"
+    for command, failure in (("probe", 2), ("version", 1)):
+        runtime.unlink()
+        (home / "publishing").write_text(json.dumps(state))
+        waits.write_text("")
+        run(command)
+        assert waits.read_text() == "tick\n"
+        runtime.unlink()
+        (home / "publishing").write_text("{}")
+        waits.write_text("")
+        run(command, failure)
+        assert waits.read_text() == "tick\n"
+        runtime.unlink()
+        waits.write_text("")
+        run(command, failure)
+        assert len(waits.read_text().splitlines()) == 12
+        waits.write_text("")
+        (home / "user-bus").write_text("")
+        run(command, 1, STOPPED="yes")
+        assert not (home / "user-bus").read_text() and not waits.read_text()
+        runtime.symlink_to(home / "missing")
+        run(command, failure)
+        assert not waits.read_text()
+        runtime.unlink()
+        runtime.write_text(json.dumps(state))
+    # A stale PID is a conflict, even if another record would soon be published.
+    runtime.write_text(json.dumps(state | {"pid": 7}))
+    (home / "publishing").write_text(json.dumps(state))
+    run("probe", 2)
+    assert not waits.read_text()
+    (home / "publishing").replace(runtime)
     run("probe", 1, STOPPED="yes")
     run("probe", 2, ENABLE_ERROR="yes")
     run("probe", 2, ACTIVE="unknown")

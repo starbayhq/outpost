@@ -47,7 +47,8 @@ func Service(cfg outpost.Config, name, unit string) outpost.Component {
 	cli := CLI()
 	update := outpost.DeveloperOperation("update", "Update T3 Code to stable and restart the user service if needed",
 		15*time.Minute, actions+"update\n")
-	update.Check = cli.Check + text("scripts/version.sh")
+	record := text("scripts/runtime.sh")
+	update.Check = cli.Check + "unit=" + file + "\n" + record + text("scripts/version.sh")
 	update.Effect, update.Stdin, update.Output = "changes", "none", "Before and after versions and service readiness"
 	update.Prerequisites = "Run outside T3 Code with explicit approval to interrupt active turns."
 	update.Verify = "Check the running version, loopback listener and authenticated access over SSH."
@@ -56,6 +57,6 @@ func Service(cfg outpost.Config, name, unit string) outpost.Component {
 		outpost.DeveloperFile(cfg.Developer, ".config/systemd/user/"+file, unit),
 		outpost.Script{Name: "service", Kind: "setup", As: "developer", Timeout: 3 * time.Minute,
 			Summary: "Enable and start " + file + " on 127.0.0.1:3773",
-			Body:    actions + "setup\n", Check: common + "probe\n"},
+			Body:    actions + "setup\n", Check: common + record + "probe\n"},
 	}}
 }
