@@ -11,6 +11,7 @@ from pathlib import Path
 import socket
 import subprocess
 import tempfile
+import time
 
 inbox = Path.home() / 'inbox'
 helper = inbox / 'outpost-workspace'
@@ -85,8 +86,82 @@ sys.stdin.read()
             assert not check(ended.pid)
         work.rmdir()
         assert check()[0]['reason'] == 'working directory removed'
+        view = json.loads(subprocess.check_output([helper, '--handoff', '--json', '--port', str(port)], timeout=15))
+        assert 'listener directory' in view['partial'] and child.pid in view['worktrees'][-1]['busy_pids']
+        assert next(row for row in view['listeners'] if row['pid'] == child.pid)['worktree'] is None
         alternate.close()
         os.chdir(inbox)
         child.stdin.close()
         assert child.wait(timeout=5) == 0
+
+    # A fresh session must distinguish the launch checkout from the directory
+    # served by a child. The sibling build checks headroom in their shared slice.
+    job = inbox / 'outpost-job'
+    os.environ['XDG_RUNTIME_DIR'] = f'/run/user/{os.getuid()}'
+    scope = ['systemd-run', '--user', '--quiet', '--scope', '--slice=app-handoff.slice']
+    subprocess.run(['systemctl', '--user', 'set-property', '--runtime', 'app-handoff.slice',
+                    'MemoryHigh=256M', 'MemoryMax=384M', 'CPUQuota=50%', 'TasksMax=128'],
+                   check=True, timeout=10)
+
+    def read(*args, cwd=main, code=0):
+        p = subprocess.run(args, cwd=cwd, capture_output=True, timeout=15)
+        assert p.returncode == code and not p.stderr, (p.returncode, p.stderr)
+        assert all(s not in p.stdout for s in (b'private-', b'127.0.0.', bytes(root)))
+        return json.loads(p.stdout)
+
+    def budget(code=0):
+        data = read(*scope, job, 'check', '--memory-mib', '128', '--json', code=code)
+        assert data['complete'] and data['exit_code'] == code and data['cpu_quota_cores'] == .5
+        assert data['result'] == ('wait' if code else 'fits'), data
+        assert data['reasons'] == (['memory-high'] if code else []), data
+
+    before = snapshot()
+    budget()
+    serving = """
+import os, socket, sys, time
+os.chdir(sys.argv[1])
+allocation = bytearray(150 << 20)
+s = socket.socket()
+s.bind(('127.0.0.1', 0))
+s.listen()
+time.sleep(55)
+"""
+    web = read(*scope, job, 'start', 'preview', '--memory-mib', '244', '--timeout', '60',
+               '--json', '--', 'python3', '-ISB', '-c', serving, main, 'private-note', cwd=preview)
+    other = read(job, 'start', 'build', '--json', '--', 'sleep', '50')
+    read(job, 'start', 'completed', '--json', '--', 'true')
+    assert read(job, 'wait', 'completed', '--json')['state'] == 'succeeded'
+    for _ in range(25):
+        data = read(helper, '--handoff', '--json')
+        matches = [row for row in data['listeners'] if row['job_id'] == web['job_id']]
+        if matches:
+            break
+        time.sleep(.1)
+    assert data['jobs_status'] == 'available' and data['exit_code'] == 0
+    build, active = data['jobs']
+    primary, missing, linked = data['worktrees']
+    assert active['job_id'] == web['job_id'] and active['worktree'] == linked['id']
+    assert Path(active['cwd']).resolve(strict=True) == preview
+    assert linked['checkout'] == 'unborn' and linked['locked'] and primary['selected']
+    assert build['job_id'] == other['job_id'] and build['worktree'] == primary['id']
+    assert len(matches) == 1 and matches[0]['worktree'] == primary['id'] and matches[0]['bind'] == 'loopback-v4'
+    assert read(job, 'status', 'preview', '--expect-id', active['job_id'], '--json')['state'] == 'running'
+    budget(10)
+    subprocess.run([job, 'stop', 'preview'], check=True, timeout=10)
+    budget()
+    assert read(helper, '--handoff', '--json')['jobs'] == [build]
+    for name in ('build', 'completed'):
+        subprocess.run([job, 'stop', name], check=True, timeout=10)
+    assert not read(job, 'list', '--json')['jobs'] and snapshot() == before
+
+    # The check itself uses one slot. Launch needs three more for systemd-run,
+    # the supervisor and the foreground command until the supervisor is ready.
+    for slots in (2, 3):
+        subprocess.run(['systemctl', '--user', 'set-property', '--runtime', 'app-handoff.slice',
+                        f'TasksMax={slots + 1}'], check=True, timeout=10)
+        data = read(*scope, job, 'check', '--memory-mib', '32', '--json', code=10 if slots == 2 else 0)
+        assert data['tasks_margin'] == slots and data['reasons'] == (['tasks'] if slots == 2 else [])
+    run = read(*scope, job, 'start', 'fits', '--json', '--', 'true')
+    assert read(job, 'wait', 'fits', '--expect-id', run['job_id'], '--json')['state'] == 'succeeded'
+    subprocess.run([job, 'stop', 'fits'], check=True, timeout=10)
 PY

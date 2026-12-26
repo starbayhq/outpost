@@ -53,7 +53,7 @@ Before any guest test that downloads Rex, review [Superlogical’s terms](https:
 | | 08 developer writes | Home writes work without root's override rights; a linked `.bashrc` gets guidance |
 | `refusals` | 09 lock and conflict | A held lock exits 4; a missing account with creation off exits 1 |
 | `platform` | 10 unsupported | On Ubuntu 24.04, `version` works. The installer and the five commands under test (`doctor`, `plan`, `status`, `init` and `apply`) exit 3 |
-| `agents` | 11 agent tools | Opt in separately for jobs, out-of-memory failures, storage and inode pressure, worktree and listener evidence, Git recovery, concurrent WebKit checks, separate desktop pointers and a private viewer socket |
+| `agents` | 11 agent tools | Opt in separately for jobs, shared memory budgets and task limits, out-of-memory failures, storage and inode pressure, job handoff across worktrees, listener evidence, Git recovery, concurrent WebKit checks, separate desktop pointers and a private viewer socket |
 
 Local guests have limits. OrbStack guests share the host kernel; they are not full virtual machines or cloud servers. On Apple Silicon, amd64 guests run translated and their `tar` cannot unpack archives, so `fresh` and `existing` stop at an archive check. Use a disposable full amd64 VM for those cases if the archive check fails. Arm64 runs natively but is an experimental platform.
 
