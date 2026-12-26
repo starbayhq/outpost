@@ -69,6 +69,8 @@ assert job('start', 'fill', '--timeout', '25', '--', 'python3', '-ISB', '-c', wr
            guarded=True) == (0, 'fill started', '')
 detail = failure('fill')
 assert detail.startswith('Low free ' + resource), detail
+rc, record, error = job('status', 'fill', '--json')
+assert rc == 1 and not error and json.loads(record)['failure'] == {'reason': resource}
 assert not Path('/proc', (directory / 'writer').read_text()).exists()
 assert (directory / ('build' if resource == 'space' else '0')).is_file()
 rc, limits, error = job('limits', guarded=True)
@@ -77,6 +79,8 @@ expected = dict.fromkeys(('root', 'work', 'home', 'runtime', 'temporary'), 'ok')
 expected['temporary' if resource == 'space' else 'work'] = resource
 assert json.loads(limits)['storage'] == expected
 assert job('start', 'refuse', '--', 'true', guarded=True) == (2, '', detail)
+rc, record, error = job('start', 'refuse', '--json', '--', 'true', guarded=True)
+assert rc == 2 and error == detail and json.loads(record)['failure'] == {'reason': resource}
 assert job('status', 'refuse') == (3, 'refuse missing', '')
 if resource == 'space':
     # Stall only this test job's monitor. Its writer must not run unguarded

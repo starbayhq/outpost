@@ -37,7 +37,7 @@ systemctl --user set-property --runtime app-measure.slice MemoryHigh=256M Memory
 systemd-run --user --quiet --scope --slice=app-measure.slice ./outpost-job start capacity --memory-mib 320 -- ./outpost-job limits
 systemd-run --user --quiet --scope --slice=app-agent.slice ./outpost-job start deadline --timeout 2 -- bash -c 'sleep 60 &'
 [[ $(systemctl --user show -p Slice --value outpost-job-deadline.service) == app-agent.slice ]]
-./outpost-job start broken -- bash -c 'echo sample-error >&2; exit 7'
+./outpost-job start broken --json -- bash -c 'echo sample-error >&2; exit 7' >broken.json
 # Keep the test deterministic even if the guest has swap. Only the job sets a RAM ceiling.
 systemctl --user set-property --runtime app-small.slice MemorySwapMax=0
 systemd-run --user --quiet --scope --slice=app-small.slice ./outpost-job start small --timeout 30 --memory-mib 96 -- \
@@ -64,6 +64,8 @@ peak = subprocess.check_output(['/usr/bin/systemctl', '--user', 'show', 'outpost
                                env={**os.environ, 'XDG_RUNTIME_DIR': f'/run/user/{os.getuid()}'})
 memory = dict(row.split('=', 1) for row in peak.splitlines())
 assert 0 < int(memory['MemoryPeak']) < int(memory['MemoryMax']) == 320 << 20, memory
+finished = json.loads(job('status', 'capacity', '--json'))
+assert finished['peak_memory_bytes'] == int(memory['MemoryPeak']) and finished['duration_ms'] > 0
 for _ in range(40):
     if sample := job('log', 'capacity'):
         break
@@ -76,11 +78,17 @@ assert limits['affinity_cpus'] > 0 and limits['open_files_soft'] > 0
 job('stop', 'capacity')
 
 assert job('wait', 'small', code=1, detail='The kernel killed a process in this job for lack of memory.') == 'small failed'
+assert json.loads(job('wait', 'small', '--json', code=1))['failure'] == {'reason': 'oom-kill'}
 job('stop', 'small')
 assert job('status', 'page') == 'page running'
-job('start', 'page', '--', 'true', code=2)
+collision = json.loads(job('start', 'page', '--json', '--', 'true', code=2))
+assert not collision['complete'] and collision['failure'] == {'reason': 'start-unconfirmed'}
+stale = json.loads(job('status', 'page', '--json', '--expect-id', collision['attempted_job_id'], code=2))
+assert stale['failure'] == {'reason': 'id-mismatch'} and 'job_id' not in stale
 assert job('wait', 'page', '--timeout', '1', code=10) == 'page running'
-job('start', 'missing', '--', './nonexistent-command', code=2)
+refused = json.loads(job('start', 'missing', '--json', '--', './nonexistent-command', code=2))
+retained = json.loads(job('status', 'missing', '--json', '--expect-id', refused['attempted_job_id'], code=1))
+assert retained['failure'] == {'reason': 'exec'}
 assert job('status', 'missing', code=1, detail='Cannot execute the job command. Check its name, permissions and interpreter.') == 'missing failed'
 assert job('stop', 'missing') == 'missing stopped'
 url = 'http://127.0.0.1:8765/'
@@ -116,7 +124,13 @@ for args, hint in [([url + 'missing'], 'HTTP response'), ([url, '--wait-for', '[
 log = job('log', 'page')
 for width in (1280, 390):
     assert log.count(f'GET /?clicked={width} HTTP/') == 1
-assert 'sample-error' in job('log', 'broken')
+original = json.loads(Path('broken.json').read_text())['job_id']
+guard = ('--expect-id', original)
+jobs = json.loads(job('list', '--json'))['jobs']
+assert {j['name']: j['job_id'] for j in jobs}['broken'] == original
+failed = json.loads(job('wait', 'broken', *guard, '--json', code=1))
+assert failed['job_id'] == original and failed['failure'] == {'reason': 'exit-code', 'exit_code': 7}
+assert 'sample-error' in job('log', 'broken', *guard)
 assert job('status', 'broken', code=1, detail='Exit code 7') == 'broken failed'
 assert job('wait', 'deadline', '--timeout', '12', code=1) == 'deadline timeout'
 for name in ('page', 'broken', 'deadline'):
@@ -125,6 +139,10 @@ assert not job('list')
 assert job('status', 'broken', code=3) == 'broken missing'
 # Reuse a cleared name. Literal arguments and logs belong to this invocation.
 job('start', 'broken', '--', 'sh', '-c', 'sleep 1; echo "$1"', 'sh', '$HOME %i')
+for action in ('wait', 'status'):
+    stale = json.loads(job(action, 'broken', *guard, '--json', code=2))
+    assert not stale['complete'] and stale['failure'] == {'reason': 'id-mismatch'} and 'job_id' not in stale
+assert not job('log', 'broken', *guard, code=2)
 assert job('wait', 'broken') == 'broken succeeded'
 for _ in range(40):
     if job('log', 'broken') == '$HOME %i':
