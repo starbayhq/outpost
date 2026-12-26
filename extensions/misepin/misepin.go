@@ -17,7 +17,7 @@ var probe string
 //go:embed scripts/install.py
 var install string
 
-// NodeCheck checks the Workbench Node pin and optional executable names or paths.
+// NodeCheck returns a developer probe for the Workbench Node pin and required commands.
 func NodeCheck(required ...string) string {
 	names, _ := json.Marshal(append([]string{}, required...))
 	return probe + fmt.Sprintf("check('node', required=%s)\n", names)

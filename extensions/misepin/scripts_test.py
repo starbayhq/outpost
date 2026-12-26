@@ -40,12 +40,20 @@ esac
     shims, local = home / ".local/share/mise/shims", home / ".local/bin"
     local.mkdir(parents=True)
 
+    def snapshot():
+        return {p: p.lstat().st_ctime_ns for p in [home, *home.rglob("*")]}
+
     def run(call, code=0):
         # Publication must not create a second link, even for a moment.
-        body = probe + (install + "\nos.link = None\n" if call.startswith(("apply", "publish")) else "") + call
+        action = call.startswith(("apply", "publish"))
+        body = probe + (install + "\nos.link = None\n" if action else "") + call
+        if not action:
+            before = snapshot()
         r = subprocess.run([sys.executable, "-ISB", "-c", body], cwd=home, capture_output=True,
-                           env={"HOME": str(home), "PATH": f"{local}:{shims}:/usr/bin:/bin"}, timeout=10)
-        assert r.returncode == code and (call.startswith(("apply", "publish")) or not r.stdout + r.stderr), (call, r.returncode, r.stdout, r.stderr)
+                           env={"HOME": str(home), "PATH": f"{local}:{shims}:/usr/bin:/bin", "NODE_OPTIONS": "bad"}, timeout=10)
+        assert r.returncode == code, (call, r.returncode, r.stdout, r.stderr)
+        if not action:
+            assert not r.stdout + r.stderr and snapshot() == before, (call, r.stdout, r.stderr)
 
     def check_shim(name, call):
         shim = shims / name
@@ -107,7 +115,24 @@ esac
     (pins.parent / "config.toml").write_text('[tools]\nnode = "26.15.0"\n')
     node = home / ".local/share/mise/installs/node/26.15.0/bin/node"
     node.parent.mkdir(parents=True)
-    node.write_text("#!/bin/false\n")
-    node.chmod(0o755)
     (shims / "node").symlink_to(mise)
+    for body, code in (
+        ("#!/bin/false", 2),
+        ("echo v26.15.0", 2),  # No interpreter. Never retry with a shell.
+        ("#!/bin/sh\necho v26.15.1", 1),
+        ("#!/bin/sh\necho v26.15.0-rc1", 2),
+        ("#!/bin/sh\necho v26.15.0; exit 1", 2),
+    ):
+        node.write_text(body + "\n")
+        node.chmod(0o755)
+        run("check('node')", code)
+    node.write_text("""#!/bin/sh
+set -eu
+test "$#" = 1 && test "$1" = --version || exit 3
+test "$PATH" = /usr/bin:/bin
+test "$PWD" = /
+test -z "${HOME+x}${NODE_OPTIONS+x}"
+echo diagnostic >&2
+echo v26.15.0
+""")
     check_shim("node", "check('node')")

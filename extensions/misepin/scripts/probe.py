@@ -107,13 +107,18 @@ def shim_ready(name):
     return True
 
 
-def go_version(exe):
+def read_version(exe, arg, pattern, **env):
     # Keep the check observational even on the first run.
-    out = subprocess.check_output([exe, "version"], timeout=10, stdin=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-                                  env={"PATH": "/usr/bin:/bin", "GOENV": "off", "GOTOOLCHAIN": "local"})
-    match = re.fullmatch(rb"go version go(\S+) \S+/\S+\n?", out)
+    require(os.geteuid() != 0)
+    out = subprocess.check_output([exe, arg], timeout=10, stdin=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                                  cwd="/", env={"PATH": "/usr/bin:/bin", **env})
+    match = re.fullmatch(pattern, out)
     require(match)
     return match[1].decode()
+
+
+def go_version(exe):
+    return read_version(exe, "version", rb"go version go(\S+) \S+/\S+\n?", GOENV="off", GOTOOLCHAIN="local")
 
 
 def check(name, target=None, required=()):
@@ -125,7 +130,13 @@ def check(name, target=None, required=()):
             sys.exit(1)
         require(MISE.is_file() and os.access(MISE, os.X_OK))
         exe = version and executable(name, version)
-        ready = exe and shim_ready(name) and (name != "go" or version == target == go_version(exe))
+        ready = exe and shim_ready(name)
+        if ready and name == "go":
+            ready = version == target == go_version(exe)
+        if ready and name == "node":
+            actual = read_version(exe, "--version", rb"v(\S+)\n?")
+            numbers(actual)
+            ready = version == actual
         sys.exit(0 if ready and all(shutil.which(os.path.expanduser(p)) for p in required) else 1)
     except Exception:
         sys.exit(2)
