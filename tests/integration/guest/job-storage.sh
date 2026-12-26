@@ -78,6 +78,10 @@ assert rc == 0 and not error
 expected = dict.fromkeys(('root', 'work', 'home', 'runtime', 'temporary'), 'ok')
 expected['temporary' if resource == 'space' else 'work'] = resource
 assert json.loads(limits)['storage'] == expected
+rc, budget, error = job('check', '--memory-mib', '1', '--json', guarded=True)
+reading = json.loads(budget)
+assert rc == reading['exit_code'] == 10 and not error and reading['result'] == 'wait', reading
+assert reading['storage'] == expected and reading['reasons'] == [resource]
 assert job('start', 'refuse', '--', 'true', guarded=True) == (2, '', detail)
 rc, record, error = job('start', 'refuse', '--json', '--', 'true', guarded=True)
 assert rc == 2 and error == detail and json.loads(record)['failure'] == {'reason': resource}

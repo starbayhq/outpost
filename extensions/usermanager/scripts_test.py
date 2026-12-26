@@ -92,12 +92,16 @@ with TemporaryDirectory() as tmp:
     work.mkdir()
     source = (Path(__file__).parent / 'scripts/outpost-job').read_text()
     script = source.replace('/usr/bin/', tmp + '/').replace('/proc/self/cgroup', 'cgroup')
-    script = script.replace('/sys/fs/cgroup', str(work / 'groups'))
+    script = script.replace('/sys/fs/cgroup', str(work / 'groups')).replace('/proc/meminfo', 'meminfo')
     probe = '''
 import os, resource, time
 from pathlib import Path
 time.monotonic_ns = lambda: 9_876_543_210
-os.sched_getaffinity = lambda pid: {1, 2, 3}
+def affinity(pid):
+    if Path('no-affinity').exists():
+        raise OSError('private diagnostic')
+    return {1, 2, 3}
+os.sched_getaffinity = affinity
 resource.getrlimit = lambda key: (1024, 4096)
 def statvfs(path):
     # Exactly the two thresholds, regardless of host filesystem or free space.
@@ -152,7 +156,7 @@ if tool == 'journalctl':
     for tool in ('systemd-run', 'systemctl', 'journalctl'):
         (Path(tmp) / tool).symlink_to(fake)
 
-    def job(*args, code=0, stdout='', units='', fail='', uid=1234, euid=1234, detail='', temp=None):
+    def job(*args, code=0, stdout='', units='', fail='', uid=1234, euid=1234, detail=None, temp=None):
         calls.write_text('')
         (work / 'units').write_text(units)
         (work / 'fail').write_text(fail)
@@ -164,7 +168,7 @@ if tool == 'journalctl':
                            capture_output=True, timeout=5)
         assert r.returncode == code, (args, r.returncode, r.stdout[:200], r.stderr)
         assert b'private' not in r.stderr and b'Traceback' not in r.stderr, r.stderr
-        assert r.stderr if code == 2 and not detail else r.stderr == detail.encode(), r.stderr
+        assert r.stderr if code == 2 and detail is None else r.stderr == (detail or '').encode(), r.stderr
         commands = [json.loads(line) for line in calls.read_text().splitlines()]
         if stdout is None:
             assert b'private' not in r.stdout, r.stdout
@@ -180,6 +184,7 @@ if tool == 'journalctl':
 
     assert not job('--help', stdout='Usage: outpost-job start NAME [--timeout SECONDS] [--memory-mib N] [--json] -- COMMAND [ARG...]\n'
                    '       outpost-job list [--json]\n       outpost-job limits\n'
+                   '       outpost-job check --memory-mib N [--json]\n'
                    '       outpost-job wait NAME [--timeout SECONDS] [--expect-id ID] [--json]\n'
                    '       outpost-job status NAME [--expect-id ID] [--json]\n'
                    '       outpost-job log NAME [--expect-id ID]\n       outpost-job stop NAME\n')
@@ -233,6 +238,114 @@ if tool == 'journalctl':
     (tree / 'memory.max').write_text('18446744073709551616')
     limits(0, None, 'max', 0.75)
 
+    def capacity(code, *reasons, request=128, temp=None):
+        data, commands = structured('check', '--memory-mib', str(request), '--json', code=code, detail='', temp=temp)
+        assert not commands
+        assert data.pop('result') == {0: 'fits', 10: 'wait', 2: 'unknown'}[code]
+        assert data.pop('requested_memory_mib') == request
+        assert sorted(data.pop('reasons')) == sorted(reasons)
+        return data
+
+    # The parent includes sibling usage. The leaf sets a tighter hard limit.
+    # At equality there is room for the budget and exactly three more tasks.
+    for name in ('memory.high', 'memory.max', 'cpu.max'):
+        (tree / name).unlink()
+    (work / 'cgroup').write_text('0::/private.slice/build.scope\n')
+    (parent / 'memory.current').write_text(str(384 << 20))
+    (parent / 'memory.high').write_text(str(512 << 20))
+    (parent / 'pids.max').write_text('12')
+    (parent / 'cpu.max').write_text('50000 100000')
+    (leaf / 'memory.current').write_text(str(64 << 20))
+    (leaf / 'memory.high').write_text('max')
+    (leaf / 'memory.max').write_text(str(192 << 20))
+    (leaf / 'pids.current').write_text('2')
+    (leaf / 'cpu.max').write_text('max 100000')
+    meminfo = work / 'meminfo'
+    available = 'MemAvailable:    131072 kB\n'
+    meminfo.write_text('MemFree: 0 kB\n' + available + 'SwapFree: 0 kB\n')
+    budget = 128 << 20
+    limits(budget, budget, 3, 0.5)
+    assert structured('check', '--json', '--memory-mib', '128')[0]['result'] == 'fits'
+    assert capacity(0) == dict(host_available_bytes=budget, memory_high_margin_bytes=budget,
+                               memory_max_margin_bytes=budget, tasks_margin=3, cpu_quota_cores=0.5,
+                               affinity_cpus=3, open_files_soft=1024,
+                               storage=dict.fromkeys(('root', 'work', 'home', 'runtime', 'temporary'), 'ok'))
+    assert not job('check', '--memory-mib', '128', stdout=(
+        'fits  128 MiB requested in this session. No capacity reserved.\n'
+        'Host available     128 MiB\nBefore throttling  128 MiB\nBefore hard limit  128 MiB\n'
+        'Task slots         3 (3 needed during launch)\nStorage            ok\n'
+        'CPU quota (cores)  0.5\nAllowed CPUs       3\n'))
+
+    meminfo.write_text('MemAvailable: 131071 kB\n')
+    assert capacity(10, 'host-memory')['host_available_bytes'] == budget - 1024
+    meminfo.write_text(available)
+    (parent / 'memory.current').write_text(str((384 << 20) + 1))
+    assert capacity(10, 'memory-high')['memory_high_margin_bytes'] == budget - 1
+    (parent / 'memory.high').write_text('max')
+    (leaf / 'memory.max').write_text(str((192 << 20) - 1))
+    assert capacity(10, 'memory-max')['memory_max_margin_bytes'] == budget - 1
+    (leaf / 'memory.max').write_text('max')
+    for slots in (2, 1, 0):
+        (parent / 'pids.current').write_text(str(12 - slots))
+        assert capacity(10, 'tasks')['tasks_margin'] == slots
+    (parent / 'pids.current').write_text('private')
+    assert capacity(2, 'tasks-unknown')['tasks_margin'] is None
+    (parent / 'pids.max').write_text('max')
+    pressure = work / 'pressure'
+    scratch = '/private space/$x %i'
+    for problem in ('space', 'inodes'):
+        pressure.write_text(f'{scratch}:{problem}')
+        assert capacity(10, problem, temp=scratch)['storage']['temporary'] == problem
+    pressure.write_text(f'{scratch}:unknown')
+    assert capacity(2, 'storage-unknown', temp=scratch)['storage']['temporary'] == 'unknown'
+
+    # Keep all known shortages even when a critical reading is missing.
+    (parent / 'memory.high').write_text('private')
+    (leaf / 'memory.max').write_text('0')
+    (parent / 'pids.max').write_text('11')
+    meminfo.write_text('MemAvailable: 1 kB\n')
+    mixed = capacity(2, 'host-memory', 'memory-high-unknown', 'memory-max', 'tasks-unknown', 'storage-unknown', temp=scratch)
+    assert mixed['memory_high_margin_bytes'] is None and mixed['memory_max_margin_bytes'] == 0
+    assert not job('check', '--memory-mib', '128', temp=scratch, code=2, detail='', stdout=(
+        'unknown  128 MiB requested in this session. No capacity reserved.\n'
+        'Host available     <1 MiB (below request)\nBefore throttling  unknown\nBefore hard limit  0 MiB (below request)\n'
+        'Task slots         unknown (3 needed during launch)\nStorage            temporary unknown\n'
+        'CPU quota (cores)  0.5\nAllowed CPUs       3\n'))
+    pressure.unlink()
+    (work / 'cgroup').write_text('0::/missing\n')
+    capacity(2, 'host-memory', 'memory-high-unknown', 'memory-max-unknown', 'tasks-unknown')
+
+    (work / 'cgroup').write_text('0::/\n')
+    meminfo.unlink()
+    assert capacity(2, 'host-memory-unknown')['host_available_bytes'] is None
+    for invalid in ('MemFree: 999999 kB\n', available * 2, available.rstrip(), 'MemAvailable: -1 kB\n',
+                    'MemAvailable: 123456 MB\n', 'MemAvailable: private kB\n', f'MemAvailable: {1 << 54} kB\n'):
+        meminfo.write_text(invalid)
+        assert capacity(2, 'host-memory-unknown')['host_available_bytes'] is None
+    largest = (1 << 43) - 1
+    meminfo.write_text('MemAvailable: 0 kB\n')
+    pressure.write_text('/:space')
+    # Two roles on a shared path give one reason and two storage findings.
+    capacity(10, 'host-memory', 'space', request=largest, temp='/')
+    assert not job('check', '--memory-mib', str(largest), temp='/', code=10, stdout=(
+        f'wait  {largest} MiB requested in this session. No capacity reserved.\n'
+        'Host available     0 MiB (below request)\nBefore throttling  no visible limit\nBefore hard limit  no visible limit\n'
+        'Task slots         no visible limit (3 needed during launch)\n'
+        'Storage            root low on space, temporary low on space\n'
+        'CPU quota (cores)  no visible limit\nAllowed CPUs       3\n'))
+    pressure.unlink()
+    meminfo.write_text(f'MemAvailable: {(1 << 54) - 1} kB\n')
+    unlimited = capacity(0, request=largest)
+    assert unlimited['host_available_bytes'] == (1 << 64) - 1024
+    assert all(unlimited[k] == 'max' for k in ('memory_high_margin_bytes', 'memory_max_margin_bytes',
+                                               'tasks_margin', 'cpu_quota_cores'))
+    # CPU readings guide parallelism without deciding whether memory fits.
+    (tree / 'cpu.max').write_text('private')
+    (work / 'no-affinity').touch()
+    partial = capacity(0, request=1)
+    assert partial['cpu_quota_cores'] is None and partial['affinity_cpus'] is None
+    (work / 'no-affinity').unlink()
+
     assert not job('list', uid=0, code=2)
     assert not job('list', euid=1235, code=2)
     assert not job('start', 'x', '--', 'true', euid=0, code=2)
@@ -245,6 +358,11 @@ if tool == 'journalctl':
         assert not job('wait', 'x', '--timeout', bad, code=2)
     for bad in ('0', '-1', '+1', '1.5', '2G', '32\n', '01', str(1 << 43), '1' * 5000):
         assert not job('start', 'x', '--memory-mib', bad, '--', 'true', code=2)
+        assert not job('check', '--memory-mib', bad, code=2)
+    assert not job('check', '--memory-mib', '128', uid=0, code=2)
+    for flags in ((), ('--memory-mib',), ('--timeout', '1'), ('--memory-mib', '1', '--memory-mib', '2'),
+                  ('--memory-mib', '1', '--', 'private'), ('--memory-mib', 'private'), ('--memory-mib', '1', '--json')):
+        assert structured('check', *flags, '--json', code=2) == (dict(failure=dict(reason='error')), [])
     for flag in ('--memory-mib', '--timeout'):
         assert not job('start', 'x', flag, '200', flag, '100', '--', 'true', code=2)
     assert not job('wait', 'x', '--memory-mib', '100', code=2)

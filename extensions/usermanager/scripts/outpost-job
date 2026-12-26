@@ -12,6 +12,7 @@ import time
 usage = """Usage: outpost-job start NAME [--timeout SECONDS] [--memory-mib N] [--json] -- COMMAND [ARG...]
        outpost-job list [--json]
        outpost-job limits
+       outpost-job check --memory-mib N [--json]
        outpost-job wait NAME [--timeout SECONDS] [--expect-id ID] [--json]
        outpost-job status NAME [--expect-id ID] [--json]
        outpost-job log NAME [--expect-id ID]
@@ -129,7 +130,73 @@ def limits():
     except OSError:
         result['open_files_soft'] = None
     result['storage'] = {role: storage_problem((path,)) or 'ok' for role, path in storage_paths().items()}
-    print(json.dumps(result))
+    return result
+
+
+def host_available():
+    try:
+        with Path('/proc/meminfo').open() as data:
+            line, = (line for line in data if line.startswith('MemAvailable:'))
+        match = re.fullmatch(r'MemAvailable:[ \t]+([0-9]{1,17}) kB\n', line)
+        if match and int(match[1]) < 1 << 54:  # The byte count must fit uint64.
+            return int(match[1]) << 10
+    except (OSError, ValueError):
+        pass
+    return None
+
+
+def check(memory):
+    readings = limits()
+    host = host_available()
+    margins = [('host-memory', 'Host available', host),
+               ('memory-high', 'Before throttling', readings['memory_high_margin_bytes']),
+               ('memory-max', 'Before hard limit', readings['memory_max_margin_bytes'])]
+    tasks, storage = readings['tasks_margin'], readings['storage']
+    missing, short = [], []
+
+    def compare(reason, value, need):
+        if value is None:
+            missing.append(reason + '-unknown')
+        elif value != 'max' and value < need:
+            short.append(reason)
+
+    for reason, _, value in margins:
+        compare(reason, value, memory)
+    # systemd-run waits for the supervisor to spawn the command and signal READY.
+    compare('tasks', tasks, 3)
+    for problem in dict.fromkeys(storage.values()):
+        if problem == 'unknown':
+            missing.append('storage-unknown')
+        elif problem != 'ok':
+            short.append(problem)
+
+    if missing:
+        result, code = 'unknown', 2
+    elif short:
+        result, code = 'wait', 10
+    else:
+        result, code = 'fits', 0
+    if json_command:
+        report(code, result=result, requested_memory_mib=memory >> 20, reasons=missing + short,
+               host_available_bytes=host, **readings)
+
+    def display(value):
+        if value == 'max':
+            return 'no visible limit'
+        return 'unknown' if value is None else str(value)
+
+    print(f'{result}  {memory >> 20} MiB requested in this session. No capacity reserved.')
+    for reason, label, value in margins:
+        amount = display(value)
+        if isinstance(value, int):
+            amount = '<1 MiB' if 0 < value < 1 << 20 else f'{value >> 20} MiB'
+        print(f'{label:18} {amount}' + (' (below request)' if reason in short else ''))
+    print(f'Task slots         {display(tasks)} (3 needed during launch)')
+    issues = {'space': 'low on space', 'inodes': 'low on inodes', 'unknown': 'unknown'}
+    print('Storage           ', ', '.join(f'{role} {issues[v]}' for role, v in storage.items() if v != 'ok') or 'ok')
+    print('CPU quota (cores) ', display(readings['cpu_quota_cores']))
+    print('Allowed CPUs      ', display(readings['affinity_cpus']))
+    sys.exit(code)
 
 
 def storage_paths(command=()):
@@ -381,6 +448,12 @@ def observe(name, seconds, expected):
         delay = min(5, delay * 2)
 
 
+def memory_limit(value):
+    if not re.fullmatch('[1-9][0-9]{0,12}', value) or int(value) >= 1 << 43:
+        error('Invalid memory limit. Supply a positive whole number of MiB.')
+    return int(value) << 20
+
+
 def main(args):
     global json_command
     if not os.getuid() or os.getuid() != os.geteuid():
@@ -394,7 +467,15 @@ def main(args):
         print(usage)
         return
     if args == ['limits']:
-        return limits()
+        print(json.dumps(limits()))
+        return
+    if args[:1] == ['check']:
+        if args[1:2] == ['--json'] or args[-1] == '--json':
+            json_command = 'check'
+            args.remove('--json')
+        if len(args) != 3 or args[1] != '--memory-mib':
+            error(usage)
+        return check(memory_limit(args[2]))
     if args == ['list', '--json']:
         json_command = 'list'
         report(0, jobs=[details(job, state(info), info) for job, info in inspect(all_jobs)])
@@ -423,9 +504,7 @@ def main(args):
                 error('Timeout must be 1 to 86400 seconds.')
             seconds = value
         elif option == '--memory-mib' and action == 'start' and not memory:
-            if not re.fullmatch('[1-9][0-9]{0,12}', value) or int(value) >= 1 << 43:
-                error('Invalid memory limit. Supply a positive whole number of MiB.')
-            memory = int(value) << 20
+            memory = memory_limit(value)
         else:
             error(usage)
     if action == 'start':
