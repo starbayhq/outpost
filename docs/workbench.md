@@ -39,11 +39,7 @@ For one managed launcher, plan and status JSON include `installed_version` when 
 
 For a new account, `/` and `/home` must grant search permission to users outside the owning group. An existing developer’s missing or inaccessible home stops inspection. For a new entry, plan checks that the developer can write to its nearest existing parent. Replacing `~/.bashrc` also requires a writable home. Preserved entries need no write access. Apply rechecks before writing.
 
-Outpost creates missing directories at `~/projects`, `~/.local/bin` and `~/.config`. It writes a starter `~/.config/mise/config.toml` for Node `26.15.0` if the file is absent. Run `mise install` as the developer to install the selected runtime. With Codex enabled, Outpost creates a missing `~/.codex/AGENTS.md` with the following instructions.
-
-> Create a commit, push or tag only when the owner explicitly asks. Follow the repository's own commit convention; where it has none, use a lowercase type, an optional scope and an imperative subject.
->
-> For server tasks, prefer the host's Starbay Outpost skill. Use the installed binary for doctor, plan --exit-code, status --exit-code and run --help. Changes and named operations require an explicit request and an authorized session.
+Outpost creates missing directories at `~/projects`, `~/.local/bin` and `~/.config`. It writes a starter `~/.config/mise/config.toml` for Node `26.15.0` if the file is absent. Run `mise install` as the developer to install the selected runtime. With Codex enabled, Outpost creates a missing `~/.codex/AGENTS.md` with [instructions for shared worktrees, long jobs, resource checks and server changes](../internal/components/codex.md). Every Codex build uses the same instructions. They tell agents to check that optional commands are available before using them. Apply preserves an existing file. To adopt revisions, compare the two files as the developer and review any merge separately.
 
 Outpost copies the [Apache-2.0 LazyVim starter](../THIRD-PARTY-NOTICES.md) only if `~/.config/nvim` is absent. Tests compare the embedded files with their pinned Git blob IDs. The [first editor launch](operations.md#first-login-as-the-developer) downloads plugins as the developer. Verify the setup in that login.
 

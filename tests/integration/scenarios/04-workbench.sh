@@ -32,11 +32,11 @@ for p in ("projects", ".local/bin", ".config", ".config/mise/config.toml", ".cod
     assert (h/p).lstat().st_uid == os.getuid()
 with (h/".config/mise/config.toml").open("rb") as f:
     assert tomllib.load(f)["tools"]["node"] == "26.15.0"
-assert (h/".codex/AGENTS.md").read_text().strip() == (
-    "Create a commit, push or tag only when the owner explicitly asks. Follow the repository's own commit "
-    "convention; where it has none, use a lowercase type, an optional scope and an imperative subject.\n\n"
-    "For server tasks, prefer the host's Starbay Outpost skill. Use the installed binary for doctor, plan --exit-code, "
-    "status --exit-code and run --help. Changes and named operations require an explicit request and an authorized session.")
+instructions = (h/".codex/AGENTS.md").read_text()
+for phrase in ("only when the owner explicitly asks", "doctor --json", "outpost-job", "outpost-browser",
+               "outpost-workspace", "outpost-desktop", "outpost-checkpoint",
+               "status --exit-code", "run --help", "an explicit request and an authorized session"):
+    assert phrase in instructions
 PY
 # Hash the seeded tree as its owner, using an unrelated temporary index and object store.
 tree=$(as_dev bash -ceu '

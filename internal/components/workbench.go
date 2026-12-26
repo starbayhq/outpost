@@ -1,18 +1,16 @@
 package components
 
 import (
+	_ "embed"
+
 	"github.com/starbayhq/outpost/internal/config"
 	"github.com/starbayhq/outpost/internal/resources"
 )
 
-const (
-	miseConfig        = "[tools]\nnode = \"26.15.0\"\n"
-	codexInstructions = "Create a commit, push or tag only when the owner explicitly asks. " +
-		"Follow the repository's own commit convention; where it has none, " +
-		"use a lowercase type, an optional scope and an imperative subject.\n\n" +
-		"For server tasks, prefer the host's Starbay Outpost skill. Use the installed binary for doctor, plan --exit-code, " +
-		"status --exit-code and run --help. Changes and named operations require an explicit request and an authorized session.\n"
-)
+const miseConfig = "[tools]\nnode = \"26.15.0\"\n"
+
+//go:embed codex.md
+var codexInstructions string
 
 func workbench(cfg config.Config) resources.Component {
 	c := resources.Component{Name: "workbench"}

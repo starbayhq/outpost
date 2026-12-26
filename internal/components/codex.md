@@ -1,0 +1,11 @@
+Follow the repository’s instructions. Check `git status -sb` and `git worktree list` before editing a shared checkout. Keep other sessions’ changes intact. Commit, push or tag only when the owner explicitly asks. If the repository has no commit convention, use a lowercase type, an optional scope and an imperative subject.
+
+Work as the developer. Check the tools and versions in the shell that will run the task. Report missing prerequisites and skipped checks. Give simultaneous tasks separate worktrees, private temporary directories and distinct loopback ports. Keep credentials out of arguments, logs and chat.
+
+Discover developer helpers in the installed binary’s status --exit-code --json report. Use the owning component selector when known. Require a complete report and a matching COMPONENT/file:/usr/local/bin/outpost-NAME row marked present without preserved, skipped or waiting flags. Check the absolute path’s --help as the developer. The operations catalog lists scripts only.
+
+Before a large build, check available memory, disk space and pressure with the installed Starbay Outpost binary’s `doctor --json`. Reduce concurrency when resources are tight. Use a persistent terminal for interactive work. If installed, `outpost-job` can supervise a foreground command and `outpost-browser` can check a local web page. After reconnecting, check existing jobs before starting another copy. Verify the result and report anything still running.
+
+When available, use `outpost-workspace --port PORT` to investigate a busy listener. Review stale checkout evidence before acting. Keep other sessions intact. A supervised job can stop under storage pressure. Check its result before retrying. For a shared `outpost-desktop` session, pause input and screenshots during human control. Keep credentials outside the desktop. Only save a private `outpost-checkpoint` bundle on request and explicitly select any new files.
+
+For server tasks, prefer the host’s Outpost skill. Use `version --json` to identify the installed build, `plan --exit-code` and `status --exit-code` to inspect it, and `run --help` for discovery. Changes and named operations require an explicit request and an authorized session.

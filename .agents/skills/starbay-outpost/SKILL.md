@@ -27,11 +27,15 @@ Match the compiled target and extra components to the inventory. Stop on a missi
 
 ## Pick the smallest relevant check
 
+For a developer helper, check the full resource rows. On the [agent VPS build](../../../docs/agent-vps.md), run `"$r" status agents --exit-code --json`. For another build use its owning component, or full status when uncertain. Look for the exact ID `COMPONENT/file:/usr/local/bin/outpost-NAME` for `job`, `workspace`, `checkpoint`, `browser` or `desktop`. The operations catalog lists scripts only.
+
+Require a complete, correctly scoped status report as described below. A missing row gives no evidence of installation. A pending row needs creation or replacement. Use only a `present` row without `preserved`, `skipped` or `waiting`. An occupied path can be preserved even at exit 0. Run the verified absolute path with `--help` as the developer and check its runtime prerequisites before use.
+
 Use direct commands. Reserve `status -i` for people at a terminal. Exact selectors avoid unrelated probes. Use doctor and full status for overall health or access reviews. Follow the owner’s full checks for changes and named operations.
 
 | Request | Read-only command |
 | --- | --- |
-| Host, security update policy or reboot | `"$r" doctor --json` |
+| Slow builds, lost jobs, host health or reboot | `"$r" doctor --json` |
 | Pending packages from local APT lists | `"$r" doctor --updates --json` |
 | All configured resources | `"$r" status --exit-code --json` |
 | One component | `"$r" status COMPONENT --exit-code --json` |
@@ -47,6 +51,7 @@ Prefer JSON for review. Compact text can hide preserved paths and skipped checks
 - For scoped status, match `selector` and every row’s component or the single script ID. Completion, counts and exit cover only that scope. Full status must omit `selector`.
 - With `--exit-code`, plan returns 10 for pending work. Status returns 10 for pending work or attention. In a complete status `summary`, add `pending` and `current_attention` for current findings. Review `waiting`, `skipped` and `preserved` even on exit 0.
 - Flag `key_warning` on an existing developer account even with `state: present`. Keep the current session and check a second login. The warning alone never authorizes replacing keys. For a managed tool, use `installed_version` when supplied. An absent field cannot establish a version or ownership.
+- For [build capacity](../../../docs/operations.md#check-a-build-host), check available memory and swap, CPU, memory and I/O stalls, file watch limits and the filesystem holding each workspace and temporary directory. Compare OOM counts within one boot. Never attribute a host-wide counter to a particular job without more evidence. Check a known job’s status before retrying it. If installed, [`outpost-workspace --json --port PORT`](../../../extensions/workspace/README.md) can help locate a conflict as the developer. Report gaps in `partial`. Idle worktrees and suspected abandoned jobs need human review. Keep raw output private.
 - Treat `firewall_configured: true` as configuration evidence. Check the doctor’s IPv4 and IPv6 INPUT policies when available. Verify provider rules, individual allows and external access separately.
 - Report past failures separately only for `history_only: true` rows. They still count toward exit 10. Give the ID, `last.started` and exit code. Keep incomplete attempts and failed or unavailable checks in current findings. Verify current health before reporting an outage.
 - Review every pending resource ID. Check `create_files`, `replace_files` and `requested_packages` when present. Review the full description for commands and other effects. `may_run_setup` or a pending `setup` script can mean a service restart even when the visible drift is one file.
