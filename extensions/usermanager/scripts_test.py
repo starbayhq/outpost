@@ -185,10 +185,11 @@ if tool == 'journalctl':
             (directory / key).write_text(value + '\n')
     (parent / 'cpu.max').write_text('50000 100000\n')
 
-    def limits(high, hard, tasks, quota):
+    def limits(high, hard, tasks, quota, *, temp=None, **issues):
         expected = dict(memory_high_margin_bytes=high, memory_max_margin_bytes=hard, tasks_margin=tasks,
-                        cpu_quota_cores=quota, affinity_cpus=3, open_files_soft=1024)
-        assert not job('limits', stdout=json.dumps(expected) + '\n')
+                        cpu_quota_cores=quota, affinity_cpus=3, open_files_soft=1024,
+                        storage=dict.fromkeys(('root', 'work', 'home', 'runtime', 'temporary'), 'ok') | issues)
+        assert not job('limits', stdout=json.dumps(expected) + '\n', temp=temp)
 
     limits(150, 600, 1, 0.5)
     (leaf / 'memory.high').write_text('50')
@@ -260,10 +261,13 @@ if tool == 'journalctl':
     errors = dict(space='Low free space. Jobs require 10% free or 1 GiB, whichever is smaller.\n',
                   inodes='Low free inodes. Jobs require 10% free or 16384 inodes, whichever is smaller.\n',
                   unknown='Cannot measure available job storage.\n')
-    for path in ('/', '.', '/home/dev', '/run/user/1234', '/tmp', scratch):
+    for role, path in [('root', '/'), ('work', '.'), ('home', '/home/dev'), ('runtime', '/run/user/1234'),
+                       ('temporary', '/tmp'), ('temporary', scratch)]:
         for problem, detail in errors.items():
             pressure.write_text(f'{path}:{problem}')
-            assert not job('start', 'x', '--', 'true', temp=scratch if path == scratch else None, code=2, detail=detail)
+            temp = scratch if path == scratch else None
+            limits(None, None, None, None, temp=temp, **{role: problem})
+            assert not job('start', 'x', '--', 'true', temp=temp, code=2, detail=detail)
     assert not job('start', 'x', '--', 'env', 'TMPDIR=' + scratch, 'true', code=2, detail=errors['unknown'])
     for problem in ('small', 'dynamic'):
         pressure.write_text(f'.:{problem}')

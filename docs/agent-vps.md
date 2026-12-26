@@ -52,11 +52,16 @@ r=/usr/local/bin/starbay-outpost
 
 Run these separately and follow the [report checks](../.agents/skills/starbay-outpost/SKILL.md#pick-the-smallest-relevant-check). Match the extras to the table. For example, `agents/file:/usr/local/bin/outpost-job` must be present with no preserved, skipped or waiting flag before using that file. Full developer status can exit 10 because `user-manager/enable` needs root. Cross-check that row against the root report. Use the verified absolute path if the shell could resolve a different command.
 
-From a Git checkout, check the preview port and start a small job under a fresh name. The example checks unstaged changes for whitespace errors and conflict markers. Check project-specific runtimes in this shell before starting a build.
+From a Git checkout, check the preview port, project runtimes and [session limits](extensions.md#check-session-limits). If `storage` reports a problem, inspect the affected location. On a small VPS, check whether `/tmp` uses memory before unpacking a large archive.
 
 ```sh
 outpost-workspace --port 3000
 outpost-job limits
+```
+
+Choose a fresh name for each job. The example checks unstaged changes for whitespace errors and conflict markers.
+
+```sh
 outpost-job start checks --timeout 300 -- git diff --check
 ```
 

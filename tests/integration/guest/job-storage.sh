@@ -11,7 +11,7 @@ for resource in space inodes; do (
     trap 'umount -- "$scratch" && rmdir -- "$scratch"' EXIT
     runuser -u ituser -- python3 -ISB - "$scratch" "$resource" <<'PY'
 from pathlib import Path
-import os, subprocess, sys, time
+import json, os, subprocess, sys, time
 
 mount, resource = sys.argv[1:]
 directory = Path(mount) / 'private $HOME %i'
@@ -71,6 +71,11 @@ detail = failure('fill')
 assert detail.startswith('Low free ' + resource), detail
 assert not Path('/proc', (directory / 'writer').read_text()).exists()
 assert (directory / ('build' if resource == 'space' else '0')).is_file()
+rc, limits, error = job('limits', guarded=True)
+assert rc == 0 and not error
+expected = dict.fromkeys(('root', 'work', 'home', 'runtime', 'temporary'), 'ok')
+expected['temporary' if resource == 'space' else 'work'] = resource
+assert json.loads(limits)['storage'] == expected
 assert job('start', 'refuse', '--', 'true', guarded=True) == (2, '', detail)
 assert job('status', 'refuse') == (3, 'refuse missing', '')
 if resource == 'space':

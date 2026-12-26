@@ -111,19 +111,20 @@ def limits():
         result['open_files_soft'] = 'max' if files == resource.RLIM_INFINITY else files
     except OSError:
         result['open_files_soft'] = None
+    result['storage'] = {role: storage_problem((path,)) or 'ok' for role, path in storage_paths().items()}
     print(json.dumps(result))
 
 
-def storage_paths(command):
+def storage_paths(command=()):
     temporary = os.environ.get('TMPDIR')
     # Also cover the documented "env TMPDIR=... command" form.
-    if command[0] in ('env', '/usr/bin/env', '/bin/env'):
+    if command and command[0] in ('env', '/usr/bin/env', '/bin/env'):
         for arg in command[1:]:
             if '=' not in arg:
                 break
             if arg.startswith('TMPDIR='):
                 temporary = arg[7:]
-    return '/', '.', os.path.expanduser('~'), runtime, temporary or '/tmp'
+    return dict(root='/', work='.', home=os.path.expanduser('~'), runtime=runtime, temporary=temporary or '/tmp')
 
 
 def storage_problem(paths):
@@ -156,7 +157,7 @@ def supervise(command):
     PR_SET_CHILD_SUBREAPER = 36
     if ctypes.CDLL(None).prctl(PR_SET_CHILD_SUBREAPER, 1, 0, 0, 0):
         error('Cannot supervise job descendants.')
-    paths = storage_paths(command)
+    paths = storage_paths(command).values()
     with socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM) as manager:
         manager.connect(os.environ.pop('NOTIFY_SOCKET'))
         problem = storage_problem(paths)
@@ -205,7 +206,7 @@ def supervise(command):
 def start(name, seconds, args):
     if len(args) < 2 or args[0] != '--' or not args[1]:
         error(usage)
-    problem = storage_problem(storage_paths(args[1:]))
+    problem = storage_problem(storage_paths(args[1:]).values())
     if problem:
         error(job_errors[problem])
     # Keep agent slice limits. A login scope outside the user manager has no user slice to inherit.

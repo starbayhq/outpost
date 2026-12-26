@@ -77,7 +77,7 @@ Use `wait NAME` when the next step depends on success. It returns 0 only for `su
 
 ### Check session limits
 
-Run `outpost-job limits` as the developer before choosing build concurrency. It reads its own process limits and visible cgroup v2 hierarchy and prints a JSON object. It starts no job. Check [host memory and swap](operations.md#check-a-build-host) separately. A login shell and a managed job can have different restrictions.
+Run `outpost-job limits` as the developer before choosing build concurrency. It checks the job’s storage requirements and reads process limits and the visible cgroup v2 hierarchy. It prints a JSON object. It starts no job. Check [host memory and swap](operations.md#check-a-build-host) separately. A login shell and a managed job can have different restrictions.
 
 | Field | Meaning |
 | --- | --- |
@@ -87,8 +87,11 @@ Run `outpost-job limits` as the developer before choosing build concurrency. It 
 | `cpu_quota_cores` | Tightest CPU quota divided by its period. A value of 0.5 allows half a CPU on average |
 | `affinity_cpus` | Number of CPUs in this process’s affinity mask |
 | `open_files_soft` | This process’s soft file descriptor limit |
+| `storage` | Job guard result for `root`, `work`, `home`, `runtime` and `temporary` |
 
 Each margin subtracts usage at the same level as the limit, including sibling work there. Zero means at or beyond the limit. `"max"` means no finite limit was visible. `null` means unknown. Shared usage and reclaimable file cache can change immediately. These values do not reserve capacity or predict a safe worker count.
+
+Each storage result is `ok`, `space`, `inodes` or `unknown`. Only `ok` meets both reserves. Check from the intended working directory with the same temporary directory, for example `TMPDIR="$scratch" outpost-job limits`. A single mount can back several locations. Use `df -hT -- . "$HOME" "${TMPDIR:-/tmp}"` to check filesystem types. Large writes to `tmpfs` can consume the memory needed by a build.
 
 To measure inside an approved job, use `outpost-job start sample -- /usr/local/bin/outpost-job limits` with an unused name. Wait for success, read `outpost-job log sample` and release it with `outpost-job stop sample`. The result describes that job at the time it ran. A future job can have a different budget.
 
