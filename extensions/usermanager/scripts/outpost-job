@@ -16,12 +16,12 @@ usage = """Usage: outpost-job start NAME [--timeout SECONDS] [--memory-mib N] [-
        outpost-job wait NAME [--timeout SECONDS] [--expect-id ID] [--json]
        outpost-job status NAME [--expect-id ID] [--json]
        outpost-job log NAME [--expect-id ID]
-       outpost-job stop NAME"""
+       outpost-job stop NAME [--expect-id ID [--json]]"""
 name_pattern = r'[a-z0-9][a-z0-9-]{0,62}'
 id_pattern = r'[0-9a-f]{32}'
 all_jobs = 'outpost-job-*.service'
 properties = ('Id,LoadState,Transient,RuntimeDirectory,SyslogIdentifier,ActiveState,SubState,'
-              'Result,ExecMainCode,ExecMainStatus,StatusText')
+              'Result,ExecMainCode,ExecMainStatus,StatusText,InvocationID')
 metrics = 'ExecMainStartTimestampMonotonic,ExecMainExitTimestampMonotonic,MemoryPeak'
 json_command = None
 runtime = f'/run/user/{os.getuid()}'
@@ -47,6 +47,10 @@ def error(message, reason='error', **fields):
     sys.exit(2)
 
 
+class UnitError(ValueError):
+    """A safe diagnosis of a failed systemd request or invalid response."""
+
+
 def run(tool, *args, timeout=120, attempted_job_id=None):
     # Use the local user bus. Pass only PATH and an explicit TMPDIR to the unit.
     env = {'XDG_RUNTIME_DIR': runtime, 'PATH': os.environ['PATH'], 'LC_ALL': 'C.UTF-8'}
@@ -62,7 +66,7 @@ def run(tool, *args, timeout=120, attempted_job_id=None):
                   'start-unconfirmed', attempted_job_id=attempted_job_id)
         if tool == 'journalctl':
             error('Cannot read the user journal.')
-        error('Cannot complete the request. Check the systemd user manager.', 'manager')
+        raise UnitError('Cannot complete the request. Check the systemd user manager.', 'manager') from None
 
 
 def current_group():
@@ -400,15 +404,15 @@ def inspect(unit, timeout=120):
         return
     blocks = data.decode().rstrip('\n').split('\n\n')
     if unit != all_jobs and len(blocks) != 1:
-        error('Expected one unit.')
+        raise UnitError('Expected one unit.')
     for block in blocks:
         rows = block.split('\n')
         info = dict(row.split('=', 1) for row in rows)
         if len(info) != len(rows) or not required <= info.keys() <= allowed:
-            error('Invalid unit properties.')
+            raise UnitError('Invalid unit properties.')
         if unit != all_jobs and info['Id'] != unit:
-            error('Unit name mismatch.')
-        if info['LoadState'] == 'not-found':
+            raise UnitError('Unit name mismatch.')
+        if info['LoadState'] == 'not-found' and info['ActiveState'] == 'inactive':
             continue
         # Recognize our scratch setting without requesting descriptions or argv.
         match = re.fullmatch(rf'outpost-job-({name_pattern})\.service', info['Id'])
@@ -416,9 +420,9 @@ def inspect(unit, timeout=120):
         if not match or info['Transient'] != 'yes' or not scratch:
             if unit == all_jobs:
                 continue
-            error('Name belongs to another service.')
+            raise UnitError('Name belongs to another service.')
         if info['LoadState'] != 'loaded' or info['SyslogIdentifier'] != info['RuntimeDirectory']:
-            error('Invalid job identity.')
+            raise UnitError('Invalid job identity.')
         info['job_id'] = scratch[1]
         yield match[1], info
 
@@ -446,6 +450,48 @@ def observe(name, seconds, expected):
             return result, info
         time.sleep(min(delay, remaining))
         delay = min(5, delay * 2)
+
+
+def invocation_id(info):
+    invocation = info['InvocationID']
+    if not re.fullmatch(id_pattern, invocation) or not int(invocation, 16):
+        raise ValueError
+    return invocation
+
+
+def stop(name, result, info):
+    # The name can be reused between show and Stop. systemd retires this
+    # D-Bus object when the unit changes invocation, even on a restart.
+    invocation = invocation_id(info)
+    bus = ('busctl', '--allow-interactive-authorization=no', '--timeout=5s', 'call', 'org.freedesktop.systemd1')
+    reply = run(*bus, '/org/freedesktop/systemd1', 'org.freedesktop.systemd1.Manager',
+                'GetUnitByInvocationID', 'ay', '16', *map(str, bytes.fromhex(invocation)), timeout=6)
+    # systemd escapes a leading digit as _30 through _39. Reject name paths.
+    path = '/org/freedesktop/systemd1/unit/' + ('_3' if invocation[0].isdigit() else '') + invocation
+    if reply != f'o "{path}"\n'.encode():
+        raise ValueError
+    target = (*bus, path, 'org.freedesktop.systemd1.Unit')
+    reset = info['ActiveState'] == 'failed'
+    run(*target, *(['ResetFailed'] if reset else ['Stop', 's', 'replace']), timeout=6)
+    # Stop only queues a job. Confirm the old invocation is gone, and
+    # release a failure incurred during shutdown only on that invocation.
+    deadline = time.monotonic() + 5
+    while True:
+        current = next(inspect(info['Id'], timeout=2), None)
+        if not current or current[1]['ActiveState'] == 'inactive':
+            break
+        _, row = current
+        if row['job_id'] != info['job_id'] and invocation_id(row) != invocation:
+            break
+        if row['InvocationID'] != invocation or row['job_id'] != info['job_id'] or time.monotonic() >= deadline:
+            raise ValueError
+        if row['ActiveState'] == 'failed' and not reset:
+            run(*target, 'ResetFailed', timeout=6)
+            reset = True
+        time.sleep(.1)
+    if json_command:
+        report(0, name=name, job_id=info['job_id'], state='stopped', previous_state=result)
+    print(name, 'stopped')
 
 
 def memory_limit(value):
@@ -487,7 +533,7 @@ def main(args):
         error(usage)
     action, name, *args = args
     seconds, memory, expected = None, 0, None
-    while action in ('start', 'wait', 'status', 'log') and args and args[0] != '--':
+    while action in ('start', 'wait', 'status', 'log', 'stop') and args and args[0] != '--':
         option, *args = args
         if option == '--json' and action != 'log' and not json_command:
             json_command = action
@@ -509,7 +555,7 @@ def main(args):
             error(usage)
     if action == 'start':
         return start(name, seconds or '86400', memory, args)
-    if action not in ('status', 'wait', 'log', 'stop') or args:
+    if action not in ('status', 'wait', 'log', 'stop') or args or (action == 'stop' and json_command and not expected):
         error(usage)
     result, info = observe(name, int(seconds or 30) if action == 'wait' else 0, expected)
     if action in ('status', 'wait'):
@@ -524,10 +570,10 @@ def main(args):
             print(message, file=sys.stderr)
         sys.exit(code)
     if action == 'stop':
-        verb = 'reset-failed' if info['ActiveState'] == 'failed' else 'stop'
-        run('systemctl', '--no-ask-password', verb, info['Id'])
-        print(name, 'stopped')
-        return
+        try:
+            return stop(name, result, info)
+        except (KeyError, ValueError):
+            error('Cannot confirm stop. Check status with the original job ID before retrying.', 'stop-unconfirmed')
     data = run('journalctl', '--quiet', '--no-pager', '--lines=100', '--output=cat',
                '_TRANSPORT=stdout', f'_UID={os.getuid()}', 'SYSLOG_IDENTIFIER=' + info['SyslogIdentifier'])
     text = data[-65536:].decode(errors='ignore')
@@ -536,5 +582,7 @@ def main(args):
 
 try:
     main(sys.argv[1:])
+except UnitError as exc:
+    error(*exc.args)
 except (KeyError, ValueError):
     error('Check PATH and systemd unit properties.')

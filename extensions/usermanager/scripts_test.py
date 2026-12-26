@@ -97,6 +97,8 @@ with TemporaryDirectory() as tmp:
 import os, resource, time
 from pathlib import Path
 time.monotonic_ns = lambda: 9_876_543_210
+if Path('fail').read_text() == 'delayed':
+    time.monotonic = lambda: 10 if Path('expired').exists() else 0
 def affinity(pid):
     if Path('no-affinity').exists():
         raise OSError('private diagnostic')
@@ -140,20 +142,35 @@ else:
 with open('calls', 'a') as log:
     print(json.dumps([tool, *sys.argv[1:]]), file=log)
 fail = Path('fail').read_text()
-if fail == tool or (tool == 'systemctl' and fail == sys.argv[3]):
+if fail == tool or (tool == 'systemctl' and fail == sys.argv[3]) or (tool == 'busctl' and fail == sys.argv[8]):
     print('private diagnostic', file=sys.stderr)
     sys.exit(1)
 if tool == 'systemd-run':
     print('private output')
 if tool == 'systemctl' and 'show' in sys.argv:
+    if 'Stop' in Path('calls').read_text():
+        if fail == 'confirmation':
+            sys.exit(1)
+        if fail == 'delayed':
+            Path('expired').touch()
     sys.stdout.buffer.write(Path('units').read_bytes())
     if Path('next').exists():
         Path('next').replace('units')
+    elif Path('after').exists():
+        Path('after').replace('units')
+if tool == 'busctl' and sys.argv[8] == 'GetUnitByInvocationID':
+    invocation = bytes(map(int, sys.argv[11:])).hex()
+    key = ('_3' if invocation[0].isdigit() else '') + invocation
+    if fail == 'path':
+        key = 'private_2eservice'
+    print(f'o "/org/freedesktop/systemd1/unit/{key}"')
+if tool == 'busctl' and sys.argv[8] == 'Stop':
+    print('o "/org/freedesktop/systemd1/job/42"')
 if tool == 'journalctl':
     sys.stdout.buffer.write(Path('output').read_bytes())
 ''')
     fake.chmod(0o700)
-    for tool in ('systemd-run', 'systemctl', 'journalctl'):
+    for tool in ('systemd-run', 'systemctl', 'journalctl', 'busctl'):
         (Path(tmp) / tool).symlink_to(fake)
 
     def job(*args, code=0, stdout='', units='', fail='', uid=1234, euid=1234, detail=None, temp=None):
@@ -187,7 +204,7 @@ if tool == 'journalctl':
                    '       outpost-job check --memory-mib N [--json]\n'
                    '       outpost-job wait NAME [--timeout SECONDS] [--expect-id ID] [--json]\n'
                    '       outpost-job status NAME [--expect-id ID] [--json]\n'
-                   '       outpost-job log NAME [--expect-id ID]\n       outpost-job stop NAME\n')
+                   '       outpost-job log NAME [--expect-id ID]\n       outpost-job stop NAME [--expect-id ID [--json]]\n')
     assert not job('limits', uid=0, code=2)
     assert not job('limits', 'checks', code=2)
     # The leaf has no CPU controller. Sibling work counts against the parent.
@@ -369,14 +386,15 @@ if tool == 'journalctl':
     assert not job('wait', 'x', '--', 'true', code=2)
     for bad in ((), ('list', 'x'), ('stop', 'x', 'y'), ('restart', 'x'), ('--guard', 'true'), ('start', 'x'),
                 ('start', 'x', 'true'), ('start', 'x', '--'), ('start', 'x', '--', ''),
-                ('start', 'x', '--expect-id', 'a' * 32, '--', 'true'), ('stop', 'x', '--expect-id', 'a' * 32),
-                ('log', 'x', '--json'), ('stop', 'x', '--json'), ('status', 'x', '--timeout', '1')):
+                ('start', 'x', '--expect-id', 'a' * 32, '--', 'true'), ('stop', 'x', '--timeout', '1'),
+                ('log', 'x', '--json'), ('status', 'x', '--timeout', '1')):
         assert not job(*bad, code=2)
-    for action in ('status', 'wait', 'log'):
+    assert structured('stop', 'x', '--json', code=2) == (dict(failure=dict(reason='error')), [])
+    for action in ('status', 'wait', 'log', 'stop'):
         for bad in ([], [''], ['x' * 32], ['A' * 32], ['0' * 31], ['0' * 33], ['0' * 32 + '\n'],
                     ['0' * 32, '--expect-id', '0' * 32]):
             assert not job(action, 'checks', '--expect-id', *bad, code=2)
-    for action in ('status', 'wait', 'start'):
+    for action in ('status', 'wait', 'start', 'stop'):
         assert structured(action, 'checks', '--json', '--json', code=2) == (dict(failure=dict(reason='error')), [])
 
     literal = ['./program', 'a b', '', '$HOME', '$$', '%n', '*', '$(touch escaped)', 'a\nb', '--unit=other',
@@ -449,20 +467,23 @@ if tool == 'journalctl':
     assert not job('start', 'checks', '--', 'true', code=2)
 
     show = ['systemctl', '--user', '--no-pager', 'show', '--all',
-            '--property=Id,LoadState,Transient,RuntimeDirectory,SyslogIdentifier,ActiveState,SubState,Result,ExecMainCode,ExecMainStatus,StatusText']
+            '--property=Id,LoadState,Transient,RuntimeDirectory,SyslogIdentifier,ActiveState,SubState,Result,ExecMainCode,ExecMainStatus,StatusText,InvocationID']
     exact = [show + [unit]]
     listing = [show + ['outpost-job-*.service']]
+    invocation = '23' * 16
 
     def reply(name='checks', **changes):
         fields = dict(Result='success', ExecMainCode='0', ExecMainStatus='0', Id=f'outpost-job-{name}.service',
                       LoadState='loaded', RuntimeDirectory=directory, Transient='yes',
-                      SyslogIdentifier=directory, ActiveState='active', SubState='running', StatusText='')
+                      SyslogIdentifier=directory, ActiveState='active', SubState='running', StatusText='', InvocationID=invocation)
         fields.update(changes)
         return ''.join(f'{k}={v}\n' for k, v in fields.items())
 
     done = dict(SubState='exited', ExecMainCode='1')
     failed = dict(ActiveState='failed', SubState='failed', Result='exit-code', ExecMainCode='1', ExecMainStatus='7')
     expired = dict(failed, Result='timeout')
+    absent = dict(LoadState='not-found', ActiveState='inactive', SubState='dead', InvocationID='')
+    missing = reply(**absent)
     for state, fields, code in [('running', {}, 0), ('succeeded', done, 0),
                                 ('timeout', expired, 1), ('starting', dict(ActiveState='activating'), 0),
                                 ('stopping', dict(ActiveState='deactivating'), 0)]:
@@ -486,7 +507,7 @@ if tool == 'journalctl':
     assert len(polls) > 1 and polls == exact * len(polls)
     for changes, code, out, err in [
             (done, 0, 'checks succeeded\n', ''),
-            (dict(LoadState='not-found'), 3, 'checks missing\n', ''),
+            (absent, 3, 'checks missing\n', ''),
             (dict(done, RuntimeDirectory='outpost-job-' + '1' * 32, SyslogIdentifier='outpost-job-' + '1' * 32),
              2, '', 'Job name was reused while waiting. Check outpost-job list.\n')]:
         (work / 'next').write_text(reply(**changes))
@@ -497,16 +518,12 @@ if tool == 'journalctl':
                        reply('unrelated', Id='other.service')])
     assert job('list', units=units, stdout='checks running\nold succeeded\nbroken failed\nlong timeout\n') == listing
     for action in ('status', 'wait', 'log', 'stop'):
-        assert job(action, 'checks', units=reply(LoadState='not-found'), code=3, stdout='checks missing\n') == exact
+        assert job(action, 'checks', units=missing, code=3, stdout='checks missing\n') == exact
         assert job(action, 'checks', fail='systemctl', code=2) == exact
         for bad in ('', 'invalid\n', reply(Transient='no'), reply(RuntimeDirectory='private'), reply(SyslogIdentifier='outpost-job-' + '0' * 32),
-                    reply('alias'), reply(SyslogIdentifier='*'), reply(LoadState='masked'),
+                    reply('alias'), reply(SyslogIdentifier='*'), reply(LoadState='masked'), reply(LoadState='not-found'),
                     reply() + 'Id=other.service\n', reply() + '\n' + reply(), reply(ActiveState='unknown')):
             assert job(action, 'checks', units=bad, code=2) == exact
-    for fields, verb in [({}, 'stop'), (done, 'stop'), (failed, 'reset-failed'), (expired, 'reset-failed')]:
-        expected = exact + [['systemctl', '--user', '--no-ask-password', verb, unit]]
-        assert job('stop', 'checks', units=reply(**fields), stdout='checks stopped\n') == expected
-        assert job('stop', 'checks', units=reply(**fields), code=2, fail=verb) == expected
     journal = ['journalctl', '--user', '--quiet', '--no-pager', '--lines=100', '--output=cat',
                '_TRANSPORT=stdout', '_UID=1234', 'SYSLOG_IDENTIFIER=' + directory]
     (work / 'output').write_bytes(b'private' + b'a' * 65534 + b'\x1b\n')
@@ -519,18 +536,54 @@ if tool == 'journalctl':
     other_id = 'b' * 32
     other = dict(RuntimeDirectory='outpost-job-' + other_id, SyslogIdentifier='outpost-job-' + other_id)
     assert job('log', 'checks', *guard_id, units=reply(), stdout='a' * 65534 + '?\n') == exact + [journal]
-    for action in ('status', 'wait', 'log'):
+    for action in ('status', 'wait', 'log', 'stop'):
         assert job(action, 'checks', *guard_id, units=reply(**other), code=2,
                    detail='Job ID mismatch. Check outpost-job list.\n') == exact
     query = show[:-1] + [show[-1] + ',ExecMainStartTimestampMonotonic,ExecMainExitTimestampMonotonic,MemoryPeak']
     single, many = [query + [unit]], [query + ['outpost-job-*.service']]
     mismatch = dict(failure=dict(reason='id-mismatch'))
-    for action in ('status', 'wait'):
+    for action in ('status', 'wait', 'stop'):
         assert structured(action, 'checks', '--json', *guard_id, units=reply(**other), code=2) == (mismatch, single)
-        assert structured(action, 'checks', *guard_id, '--json', units=reply(LoadState='not-found'), code=3) == (
+        assert structured(action, 'checks', *guard_id, '--json', units=missing, code=3) == (
             dict(name='checks', job_id=None, state='missing'), single)
     (work / 'next').write_text(reply(**done, **other))
     assert structured('wait', 'checks', '--json', *guard_id, units=reply(), code=2) == (mismatch, single * 2)
+
+    # Only the invocation-specific object may be stopped or reset. Losing
+    # that object to a concurrent stop must never trigger a name-based retry.
+    bus = ['busctl', '--user', '--allow-interactive-authorization=no', '--timeout=5s', 'call', 'org.freedesktop.systemd1']
+    lookup = bus + ['/org/freedesktop/systemd1', 'org.freedesktop.systemd1.Manager', 'GetUnitByInvocationID',
+                    'ay', '16', *map(str, bytes.fromhex(invocation))]
+    target = bus + ['/org/freedesktop/systemd1/unit/_3' + invocation, 'org.freedesktop.systemd1.Unit']
+    stop, reset = target + ['Stop', 's', 'replace'], target + ['ResetFailed']
+    cancel = ('stop', 'checks', *guard_id, '--json')
+    stopped = dict(name='checks', job_id=job_id, state='stopped', previous_state='running')
+    uncertain = dict(failure=dict(reason='stop-unconfirmed'))
+    for fields, method, previous in [({}, stop, 'running'), (done, stop, 'succeeded'),
+                                     (failed, reset, 'failed'), (expired, reset, 'timeout')]:
+        (work / 'next').write_text(missing)
+        expected = [lookup, method]
+        assert structured(*cancel, units=reply(**fields)) == (dict(stopped, previous_state=previous), single + expected + single)
+        assert structured(*cancel, units=reply(**fields), fail=method[8], code=2) == (uncertain, single + expected)
+    for malformed in ('', '0' * 32, 'a' * 31, 'private', 'A' * 32):
+        assert structured(*cancel, units=reply(InvocationID=malformed), code=2) == (uncertain, single)
+    for problem in ('path', 'busctl'):
+        assert structured(*cancel, units=reply(), fail=problem, code=2) == (uncertain, single + [lookup])
+    for problem, outcome in [('confirmation', missing), ('', 'private\n'), ('', reply(LoadState='not-found')),
+                             ('', reply(**other, InvocationID='')), ('delayed', reply(ActiveState='deactivating'))]:
+        (work / 'next').write_text(outcome)
+        assert structured(*cancel, units=reply(), fail=problem, code=2) == (uncertain, single + [lookup, stop] + single)
+    (work / 'next').write_text(reply(**other, InvocationID='c' * 32))
+    assert structured(*cancel, units=reply()) == (stopped, single + [lookup, stop] + single)
+    (work / 'next').write_text(reply(**failed))
+    (work / 'after').write_text(missing)
+    assert structured(*cancel, units=reply()) == (stopped, single + [lookup, stop] + single + [reset] + single)
+    (work / 'next').write_text(reply(ActiveState='deactivating'))
+    (work / 'after').write_text(missing)
+    assert job('stop', 'checks', units=reply(), stdout='checks stopped\n') == exact + [lookup, stop] + exact * 2
+    (work / 'next').write_text(missing)
+    calls_by_id = job('stop', 'checks', *guard_id, units=reply(InvocationID='a' * 32), stdout='checks stopped\n')
+    assert calls_by_id[2][6] == '/org/freedesktop/systemd1/unit/' + 'a' * 32
 
     live = dict(ExecMainStartTimestampMonotonic='1234000', ExecMainExitTimestampMonotonic='0', MemoryPeak='4194304')
     finished = dict(live, ExecMainExitTimestampMonotonic='1357999')
