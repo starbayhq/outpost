@@ -11,7 +11,7 @@ go -C examples/webapp run -mod=readonly . operations webapp/echo
 
 ## Author guide
 
-Start from the [personal starter](../examples/personal/README.md#copy-and-test-locally) for a private server build. To reuse a component across builds, see [Extensions](extensions.md) and the [Discourse example](../examples/discourse/README.md).
+Start from the [personal starter](../examples/personal/README.md#copy-and-test-locally) for a private server build. Reuse components or resources from [extensions](extensions.md), optional Go packages compiled into your binary. The [Discourse example](../examples/discourse/README.md) combines three.
 
 1. For a new module, put an empty directory beside a reviewed checkout named `starbay-outpost`. Run these commands from the new directory.
 
@@ -98,7 +98,7 @@ For arm64 use `GOARCH=arm64` and pass `--allow-experimental-platform` to the ins
 
 Use [install-custom.sh](../packaging/install-custom.sh) for an Outpost binary you built from reviewed source. Start on a fresh Ubuntu Server 26.04 machine. Each install or update requires your approval. Record the revisions and the SHA-256 from your build computer, for example with `shasum -a 256 webapp-outpost`. Verify the destination and any required [machine claim](#bind-a-build-to-a-machine) before transferring anything. Copy the binary and the reviewed installer to a root-only staging directory on the server. Verify the installer against your checkout.
 
-As root in that directory, set `digest` to the 64 lowercase hex digits from the build computer. Use the command name compiled into your binary. Choose an unused path on first install. The installer refuses stock launchers, existing commands and unrecorded files. Keep Outpost idle during installation, especially before the first apply creates the operation lock.
+As root in that directory, set `digest` to the 64 lowercase hex digits from the build computer. Use the command name compiled into your binary. Choose an unused path on first install. The installer reserves managed launcher names, including `outpost-job`, `outpost-browser`, `outpost-desktop`, `outpost-workspace` and `outpost-checkpoint`, and refuses stock launchers, existing commands and unrecorded files. Keep Outpost idle during installation, especially before the first apply creates the operation lock.
 
 ```sh
 bash ./install-custom.sh webapp-outpost "$digest" < ./webapp-outpost
@@ -183,7 +183,7 @@ The example owns a oneshot `webapp.service` with `StandardInput=null` and `ExecS
 | `testsupport.FreshCloud()` | Start with a simulated root-only Ubuntu host, a synthetic SSH key and no Outpost configuration. The [coding box test](../examples/personal/machines_test.go) exercises creation of `dev` on both builds and verifies the next plan and status. The account lookup and the simulated `/etc/passwd` both reflect the new account. |
 | `testsupport.New()`, `testsupport.Ubuntu()`, `testsupport.Workbench()`, `testsupport.Run(...)`, `testsupport.RunForMachine(...)` | Construct a fake host and run the CLI with or without a machine claim. |
 
-Declare each fixed destination once, even across components and guards. Outpost checks declared root files, links, tool launchers for both architectures, script bodies and probes. A custom resource can expose `FilePaths() []string` for fixed destinations. The check cannot infer dynamic writes or developer home paths. Pass the apply context through custom resources. Hiding an owned file inside an opaque resource prevents the engine from approving replacement. Use the built-in guards or validated files for those updates.
+Declare each fixed destination once, even across components and guards. Keep the running executable and the configuration file out of the declared paths. Outpost checks declared root files, links, tool launchers for both architectures, script bodies and probes. A custom resource can expose `FilePaths() []string` for fixed destinations. The check cannot infer dynamic writes or developer home paths. Pass the apply context through custom resources. Hiding an owned file inside an opaque resource prevents the engine from approving replacement. Use the built-in guards or validated files for those updates.
 
 For validation, declare an earlier `OwnedFile` with the same content and mode at a staging path. Pass `outpost.Validation{Candidate: staged, Command: []string{"/usr/bin/dash", "-n", staged}, Summary: "Check shell syntax"}` to `ValidatedOwnedFile`. The optional `Before` check receives read-only facts at apply. The fixed root command has one minute. A failure leaves the live file untouched and the candidate available for inspection.
 

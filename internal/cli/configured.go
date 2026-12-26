@@ -28,8 +28,8 @@ func runConfiguredCommand(
 		facts = system.ReportFacts(s)
 	}
 	review := o.command == "plan" && o.json && facts.Euid() == 0
-	cfg, file, err := loadConfig(facts, o, len(declared.scripts) != 0 || review)
-	trusted := file != ""
+	cfg, files, err := loadConfig(facts, o, len(declared.scripts) != 0 || review)
+	trusted := files.config != ""
 	if ctx.Err() != nil {
 		return 0, ctx.Err()
 	}
@@ -41,12 +41,12 @@ func runConfiguredCommand(
 		if err := o.machine.check(facts); err != nil {
 			return err
 		}
-		current, path, err := loadConfig(facts, o, false)
+		current, checked, err := loadConfig(facts, o, false)
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
-		if err == nil && (current != cfg || path != file) {
-			return errors.New("configuration changed before execution")
+		if err == nil && (current != cfg || checked != files) {
+			return errors.New("executable or configuration changed before execution")
 		}
 		return err
 	}
@@ -72,13 +72,13 @@ func runConfiguredCommand(
 	if err != nil {
 		return 0, err
 	}
-	// --config or a symlink can select a file that an extension also declares.
-	path := file
+	// Plain reports can still inspect resources when the binary cannot be verified.
 	if !trusted {
-		path, err = facts.Resolve(cmp.Or(o.config, paths.Config))
+		files.config, err = facts.Resolve(cmp.Or(o.config, paths.Config))
+		files.binary, _ = facts.Executable()
 	}
 	if err == nil {
-		err = resources.CheckDestinations(selected.components, path)
+		err = resources.CheckDestinations(selected.components, files.config, files.binary)
 	}
 	if err != nil {
 		return 0, usage(err.Error())
@@ -133,7 +133,7 @@ func runConfiguredCommand(
 		if o.filesOnly {
 			return 0, w.Text("File-only apply complete. Verify with plan and status.")
 		}
-		// Changes to core or an extension leave the first login as it was.
+		// Changes to core or a custom component leave the first login as it was.
 		verifyLogin := access && (cfg.CreateDeveloper || cfg.SSH || cfg.Firewall)
 		if setup && !o.compact {
 			return 0, w.Text(nextSteps(cfg, verifyLogin))
@@ -210,50 +210,51 @@ func nextSteps(cfg config.Config, verifyLogin bool) string {
 	return steps
 }
 
-// loadConfig returns the resolved path it read if that file and the executable passed the
-// trust checks, or an empty path. Mutations require both. Read-only commands may still
-// inspect resources with probes disabled.
-func loadConfig(s system.Facts, o options, probes bool) (config.Config, string, error) {
+type inputPaths struct{ config, binary string }
+
+// loadConfig returns both resolved paths only when both passed the trust checks.
+// Mutations require both. Read-only commands may still inspect with probes disabled.
+func loadConfig(s system.Facts, o options, probes bool) (config.Config, inputPaths, error) {
 	host := platform.Inspect(s)
 	mutation := o.writesUnderLock() || o.command == "secret"
 	if mutation {
 		if err := host.RequireMutation(o.experimental); err != nil {
-			return config.Config{}, "", err
+			return config.Config{}, inputPaths{}, err
 		}
 		if s.Euid() != 0 {
-			return config.Config{}, "",
+			return config.Config{}, inputPaths{},
 				errors.New(o.command + " requires the root administration session")
 		}
 	} else if !host.Supported(o.experimental) {
-		return config.Config{}, "", apperr.New(apperr.Unsupported, platform.UnsupportedHint)
+		return config.Config{}, inputPaths{}, apperr.New(apperr.Unsupported, platform.UnsupportedHint)
 	}
 
 	path := cmp.Or(o.config, paths.Config)
 	unreadable := "Cannot read the configuration. " +
 		"Run " + paths.Command + " init or choose a readable --config path."
-	trusted := ""
+	var trusted inputPaths
 	if mutation || probes {
 		exe, exeErr := trust.Running(s)
 		file, fileErr := trust.Check(s, path)
 		switch {
 		case exeErr == nil && fileErr == nil && exe.Trusted && file.Trusted:
-			path, trusted = file.Path, file.Path
+			path, trusted = file.Path, inputPaths{file.Path, exe.Path}
 		case mutation && (exeErr != nil || !exe.Trusted):
-			return config.Config{}, "", errors.New(o.command +
+			return config.Config{}, inputPaths{}, errors.New(o.command +
 				" requires an installed executable under trusted root-owned directories")
 		case mutation && fileErr != nil:
-			return config.Config{}, "", usage(unreadable)
+			return config.Config{}, inputPaths{}, usage(unreadable)
 		case mutation:
-			return config.Config{}, "", errors.New("untrusted configuration: " + file.Reason)
+			return config.Config{}, inputPaths{}, errors.New("untrusted configuration: " + file.Reason)
 		}
 	}
 	data, err := s.ReadFile(path)
 	if err != nil {
-		return config.Config{}, "", usage(unreadable)
+		return config.Config{}, inputPaths{}, usage(unreadable)
 	}
 	cfg, err := config.Parse(data)
 	if err != nil {
-		return cfg, "", usage(err.Error())
+		return cfg, inputPaths{}, usage(err.Error())
 	}
 	return cfg, trusted, nil
 }

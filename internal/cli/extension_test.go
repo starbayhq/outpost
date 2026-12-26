@@ -240,6 +240,20 @@ func TestConfiguredScriptCatalog(t *testing.T) {
 	}
 }
 
+func TestRunningExecutableIsReserved(t *testing.T) {
+	const target = "/usr/local/bin/custom-build"
+	factory := component(outpost.Unless(outpost.OwnedFile(target, "replacement", 0755), outpost.NeedsRoot))
+	for _, args := range [][]string{{"plan"}, {"plan", "--json"}, {"status"}, {"apply", "--yes"}} {
+		f := testsupport.Workbench()
+		f.Binary = target
+		f.File(target, "installed", 0, 0755)
+		out, diag := scriptCLI(t, f, factory, 2, args...)
+		if !strings.Contains(out+diag, "declares "+target+", which Outpost manages itself") || len(f.Mutations()) != 0 {
+			t.Fatalf("%v: out=%q, diag=%q, writes=%v", args, out, diag, f.Mutations())
+		}
+	}
+}
+
 // The configuration can also be selected with --config or through a link.
 func TestSelectedConfigurationIsReserved(t *testing.T) {
 	const target = "/etc/example/outpost.toml"

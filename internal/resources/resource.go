@@ -27,13 +27,13 @@ type Resource interface {
 }
 
 // CheckDestinations rejects overlapping file declarations and Outpost's own state, even behind guards.
-// Guard results can change between inspections. Config is the resolved configuration path in use.
-func CheckDestinations(components []Component, config string) error {
+// Guard results can change between inspections. Reserve the active configuration and executable too.
+func CheckDestinations(components []Component, reserved ...string) error {
 	owners := make(map[string]string)
 	for _, c := range components {
 		for _, r := range c.Resources {
 			for _, path := range filePaths(r) {
-				if path == config || path == paths.Config || path == paths.ApplyLock ||
+				if slices.Contains(reserved, path) || path == paths.Config || path == paths.ApplyLock ||
 					strings.HasPrefix(path, paths.StateDir+"/last-") || strings.HasPrefix(path, paths.Logs+"/") {
 					return fmt.Errorf("%s declares %s, which Outpost manages itself", r.ID(), path)
 				}
