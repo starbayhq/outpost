@@ -2,7 +2,6 @@ package t3code
 
 import (
 	"crypto/sha256"
-	_ "embed"
 	"encoding/json"
 	"fmt"
 	"slices"
@@ -12,9 +11,6 @@ import (
 	"github.com/starbayhq/outpost"
 	"github.com/starbayhq/outpost/testsupport"
 )
-
-//go:embed testdata/editor.service
-var editorUnit string
 
 func TestServiceCatalog(t *testing.T) {
 	for _, name := range []string{"", "../editor", "-editor", "editor.service", "a b", "a\nb", strings.Repeat("a", 64)} {

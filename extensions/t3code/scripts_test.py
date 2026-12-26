@@ -6,7 +6,7 @@ import subprocess
 from tempfile import TemporaryDirectory
 
 here = Path(__file__).parent
-unit = (here / "testdata/editor.service").read_bytes()
+unit = (here / "editor.service").read_bytes()
 prefix = f"#!/bin/bash\nunit=editor.service\ndigest={sha256(unit).hexdigest()}\n"
 common = prefix + (here / "scripts/service.sh").read_text()
 actions = common + (here / "scripts/manage.sh").read_text()
@@ -110,7 +110,7 @@ esac
         return calls
 
     run("probe", 1)
-    file.symlink_to(here.resolve() / "testdata/editor.service")
+    file.symlink_to(here.resolve() / "editor.service")
     run("probe", 2)
     file.unlink()
     file.write_bytes(unit + b"# changed\n")

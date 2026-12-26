@@ -16,6 +16,16 @@ var files embed.FS
 
 var text = outpost.EmbeddedText(files)
 
+//go:embed editor.service
+var editorUnit string
+
+// Component enables the standard loopback service on Linux amd64 after user-manager.
+func Component(cfg outpost.Config) outpost.Component {
+	c := Service(cfg, "outpost-t3code", editorUnit)
+	c.Resources = append([]outpost.Resource{outpost.AptPackages("iproute2")}, c.Resources...)
+	return c
+}
+
 // CLI seeds an absent launcher. The build chooses how to run and update it.
 func CLI() outpost.Script {
 	return outpost.Script{Name: "cli", Kind: "setup", As: "developer", Timeout: 15 * time.Minute,
