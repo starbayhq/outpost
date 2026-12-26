@@ -5,7 +5,7 @@ here=$(cd -- "$(dirname -- "$0")" && pwd -P)
 # shellcheck source=tests/integration/lib.sh
 source "$here/lib.sh"
 usage() {
-    echo 'Usage: run.sh --arch amd64|arm64 [--allow-experimental-platform] --release-dir DIR --expect-binary-sha256 HEX [--dry-run] [all|fresh|existing|refusals|platform]'
+    echo 'Usage: run.sh --arch amd64|arm64 [--allow-experimental-platform] --release-dir DIR --expect-binary-sha256 HEX [--dry-run] [all|fresh|existing|refusals|platform|agents]'
 }
 arch=amd64 dist='' expected='' selected=all opt_in=false dry=false
 while (($#)); do
@@ -21,7 +21,7 @@ while (($#)); do
         --allow-experimental-platform) opt_in=true ;;
         --dry-run) dry=true ;;
         --help|-h) usage; exit 0 ;;
-        all|fresh|existing|refusals|platform) selected=$1; [[ $# == 1 ]] || { usage >&2; exit 2; } ;;
+        all|fresh|existing|refusals|platform|agents) selected=$1; [[ $# == 1 ]] || { usage >&2; exit 2; } ;;
         *) usage >&2; exit 2 ;;
     esac
     shift
@@ -47,6 +47,7 @@ case $selected in
     existing) cases=(07-preserve 08-developer-writes) ;;
     refusals) cases=(09-lock-conflict) ;;
     platform) cases=(10-platform); image=noble ;;
+    agents) cases=(11-agents) ;;
 esac
 for id in "${cases[@]}"; do [[ -f $here/scenarios/$id.sh ]]; done
 printf '%s on ubuntu:%s (%s): %s\n' "$selected" "$image" "$arch" "${cases[*]}"
@@ -89,6 +90,14 @@ suite_sum=$(shasum -a 256 "$work/suite.tgz" | cut -d' ' -f1)
 stage=/var/lib/outpost-it
 machine_exec "$name" ituser mkdir -m 0700 -- /home/ituser/inbox
 machine_push "$name" "$work/suite.tgz" "$dist/$archive" inbox/
+if [[ $selected == agents ]]; then
+    machine_push "$name" "$here/../../extensions/usermanager/scripts/outpost-job" \
+        "$here/../../extensions/browser/scripts/outpost-browser" \
+        "$here/../../extensions/browser/scripts/outpost-desktop" \
+        "$here/../../extensions/workspace/scripts/outpost-workspace" \
+        "$here/../../extensions/workspace/scripts/outpost-checkpoint" \
+        "$here/../../extensions/workspace/checkpoint_test.py" inbox/
+fi
 machine_exec "$name" root bash -ceu '
     install -d -m 0755 -- "$1"
     cd "$1"

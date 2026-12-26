@@ -53,6 +53,7 @@ Before any guest test that downloads Rex, review [Superlogical’s terms](https:
 | | 08 developer writes | Home writes work without root's override rights; a linked `.bashrc` gets guidance |
 | `refusals` | 09 lock and conflict | A held lock exits 4; a missing account with creation off exits 1 |
 | `platform` | 10 unsupported | On Ubuntu 24.04, `version` works. The installer and the five commands under test (`doctor`, `plan`, `status`, `init` and `apply`) exit 3 |
+| `agents` | 11 agent tools | Opt in separately for jobs, storage and inode pressure, worktree and listener evidence, Git recovery, concurrent WebKit checks, separate desktop pointers and a private viewer socket |
 
 Local guests have limits. OrbStack guests share the host kernel; they are not full virtual machines or cloud servers. On Apple Silicon, amd64 guests run translated and their `tar` cannot unpack archives, so `fresh` and `existing` stop at an archive check. Use a disposable full amd64 VM for those cases if the archive check fails. Arm64 runs natively but is an experimental platform.
 
@@ -70,13 +71,14 @@ The unit job also runs the CLI tests with the command name `ops-outpost`. The ex
 
 CI checks formatting, vets the host and both Linux targets, runs Go tests on Ubuntu and macOS and builds static Linux binaries for amd64 and arm64. It vets and tests all three examples, copying the personal starter and Discourse outside the checkout first. It also builds the web app and Discourse examples. On Linux, CI runs all extension fixtures and the synthetic release controls, and verifies the approved artwork against [its checksums](../branding/SHA256SUMS). Use `bash tests/check.sh` for the local offline checks.
 
-CI verifies the ShellCheck 0.12.0 archive against a pinned SHA-256 before running `tests/shellcheck.sh`. The same script checks tracked and non-ignored untracked `*.sh` files and extension files with shell shebangs, including extensionless probes. Use the same version locally to match CI on commands quoted for execution inside a guest. The offline checks print a skip when ShellCheck or the Git checkout is unavailable. Guest integration tests, production archives and the size count run separately.
+CI verifies the ShellCheck 0.12.0 archive against a pinned SHA-256 before running `tests/shellcheck.sh`. The same script checks tracked and non-ignored untracked `*.sh` files and files under `extensions/` with shell shebangs, including probes without a filename suffix. Use the same version locally to match CI on commands quoted for execution inside a guest. The offline checks print a skip when ShellCheck or the Git checkout is unavailable. Guest integration tests, production archives and the size count run separately.
 
 Use the following command for the raw physical count, including new untracked Go files. It includes `outpost.go` and the release builder, and filters out Go tests, the example modules and the named test-helper directories. Report the raw count and identify each subtraction for the comparable product count. [Counting rule](../CONTRIBUTING.md#run-the-checks)
 
 ```sh
 git ls-files -co --exclude-standard '*.go' | grep -v '_test\.go$' \
-  | grep -Ev '^(examples|testsupport|internal/system/systemtest)/' | xargs cat | wc -l
+  | grep -Ev '^(examples|testsupport|internal/system/systemtest)/' \
+  | while IFS= read -r file; do if test -f "$file"; then cat "$file"; fi; done | wc -l
 ```
 
 Report product additions, removals and net change per named requirement. Attribute each changed line once so the piece totals match the comparable product delta. Count examples and fixtures separately, and exclude embedded seeds, pin data and test helpers from the product measurement. Explain any variance greater than 20% against a piece or total estimate, and explain any growth against a zero estimate. Every non-test line needs a named requirement. The maintainer rejects unnecessary code at any size. [Decision log](decisions.md#compiled-scripts-and-line-accounting)

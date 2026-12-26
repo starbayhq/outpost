@@ -1,6 +1,6 @@
 # Integration tests
 
-The Starbay Outpost suite has ten scenarios in four independent guest groups. Each group creates an isolated OrbStack machine with a synthetic default login. A failure stops later scenarios that depend on that guest. The remaining groups still run.
+The Starbay Outpost suite has ten stock scenarios in four independent guest groups and a separate group for optional developer helpers. Each group creates an isolated OrbStack machine with a synthetic default login. A failure stops later scenarios that depend on that guest. The remaining groups still run.
 
 ## Run the suite
 
@@ -17,7 +17,7 @@ bash tests/integration/run.sh --arch arm64 --allow-experimental-platform --relea
 
 `--dry-run` only prints the groups and cases each run would use. To produce the expected ELF digest independently, compile `./cmd/starbay-outpost` with the flags in `packaging/build-release.go`, as `test-release.sh` does, and hash the result. Exit code 2 means invalid runner arguments.
 
-Append a group name to select it. The default is `all`. Each live group uses Ubuntu 26.04 except `platform`, which uses Ubuntu 24.04. Release extraction and SHA verification happen again in root-controlled guest staging. Supported guests use the project's offline `install.sh` and verify the installed executable before the first product command. On Ubuntu 24.04, guest preparation checks that the installer exits 3 and that the before and after snapshots match. The scenario then uses the verified unpacked binary.
+Append a group name to select it. The default `all` runs the four stock groups. Pass `agents` separately to test the developer helpers from this checkout with a real user manager and virtual displays. Review the five helper scripts first. The guest installs Ubuntu’s WebKitGTK and virtual desktop dependencies, mounts small temporary filesystems for storage checks and needs a working user journal. Each live group uses Ubuntu 26.04 except `platform`, which uses Ubuntu 24.04. Release extraction and SHA verification happen again in root-controlled guest staging. Supported guests use the project's offline `install.sh` and verify the installed executable before the first product command. On Ubuntu 24.04, guest preparation checks that the installer exits 3 and that the before and after snapshots match. The scenario then uses the verified unpacked binary.
 
 On Apple Silicon, GNU tar can fail in translated amd64 guests. If the archive probe fails, run cases 01–08 only in a disposable full amd64 VM.
 
@@ -25,6 +25,7 @@ On Apple Silicon, GNU tar can fail in translated amd64 guests. If the archive pr
 | --- | --- | --- |
 | `fresh` | 01 read-only, 02 config, 03 first apply, 04 workbench, 05 PATH, 06 repeat | Config ownership, explicit-file diagnostics, read-only snapshots, account creation using the reviewed JSON plan ID, plain-key-only seeding, unchanged apt sources, packages and pinned tool layout, starter tree identity, actual second SSH login and effective sudo denial, PATH, repeat apply and key removal |
 | `existing` | 07 preserve, 08 developer writes | Preserve an ordinary account, its groups, keys, editor directory, foreign launchers and files. Exercise omitted switches and opt-in Bash replacement. Check that developer-owned paths can be created when the root caller lacks DAC bypass and that a protected destination stays empty |
+| `agents` | 11 agent tools | Run all five helpers as the test account. Check reconnect, low space and inodes, a stalled monitor, port ownership, stale Git worktrees, checkpoint restore, two browser sizes, redirects, private desktop sockets, input, screenshots and deadline cleanup. The socket test stops at the viewer greeting |
 | `refusals` | 09 lock and conflict | A held canonical lock returns 4. Once released, a config that names a missing account and disables creation fails with that account still absent |
 | `platform` | 10 unsupported | On Ubuntu 24.04, `version` exits 0. With `--allow-experimental-platform`, `doctor`, `plan`, `status`, `init` and `apply --yes` each exit 3. Snapshots match before and after these CLI checks. The fresh arm64 group also checks the opt-in gate |
 

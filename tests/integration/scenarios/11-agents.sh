@@ -1,0 +1,115 @@
+#!/usr/bin/env bash
+# shellcheck source=tests/integration/guest/common.sh
+source "$(dirname -- "$0")/../guest/common.sh"
+
+export DEBIAN_FRONTEND=noninteractive
+apt-get update >"$out" 2>&1
+apt-get install --no-install-recommends --no-remove -y git python3-gi gir1.2-webkit-6.0 xvfb fonts-dejavu-core fonts-liberation \
+    tigervnc-standalone-server xauth openbox scrot xdotool >>"$out" 2>&1
+loginctl enable-linger ituser
+systemctl start "user@$(id -u ituser).service"
+# The helper files belong to the test account. Never run them as root.
+runuser -u ituser -- bash -seu <<'SH'
+cd ~/inbox
+chmod 0755 outpost-job outpost-browser
+cat >index.html <<'HTML'
+<!doctype html>
+<fieldset disabled><button>Click</button></fieldset>
+<div class="result"></div>
+<a id="other" href="http://127.0.0.1:8766/">Other origin</a>
+<script>
+const button = document.querySelector('button');
+if (localStorage.visited) button.remove();
+localStorage.visited = 'yes';
+setTimeout(() => { button.parentNode.disabled = false; }, 200);
+button.onclick = () => setTimeout(async () => {
+    await fetch('/?clicked=' + innerWidth);
+    document.querySelector('.result').textContent = 'done';
+}, 400);
+</script>
+HTML
+./outpost-job start page --timeout 120 -- python3 -IB -m http.server 8765 --bind 127.0.0.1
+# An agent scope can have stricter limits than an ordinary login.
+XDG_RUNTIME_DIR=/run/user/$(id -u)
+export XDG_RUNTIME_DIR
+systemd-run --user --quiet --scope --slice=app-agent.slice ./outpost-job start deadline --timeout 2 -- bash -c 'sleep 60 &'
+[[ $(systemctl --user show -p Slice --value outpost-job-deadline.service) == app-agent.slice ]]
+./outpost-job start broken -- bash -c 'echo sample-error >&2; exit 7'
+SH
+
+# Reconnect from a separate session.
+runuser -u ituser -- python3 -IB - <<'PY'
+from pathlib import Path
+import http.client, os, stat, struct, subprocess, time
+
+os.chdir(Path.home() / 'inbox')
+
+def job(*args, code=0, detail=None):
+    p = subprocess.run(['./outpost-job', *args], capture_output=True, text=True)
+    assert p.returncode == code, (args, p.returncode, p.stdout, p.stderr)
+    if detail is not None:
+        assert p.stderr.strip() == detail, p.stderr
+    return p.stdout.strip()
+
+assert job('status', 'page') == 'page running'
+job('start', 'page', '--', 'true', code=2)
+url = 'http://127.0.0.1:8765/'
+for _ in range(50):
+    server = http.client.HTTPConnection('127.0.0.1', 8765, timeout=2)
+    try:
+        server.request('HEAD', '/')
+        assert server.getresponse().status == 200
+        break
+    except ConnectionRefusedError:
+        time.sleep(.1)
+    finally:
+        server.close()
+else:
+    raise AssertionError('preview did not start')
+sizes = ['1280x720', '390x844']
+checks = [subprocess.Popen(['./outpost-browser', url, '--size', size, '--click', 'button',
+                            '--wait-for', '.result'], stdout=subprocess.PIPE, text=True) for size in sizes]
+images = set()
+for size, check in zip(sizes, checks):
+    output, _ = check.communicate(timeout=50)
+    assert check.returncode == 0
+    path = Path(output.strip())
+    assert path.parent == Path('/tmp') and path not in images
+    assert stat.S_IMODE(path.stat().st_mode) == 0o600
+    png = path.read_bytes()
+    assert png.startswith(b'\x89PNG\r\n\x1a\n') and struct.unpack('>II', png[16:24]) == tuple(map(int, size.split('x')))
+    images.add(path)
+for args, hint in [([url + 'missing'], 'HTTP response'), ([url, '--wait-for', '['], 'CSS selectors'),
+                   ([url, '--click', '#other'], 'Blocked navigation')]:
+    error = subprocess.run(['./outpost-browser', *args], capture_output=True, text=True)
+    assert error.returncode == 1 and not error.stdout and hint in error.stderr, (hint, error.stderr)
+log = job('log', 'page')
+for width in (1280, 390):
+    assert log.count(f'GET /?clicked={width} HTTP/') == 1
+assert 'sample-error' in job('log', 'broken')
+assert job('status', 'broken', code=1, detail='Exit code 7') == 'broken failed'
+for _ in range(60):
+    if 'deadline timeout' in job('list'):
+        break
+    time.sleep(.2)
+assert job('status', 'deadline', code=1) == 'deadline timeout'
+for name in ('page', 'broken', 'deadline'):
+    job('stop', name)
+assert not job('list')
+assert job('status', 'broken', code=3) == 'broken missing'
+# Reuse a cleared name. Literal arguments and logs belong to this invocation.
+job('start', 'broken', '--', 'echo', '$HOME %i')
+for _ in range(40):
+    if job('status', 'broken') == 'broken succeeded' and job('log', 'broken') == '$HOME %i':
+        break
+    time.sleep(.1)
+else:
+    raise AssertionError('unexpected result or journal entry after job reuse')
+job('stop', 'broken')
+assert not job('list')
+PY
+
+bash "$guest/job-storage.sh"
+bash "$guest/workspace.sh"
+runuser -u ituser -- python3 -IB /home/ituser/inbox/checkpoint_test.py
+bash "$guest/desktop.sh"
