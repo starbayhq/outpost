@@ -59,7 +59,7 @@ Repository files and directories
 | `tests/integration/` | Harness for disposable guests and release checks, with its scenarios and fixtures |
 | `.github/workflows/ci.yml` | CI jobs |
 | `docs/` | [Product](product.md), [architecture](architecture.md), [code tour](code-tour.md), [CLI](cli.md), [security](security.md), [roadmap](roadmap.md), [testing](testing.md), [operations](operations.md), [decisions](decisions.md), [workbench pins](workbench.md), [host baseline](baseline.md) and [Build on Outpost](build-on-outpost.md) |
-| `extensions/` | Optional components imported only by custom builds |
+| `extensions/` | Optional Go packages that provide components or resources for custom builds |
 | `branding/` | [Approved satellite artwork and checksums](../branding/README.md). The binary does not load these files. |
 | `go.mod`, `go.sum` | Module `github.com/starbayhq/outpost`; one dependency, `github.com/BurntSushi/toml` v1.6.0 |
 | `AGENTS.md`, `CONTRIBUTING.md`, `SECURITY.md` | Agent rules, contributor guide, vulnerability reporting |
@@ -207,7 +207,7 @@ Within one `plan` or `status`, `ReportFacts` reuses identical dpkg architecture 
 | Root keys | `/root/.ssh/authorized_keys` and `authorized_keys2` | `rootKeys` |
 | Developer home | `DevQuery` `test` and `cat` | `Account`, `homeItem`, doctor |
 | Trust | `Resolve`, `Lstat` chain, `Executable` | `trust`, `TrustedDirectory` |
-| Host health | `DiskStats`, `/proc/meminfo`, memory PSI, the failed unit count, UFW settings and INPUT policies, opt-in local APT candidates, `dpkg --audit`, `apt-config dump`, `systemctl is-system-running`, `sudo -n -l -U`, `/run/reboot-required` | `doctor`. The swap resource also reads free space on `/` |
+| Host health | `DiskStats`, `/proc/meminfo`, the `oom_kill` counter, CPU, memory and I/O pressure, inotify limits, the failed unit count, UFW settings and INPUT policies, opt-in local APT candidates, `dpkg --audit`, `apt-config dump`, `systemctl is-system-running`, `sudo -n -l -U`, `/run/reboot-required` | `doctor`. The swap resource also reads free space on `/` |
 | Environment | `TERM`, `NO_COLOR`, `SUDO_USER`, terminal state, clock | `output`, `init`, `confirm`, log name |
 
 ## Resources
@@ -238,7 +238,7 @@ Preserved foreign entries, manual SSH steps and the manual PATH block are `prese
 | `Packages` | `internal/resources/packages.go` | `core/apt-packages:tools` | One `dpkg-query` for the core list, shared with eligible lists in reports | `apt-get update`, recheck, install only the still-missing names | Error: incomplete dpkg state. An apt failure stops apply with up to four redacted diagnostic lines |
 | `Packages` under `Unless` | `internal/resources/packages.go` | `baseline/apt-packages:tailscale`, `docker/apt-packages` | The vendor's source guard, then `dpkg-query` for its list | Refresh apt lists and install still-missing packages | `RootFile.SkipIfOccupied` gives the whole vendor group a reason to skip a conflicting source. [Vendor source rules](baseline.md#shared-rules) |
 | `Symlink` | `internal/resources/symlink.go` | `core/symlink:/usr/local/bin/fd` | Trusted parent, `Lstat`, `Readlink` | Check that `/usr/bin/fdfind` exists, `SymlinkAtomic` | Any other entry is present and left alone |
-| `RootFile` | `internal/resources/rootfile.go` | `root-file:<path>` | Trusted existing parent, `Lstat`, eligible content | Exclusive creation, root:root `0644` by default | An occupied destination stays in place. Refuse an invalid path, mode or desired size. Used by built-ins and extensions |
+| `RootFile` | `internal/resources/rootfile.go` | `root-file:<path>` | Trusted existing parent, `Lstat`, eligible content | Exclusive creation, root:root `0644` by default | An occupied destination stays in place. Refuse an invalid path, mode or desired size. Used by built-in and custom components |
 | `OwnedFile` | `internal/resources/rootfile.go` through `outpost.OwnedFile` | `file:<path>` | Trusted parent chain, `Lstat`, mode and eligible content | Create missing parents, then create or replace the file and run declared follow-ups in order | Preserve foreign occupants. Refuse an unsafe parent or invalid path, mode or desired size |
 | `pinnedTool` | `internal/components/pinned_tool.go` | `workbench/tool:<name>` | Architecture, launchers, managed targets, version directory | `InstallTool` | Error: partial launchers, unsafe target, version directory without launcher. All-foreign launchers: present |
 | `homeItem` | `internal/components/home.go` and `bashrc.go` | `workbench/home:<path>` | Developer `test -L/-d/-e/-x` on each parent, then the target; `cat` for `.bashrc` | `mkdir -p`, `dd conv=excl`, LazyVim seed, or the PATH edit | A linked or non-directory parent: present, left unchanged. Unsuitable `.bashrc`: manual block |
@@ -301,7 +301,7 @@ After a full apply report whose plan included `account`, `workbench`, `baseline`
 `Run` and `RunContext` parse the arguments and pass the result to `dispatch`. It holds the `invocation` mutex through command selection, execution and policy cleanup. Both `testsupport` entry points use `RunContext` to leave the test process’s signal handlers alone.
 
 1. `parse` accepts one command (`version`, `init`, `doctor`, `plan`, `apply`, `status [COMPONENT | COMPONENT/NAME]`, `upgrade TOOL`, `secret NAME`, `operations [COMPONENT/NAME]`, `run COMPONENT/NAME`) and its options. An option on the wrong command is a usage error.
-2. `dispatch` rejects an invalid `paths.Command` with exit 2. For custom builds, `operations`, `run` and scoped `status`, `compose` then validates extension names, component requirements, script declarations and any selector with a zero `Config` before the first host query.
+2. `dispatch` rejects an invalid `paths.Command` with exit 2. For custom builds, `operations`, `run` and scoped `status`, `compose` then validates component names, requirements, script declarations and any selector with a zero `Config` before the first host query.
 3. For a [machine-bound entry point](build-on-outpost.md#bind-a-build-to-a-machine), validate the machine claim before host commands. Help, version and compiled operation discovery skip this step.
 4. `output.New` checks the report and diagnostic streams separately. Only terminals get color. Help, `version`, `operations`, `--json`, `NO_COLOR`, `TERM=dumb` and `--no-color` disable it.
 5. Dispatch:
@@ -460,7 +460,7 @@ CI (`.github/workflows/ci.yml`, actions pinned by commit) runs five jobs. They c
 | Boundary and registry | `internal/system/*_test.go` | Import and call bans; read-only wrapper; exact command vectors; extension isolation |
 | Linux system | `*_linux_test.go` in `internal/system` | Real `flock`, `renameExclusive`, command limits, and tool publication against a fixture HTTP transport in a temporary directory. Run by CI on Ubuntu |
 | Document and ID sync | `registry_test.go`, `boundary_test.go`, `stock_ids_test.go` | This registry table, `examples/minimal.toml`, every stock ID |
-| Extension example | `examples/webapp/main_test.go`, `lifecycle_test.go` | Public API through `testsupport`, including read-only plan and status, owned units and a secret-readiness check |
+| Web application example | `examples/webapp/main_test.go`, `lifecycle_test.go` | Public API through `testsupport`, including read-only plan and status, owned units and a secret-readiness check |
 | Release control | `tests/integration/test-release.sh`, `check-release.py` | Reproducible archives and their layout, without running them |
 | Integration | `tests/integration/run.sh` | Ten scenarios in four groups in disposable OrbStack guests |
 

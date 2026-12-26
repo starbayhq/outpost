@@ -62,12 +62,12 @@ func TestPendingUpdatesFromLocalLists(t *testing.T) {
 			f.UID = 1000
 			f.Script(tc.r, system.AptPending()...)
 			d, err := doctor.Run(t.Context(), system.NewReadOnly(f), "", false, true)
-			if err != nil || d.ExitCode != 0 || len(d.Findings) != 15 || d.Findings[14].Title != "Pending updates" || len(f.Mutations()) != 0 {
+			if err != nil || d.ExitCode != 0 || len(d.Findings) != 20 || d.Findings[len(d.Findings)-1].Title != "Pending updates" || len(f.Mutations()) != 0 {
 				t.Fatal(d, err, f.Mutations())
 			}
 			finding(t, d, "Pending updates", tc.status, tc.message)
 			finding(t, d, "Security updates", "unknown", "allowed origins")
-			if msg := d.Findings[14].Message; strings.Contains(msg, "private-marker") || strings.Contains(msg, "security") {
+			if msg := d.Findings[len(d.Findings)-1].Message; strings.Contains(msg, "private-marker") || strings.Contains(msg, "security") {
 				t.Fatal("exposed raw details or inferred security coverage", msg)
 			}
 			var queries int

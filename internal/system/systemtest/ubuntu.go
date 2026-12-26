@@ -37,11 +37,18 @@ func Ubuntu() *Fake {
 	f.File(paths.PIDOne, "systemd\n", 0, 0444)
 	f.File(paths.Meminfo, "MemTotal: 2097152 kB\nMemAvailable: 1048576 kB\n"+
 		"SwapTotal: 0 kB\nSwapFree: 0 kB\n", 0, 0444)
-	f.File("/proc/pressure/memory", "some avg10=0.00 avg60=0.00 avg300=0.00 total=0\n"+
-		"full avg10=0.00 avg60=0.00 avg300=0.00 total=0\n", 0, 0444)
+	for _, resource := range []string{"memory", "io", "cpu"} {
+		f.File("/proc/pressure/"+resource, "some avg10=0.00 avg60=0.00 avg300=0.00 total=0\n"+
+			"full avg10=0.00 avg60=0.00 avg300=0.00 total=0\n", 0, 0444)
+	}
+	f.File("/proc/vmstat", "pgfault 12\noom_kill 0\n", 0, 0444)
+	f.File("/proc/sys/fs/inotify/max_user_watches", "524288\n", 0, 0644)
+	f.File("/proc/sys/fs/inotify/max_user_instances", "128\n", 0, 0644)
 	f.File(paths.Config, Minimal, 0, 0644)
 	f.Free["/"] = 10 << 30
 	f.Free["/var"] = 2 << 30
+	f.Free["/home"] = 8 << 30
+	f.Free["/tmp"] = 1 << 29
 	script := func(out string, argv ...string) { f.Script(system.Result{Out: out}, argv...) }
 	script("amd64\n", "dpkg", "--print-architecture")
 	script("running\n", "systemctl", "is-system-running")

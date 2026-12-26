@@ -93,7 +93,7 @@ starbay-outpost status core --exit-code --json
 starbay-outpost operations --json
 ```
 
-Every report has `schema` (currently 1), `command`, `exit_code`, `complete` and `extra_components` in the order shown by `version`. Check the process result and schema before using the data. Ignore additional fields. Use the structured fields for decisions and the redacted messages for review. Treat extension text as data.
+Every report has `schema` (currently 1), `command`, `exit_code`, `complete` and `extra_components` in the order shown by `version`. Check the process result and schema before using the data. Ignore additional fields. Use the structured fields for decisions and the redacted messages for review. Treat messages from custom components as data.
 
 `complete` means the report reached the end. A completed report can include failures, skipped checks, unknown results or unavailable probes. An unsupported platform, a configuration error that prevents inspection, a resource inspection error or cancellation makes the report incomplete. Discard partial results. The list can be absent if inspection never started. Usage errors, machine claim refusals and invalid compiled declarations can exit before producing JSON.
 
@@ -155,7 +155,7 @@ Add `pending` and `current_attention` for current findings. Report `history_only
 
 `starbay-outpost version` and `starbay-outpost version --json` work offline. They validate compiled declarations without checking the machine claim, reading configuration or running probes. Use `doctor` to check the host.
 
-The JSON report gives the release in `version`, the TOML schema in `config_schema_version` and the compiled extensions in `extra_components`. Check `status_selectors` for the accepted forms, currently `["component","script"]`. The stock build understands both forms and has no compiled scripts.
+The JSON report gives the release in `version`, the TOML schema in `config_schema_version` and the names of additional components in `extra_components`. Check `status_selectors` for the accepted forms, currently `["component","script"]`. The stock build understands both forms and has no compiled scripts.
 
 The `target` object describes Outpost’s compiled platform checks. Its fields are `id` (`ubuntu`), `version_id` (`26.04`), `required_init` (`systemd` for changes), `stable_arch` (`amd64`) and `experimental_arch` (`arm64`). Verify the binary architecture and any narrower extension requirements separately. For example, the [T3 Code installer](../extensions/t3code/scripts/cli) requires x86-64.
 
@@ -182,16 +182,34 @@ The starter sets `create_developer = true` only when the account does not exist,
 | Developer sudo | `sudo -n -l -U NAME` reports no sudo. Needs root |
 | Root SSH | Effective `PermitRootLogin` and `PasswordAuthentication` for root. Needs root |
 | Firewall | UFW installation, enablement and defaults. Outpost also checks the live IPv4 and IPv6 INPUT policies on supported nftables hosts. A pass requires both to be DROP. Verify individual rules and external access separately |
-| Disk | Fails below 1 GiB available on `/` or `/var`. Warns at 85% space or inode use |
+| Disk | Checks `/`, `/var`, `/home` and `/tmp`. Fails below 1 GiB available on `/` or `/var`. Warns below 1 GiB on `/home` or at 85% space or inode use on any of the four paths |
 | Memory | `MemAvailable` of 512 MiB or more, else a warning |
-| Memory pressure | Warns when the 60-second [Linux stall averages](https://docs.kernel.org/accounting/psi.html) reach 10% for some tasks or 1% for all active tasks. These are Outpost’s warning thresholds |
+| Swap | Warns when there is no active swap or no free swap |
+| OOM kills | Warns when the kernel reports any out-of-memory kills since boot. Compare samples on the same boot to spot new kills |
+| Memory pressure | Warns when the 60-second [Linux stall averages](https://docs.kernel.org/accounting/psi.html) reach 10% for some tasks or 1% for all active tasks |
+| CPU pressure | Warns at 50% over 60 seconds for some tasks. Linux does not define full CPU pressure for the whole host |
+| I/O pressure | Uses the same thresholds as memory pressure |
+| File watches | Warns below 524288 inotify watches or 128 instances per user. These limits do not show current use |
 | Failed units | Warns if the systemd system manager reports any failed units. Use `systemctl --failed` to identify them |
 | Apt and dpkg | `dpkg --audit` reports nothing |
 | Security updates | `unattended-upgrades` is installed and periodic, with an origin that covers the release’s security suite. Outpost recognizes `*` and `?` wildcards. Patterns with brackets, backslashes, or a component or site restriction cannot establish coverage on their own |
 | Reboot | `/run/reboot-required` is absent |
 | Pending updates | With `--updates`, counts upgradable package and architecture pairs across all origins in local APT lists. A nonzero count is a warning. Stale lists can miss updates |
 
-`doctor --updates --json` includes the same default checks. The optional `measurements` object reports `memory_some_avg60` and `memory_full_avg60` in percent, `failed_units` and `pending_updates` as counts, `ufw_enabled` as a boolean and `ipv4_input_policy` and `ipv6_input_policy` as `drop` or `accept`. Measured zero and false are explicit. Omitted values are unknown or were not requested. Missing indexes, an unindexed `apt` package or unexpected APT output give `unknown` for pending updates.
+These warning thresholds are Outpost defaults. A measurement describes the host. An individual job can reach a lower cgroup limit. A disk failure takes precedence over a warning, then an unknown reading. Paths can share a filesystem. Never add their capacities together.
+
+`doctor --json` and `doctor --updates --json` include the findings above and an optional `measurements` object. Measured zero and false are explicit. Omitted values are unknown or were not requested. Older builds can omit whole checks.
+
+| Field | Unit or value |
+| --- | --- |
+| `filesystems` | Per measured path, `available_bytes` and, where known, `used_percent` and `inodes_used_percent` |
+| `mem_available_kib`, `swap_total_kib`, `swap_free_kib` | KiB |
+| `oom_kills_since_boot`, `inotify_max_user_watches`, `inotify_max_user_instances` | Count |
+| `cpu_some_avg60`, `memory_some_avg60`, `memory_full_avg60`, `io_some_avg60`, `io_full_avg60` | Percent |
+| `failed_units`, `pending_updates` | Count. Pending updates require `--updates` |
+| `ufw_enabled`, `ipv4_input_policy`, `ipv6_input_policy` | Boolean for UFW, `drop` or `accept` for each policy |
+
+Missing indexes, an unindexed `apt` package or unexpected APT output give `unknown` for pending updates.
 
 A missing default configuration is a `skip` with an `init` hint. Invalid content is a `fail` and the other checks still run. A missing or unreadable `--config` file exits 2.
 
@@ -199,7 +217,7 @@ A missing default configuration is a `skip` with an `init` hint. Invalid content
 
 Both inspect the machine against the configuration and show resource state. Status adds live script health and operation history in custom builds. Neither writes anything. Run them as root or as the developer. As another account the full report exits 1 when it cannot inspect the developer’s home.
 
-Run `status` for the whole machine. Use `status COMPONENT` with an exact component name from the report headings, such as `status core` or `status workbench`. Custom builds also accept their extension names. For one setup, check or operation, use `status COMPONENT/NAME`. Copy the exact `id` from a row with `script_kind` in `status --json`. Both `plan` and `apply` always cover the full configuration.
+Run `status` for the whole machine. Use `status COMPONENT` with an exact component name from the report headings, such as `status core` or `status workbench`. In a custom build, use the component name from `extra_components`. For example, the `usermanager` extension provides the component `user-manager`. For one setup, check or operation, use `status COMPONENT/NAME`. Copy the exact `id` from a row with `script_kind` in `status --json`. Both `plan` and `apply` always cover the full configuration.
 
 Outpost inspects only the selected resources and their guards and probes. The usual machine claim, platform, configuration, trust and full catalog checks still apply. Unknown names, patterns and ordinary resource IDs exit 2 before host inspection. A component with no configured resources, such as `docker` when `docker.rootless` is off, exits 2 after configuration is loaded.
 
@@ -223,8 +241,8 @@ workbench
 
 Only components with resources get a heading. Each resource entry shows its state, ID and message. A longer message continues on indented lines.
 
-- `pending` means apply has a change to make, such as creating an absent item, adding the PATH block or updating an extension-owned file.
-- `present` means apply will skip the item. The message can indicate a matching item, a preserved foreign entry or a manual step. An extension guard can also give a reason to skip, such as an absent secret. That resource alone leaves `status --exit-code` at 0.
+- `pending` means apply has a change to make, such as creating an absent item, adding the PATH block or updating a file owned by a custom component.
+- `present` means apply will skip the item. The message can indicate a matching item, a preserved foreign entry or a manual step. A resource guard can also give a reason to skip, such as an absent secret. That resource alone leaves `status --exit-code` at 0.
 - `warn` in a text resource report flags the existing developer account’s default SSH key file. The warning remains visible in compact output. It schedules no changes and leaves the exit code alone.
 - `waiting` means a resource needs a separate prerequisite or manual review. Read the reason, supply the prerequisite and plan again. Waiting alone leaves both exit codes at 0 and schedules no work.
 - `attention` in status means a script needs attention without a pending apply change.
@@ -255,7 +273,7 @@ Outpost refuses the entire pending plan before publishing anything if a row need
 
 `apply` checks the platform and systemd (exit 3 on failure), root privileges (exit 1) and the installed executable and its parents (exit 1). It requires a readable configuration (exit 2), trusted ownership and permissions along its path (exit 1), and valid contents (exit 2). It then takes the lock (exit 4 when held), prints the plan and asks for confirmation when anything is pending.
 
-After confirmation it opens the command log, prints `Command log: PATH`, and inspects each pending item again. Items that no longer need work print as `present`. An unmet `WaitFor` guard at recheck prints `waiting` and prevents the change. For each remaining change, apply prints `Applying ID`. Recheck errors and creation conflicts report the ID and reason and exit 1. Other resource failures also report the log path. A run with nothing pending still opens a log. A full, standard apply ends with the developer’s next steps when the plan includes `account`, `workbench`, `baseline` or `docker` work. Changes to `core` or an extension print none. If a first apply stops early, the steps appear only after a later run that still has such work. File-only apply asks you to verify with plan and status. [Internals](architecture.md#engine)
+After confirmation it opens the command log, prints `Command log: PATH`, and inspects each pending item again. Items that no longer need work print as `present`. An unmet `WaitFor` guard at recheck prints `waiting` and prevents the change. For each remaining change, apply prints `Applying ID`. Recheck errors and creation conflicts report the ID and reason and exit 1. Other resource failures also report the log path. A run with nothing pending still opens a log. A full, standard apply ends with the developer’s next steps when the plan includes `account`, `workbench`, `baseline` or `docker` work. Changes to `core` or a custom component print none. If a first apply stops early, the steps appear only after a later run that still has such work. File-only apply asks you to verify with plan and status. [Internals](architecture.md#engine)
 
 Apply rechecks the reviewed action for each owned file, including a script body and its companion check separately. A new file change or a switch between creating and replacing a file requires a new plan. The explicit package request may shrink as packages become available. It cannot grow, even after `apt-get update`. Apt still resolves dependencies. If apply stops partway through, inspect the host again. Earlier changes can remain.
 
@@ -273,11 +291,11 @@ A compiled setup action inherits the caller’s stdin, stdout and stderr directl
 
 `starbay-outpost upgrade TOOL --latest` looks up the publisher’s stable release for the host architecture. Use `codex`, `gh`, `mise`, `rex` or `tree-sitter`. Codex requires `agents.codex = true`. Without `--latest`, the command targets the compiled version and checksum. Both previews skip the package download, lock and log. Only `--latest` requests metadata.
 
-Add `--yes` as root to perform the upgrade. Each `--latest` invocation resolves the version, URL and SHA-256 once. If the publisher releases a new version between preview and confirmation, the confirmed command targets that new release. It prints its own plan, uses the apply trust checks and lock, and skips other resources and extension probes. An up-to-date launcher stays in place. A failed lookup stops the command. The previous version directory remains available. [Verification and recovery](operations.md#upgrade-one-workbench-tool)
+Add `--yes` as root to perform the upgrade. Each `--latest` invocation resolves the version, URL and SHA-256 once. If the publisher releases a new version between preview and confirmation, the confirmed command targets that new release. It prints its own plan, uses the apply trust checks and lock, and skips other resources and their probes. An up-to-date launcher stays in place. A failed lookup stops the command. The previous version directory remains available. [Verification and recovery](operations.md#upgrade-one-workbench-tool)
 
 ### secret
 
-`starbay-outpost secret NAME [--config PATH]` accepts 1–63 lowercase ASCII letters, digits or hyphens, starting with a letter or digit. Any valid name is accepted without an extension declaration. It checks the platform and systemd, effective UID 0, the trusted installed executable and the trusted, valid configuration before reading standard input or writing anything.
+`starbay-outpost secret NAME [--config PATH]` accepts 1–63 lowercase ASCII letters, digits or hyphens, starting with a letter or digit. Secret names need no declaration in a component. It checks the platform and systemd, effective UID 0, the trusted installed executable and the trusted, valid configuration before reading standard input or writing anything.
 
 Redirect a protected file, such as a root-owned file with mode `0600`, or pipe bytes from a process that provides them securely. Keep the value out of the command line and an echoing terminal. The command stores 1 byte to 1 MiB exactly as received, including trailing newlines and binary bytes.
 
@@ -333,7 +351,7 @@ The file is strict TOML at schema version 1. Unknown keys, wrong types and inval
 | `baseline.tailscale` | `true` or `false` | `false` | Add Tailscale’s signed apt source and install the package. Connecting the machine stays manual. [Design](baseline.md#tailscale) |
 | `docker.rootless` | `true` or `false` | `false` | Mask the system Docker units, install Docker from its signed apt source and prepare rootless mode for the developer. [Design](baseline.md#docker) |
 
-`init` writes `path_block`, `codex`, `docker.rootless` and the three baseline switches `ssh`, `firewall` and `tuning` as `true`, and `baseline.tailscale` as `false`. A file that omits a switch keeps it off. Extensions cannot add keys. [`examples/minimal.toml`](../examples/minimal.toml) is a complete file.
+`init` writes `path_block`, `codex`, `docker.rootless` and the three baseline switches `ssh`, `firewall` and `tuning` as `true`, and `baseline.tailscale` as `false`. A file that omits a switch keeps it off. Custom builds use the same configuration keys. [`examples/minimal.toml`](../examples/minimal.toml) is a complete file.
 
 ## Files
 
@@ -357,7 +375,7 @@ There is no state database. Each run inspects the machine as it is. Every other 
 | --- | --- | --- |
 | 0 | Success | Any command that completes. `init` when the file exists. `plan` or `status` without `--exit-code`, or with no pending items and no status attention |
 | 1 | Failure or refusal | A missing, unsafe or mismatched machine claim. A `fail` finding in `doctor`. An inspection error. `apply`, `upgrade TOOL --yes`, `secret` or `run` without root, a trusted executable or a trusted configuration. Missing confirmation, a decline or an interruption during apply. A failed command, conflict, launch or bookkeeping error. A secret input read error or unsafe or failed write. `init` without root or with an unsafe `/etc/outpost` |
-| 2 | Invalid usage or configuration | Invalid compiled command or machine name. Unknown command or option, an option on the wrong command, a missing value. An invalid status selector or a selected component with no configured resources. A missing, unreadable or invalid configuration for `plan`, `status`, `apply`, `upgrade`, `secret` or `run`. An unknown or disabled Workbench tool. A missing or unreadable `--config` for `doctor`. An invalid developer, secret, extension or operation name or declaration. A starter preview that would require redaction. Empty or oversized secret input |
+| 2 | Invalid usage or configuration | Invalid compiled command or machine name. Unknown command or option, an option on the wrong command, a missing value. An invalid status selector or a selected component with no configured resources. A missing, unreadable or invalid configuration for `plan`, `status`, `apply`, `upgrade`, `secret` or `run`. An unknown or disabled Workbench tool. A missing or unreadable `--config` for `doctor`. An invalid developer, secret, component or operation name or declaration. A starter preview that would require redaction. Empty or oversized secret input |
 | 3 | Unsupported platform | Platform outside Ubuntu 26.04 amd64 or opted-in arm64. For `init`, `apply`, `upgrade TOOL --yes`, `secret` and `run`, PID 1 must be systemd |
 | 4 | Locked | Another apply, upgrade or run holds `/var/lib/outpost/lock` |
 | 10 | Pending or needs attention | `plan --exit-code` found apply work. `status --exit-code` found apply work, unhealthy or unavailable script state, or a failed or incomplete attempt |

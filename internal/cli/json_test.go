@@ -456,20 +456,20 @@ func TestJSONDoctor(t *testing.T) {
 		full.Measurements["memory_some_avg60"] != float64(0) || full.Measurements["memory_full_avg60"] != float64(0) {
 		t.Fatal(full.Measurements)
 	}
-	if len(full.Findings) != 15 || full.Findings[14]["title"] != "Pending updates" || full.Findings[14]["status"] != "warn" {
+	if len(full.Findings) != 20 || full.Findings[19]["title"] != "Pending updates" || full.Findings[19]["status"] != "warn" {
 		t.Fatal(full)
 	}
 	r := inspectJSON(t, f, []string{"doctor"}, 0, true)
 	if _, ok := r.Measurements["pending_updates"]; ok {
 		t.Fatal("pending package count without opt-in")
 	}
-	if len(r.Findings) != 14 || r.Findings[0]["title"] != "Platform" || r.Findings[0]["message"] == "" ||
+	if len(r.Findings) != 19 || r.Findings[0]["title"] != "Platform" || r.Findings[0]["message"] == "" ||
 		r.Findings[4]["status"] != "unknown" || r.Findings[5]["status"] != "unknown" {
 		t.Fatal(r)
 	}
 	f.File(paths.Config, "invalid = 'private-fixture'\n", 0, 0644)
 	r = inspectJSON(t, f, []string{"doctor"}, 1, true)
-	if len(r.Findings) != 14 || r.Findings[2]["status"] != "fail" || r.Findings[3]["status"] != "skip" {
+	if len(r.Findings) != 19 || r.Findings[2]["status"] != "fail" || r.Findings[3]["status"] != "skip" {
 		t.Fatal(r)
 	}
 	inspectJSON(t, f, []string{"doctor", "--config", "/missing"}, 2, false)
@@ -477,6 +477,42 @@ func TestJSONDoctor(t *testing.T) {
 	r = inspectJSON(t, f, []string{"doctor"}, 3, false)
 	if len(r.Findings) != 1 || r.Findings[0]["status"] != "fail" {
 		t.Fatal(r)
+	}
+}
+
+func TestDoctorWorkloadMeasurements(t *testing.T) {
+	f := systemtest.Workbench()
+	f.UID = 1000
+	f.Free["/home"] = 0
+	f.Used["/tmp"] = [2]int{89, -1}
+	d := inspectJSON(t, f, []string{"doctor"}, 0, true)
+	for key, want := range map[string]float64{
+		"mem_available_kib": 1048576, "swap_total_kib": 0, "swap_free_kib": 0, "oom_kills_since_boot": 0,
+		"cpu_some_avg60": 0, "io_some_avg60": 0, "io_full_avg60": 0,
+		"inotify_max_user_watches": 524288, "inotify_max_user_instances": 128,
+	} {
+		if d.Measurements[key] != want {
+			t.Errorf("%s = %v, want %v", key, d.Measurements[key], want)
+		}
+	}
+	disks := d.Measurements["filesystems"].(map[string]any)
+	if len(disks) != 4 || disks["/home"].(map[string]any)["available_bytes"] != float64(0) ||
+		!reflect.DeepEqual(disks["/tmp"], map[string]any{"available_bytes": float64(1 << 29), "used_percent": float64(89)}) {
+		t.Fatal(disks)
+	}
+	for _, path := range []string{paths.Meminfo, "/proc/vmstat", "/proc/pressure/io", "/proc/pressure/cpu",
+		"/proc/sys/fs/inotify/max_user_instances"} {
+		delete(f.Nodes, path)
+	}
+	delete(f.Free, "/home")
+	d = inspectJSON(t, f, []string{"doctor"}, 0, true)
+	for key := range d.Measurements {
+		if key != "filesystems" && key != "memory_some_avg60" && key != "memory_full_avg60" && key != "failed_units" {
+			t.Fatalf("unexpected measurement %s", key)
+		}
+	}
+	if _, ok := d.Measurements["filesystems"].(map[string]any)["/home"]; ok {
+		t.Fatal("unavailable home filesystem reported")
 	}
 }
 

@@ -19,8 +19,8 @@ func runDoctor(t *testing.T, f *systemtest.Fake, configPath string) (doctor.Diag
 	if len(f.Mutations()) != 0 {
 		t.Fatal("doctor attempted to mutate the host")
 	}
-	if err == nil && d.ExitCode != apperr.Unsupported && len(d.Findings) != 14 {
-		t.Fatalf("doctor returned %d findings, want 14", len(d.Findings))
+	if err == nil && d.ExitCode != apperr.Unsupported && len(d.Findings) != 19 {
+		t.Fatalf("doctor returned %d findings, want 19", len(d.Findings))
 	}
 	for _, row := range d.Findings {
 		if strings.Contains(row.Message, "private-marker") {

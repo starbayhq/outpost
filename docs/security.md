@@ -4,7 +4,7 @@ Starbay Outpost runs administrative tasks as root on a server you control. You r
 
 ## What it protects against
 
-Outpost guards against untrusted inputs, changed downloads, redirection through the developer’s home, secret values in output and overlapping applies. Stock apply preserves existing files, with the opted-in Bash PATH block and UFW’s own rule and state writes as exceptions. Custom builds can publish updates to extension-owned files. The `secret` command can rotate a root-only secret file. On upgrade, `install.sh` replaces its own `/opt/outpost/current` link after checking that it names an installed release. [Managed files](#managed-files) · [Secret storage](#secret-storage)
+Outpost guards against untrusted inputs, changed downloads, redirection through the developer’s home, secret values in output and overlapping applies. Stock apply preserves existing files, with the opted-in Bash PATH block and UFW’s own rule and state writes as exceptions. Custom builds can update files their components own. The `secret` command can rotate a root-only secret file. On upgrade, `install.sh` replaces its own `/opt/outpost/current` link after checking that it names an installed release. [Managed files](#managed-files) · [Secret storage](#secret-storage)
 
 ## What it does not protect against
 
@@ -40,7 +40,7 @@ At its limit a command is stopped and reported as failed. `useradd`, `apt-get in
 
 Components reach the host through `internal/system`. Built-ins use fixed allowlists, component predicates and exact follow-up commands declared on files. `getent -- passwd`, `tar` and `gzip` are fixed vectors built inside `internal/system`. Custom builds can declare exact root and developer vectors on resources. Commands declared for root may use `ExecuteContext`. Those declared for the developer may use `DevExecute`. A developer declaration alone grants no root execution, and a root declaration alone grants no developer execution. Policy lasts for one plan, apply, status or run invocation, and a matching vector is still subject to the execution method’s privilege checks. [Command admission](build-on-outpost.md#command-admission)
 
-`doctor` reads memory pressure from `/proc/pressure/memory` and asks systemd for `NFailedUnits` without collecting unit names. For enabled UFW with suitable defaults, a root inspection checks `/sys/module/nf_tables` before requesting `/usr/sbin/nft --json list chains`. If the `nft` executable is missing, Outpost queries `/usr/sbin/iptables-nft-save` and `/usr/sbin/ip6tables-nft-save` [without a table argument](https://manpages.debian.org/trixie/iptables/iptables-save.8.en.html) to avoid loading modules. This fallback reads bounded rule dumps in memory, which can include addresses and comments. Outpost reports only the two INPUT policies. Only `doctor --updates` asks APT for candidate packages. Its [fixed arguments](../internal/system/apt.go) disable locks and on-disk package caches.
+`doctor` measures fixed filesystem paths and reads host counters from `/proc/meminfo`, `/proc/vmstat`, `/proc/pressure/` and `/proc/sys/fs/inotify/`. It asks systemd for `NFailedUnits` without collecting unit names. These checks collect no command lines, kernel logs or project filenames. For enabled UFW with suitable defaults, a root inspection checks `/sys/module/nf_tables` before requesting `/usr/sbin/nft --json list chains`. If the `nft` executable is missing, Outpost queries `/usr/sbin/iptables-nft-save` and `/usr/sbin/ip6tables-nft-save` [without a table argument](https://manpages.debian.org/trixie/iptables/iptables-save.8.en.html) to avoid loading modules. This fallback reads bounded rule dumps in memory, which can include addresses and comments. Outpost reports only the two INPUT policies. Only `doctor --updates` asks APT for candidate packages. Its [fixed arguments](../internal/system/apt.go) disable locks and on-disk package caches.
 
 ## Trust checks
 
@@ -56,7 +56,7 @@ Outpost remembers the initial ID for the invocation. It checks again after readi
 
 ## Managed files
 
-`OwnedFile` is for explicit paths a compiled extension owns. It can create missing parent directories at `0755` under trusted ancestors. The destination must be a lexically normalized absolute path. A symlink, directory, non-root owner or group, or multiply linked file is preserved. A regular root:root file with one link is eligible for replacement when contents or mode differ. Choose a path reserved for the extension, since the file’s metadata establishes eligibility and provides no proof of which program created it.
+Use `OwnedFile` for paths a custom component owns. It can create missing parent directories at `0755` under trusted ancestors. The destination must be a lexically normalized absolute path. A symlink, directory, non-root owner or group, or multiply linked file is preserved. A regular root:root file with one link is eligible for replacement when contents or mode differ. Reserve the path for that component and keep it separate from the installed Outpost binary. File metadata establishes eligibility for replacement. It cannot identify the program that created the file.
 
 `ValidatedOwnedFile` requires a separate matching candidate under trusted parents and runs a fixed validator before publishing the compiled bytes. Use a read-only validator and keep other privileged writers away from both paths.
 
@@ -66,7 +66,7 @@ Publication uses a temporary file in the destination directory. The writer sets 
 
 `secret NAME` stores the exact bytes from protected stdin at `/etc/outpost/secrets/NAME` as root:root `0600`. It uses the same trusted-parent and atomic publication checks. The file is protected by filesystem permissions. Use a protected input file or secure pipe, with the value kept out of command arguments and an echoing terminal. [Usage and exit codes](cli.md#secret)
 
-The command takes no apply lock, opens no command log and runs no storage subprocess. The value stays out of diagnostics and call traces. An input read failure reports a generic message. Extension authors should keep secret bytes out of `Inspect`, command vectors and diagnostics. The webapp probe checks file and parent metadata without reading the bytes. [Webapp example](build-on-outpost.md#webapp-walkthrough)
+The command takes no apply lock, opens no command log and runs no storage subprocess. The value stays out of diagnostics and call traces. An input read failure reports a generic message. Component authors should keep secret bytes out of `Inspect`, command vectors and diagnostics. The webapp probe checks file and parent metadata without reading the bytes. [Webapp example](build-on-outpost.md#webapp-walkthrough)
 
 ## Compiled scripts
 

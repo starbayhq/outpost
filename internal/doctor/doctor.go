@@ -28,13 +28,23 @@ type Diagnosis struct {
 
 // Measurements distinguishes a measured zero from an unavailable or omitted check.
 type Measurements struct {
-	MemorySomeAvg60 *float64 `json:"memory_some_avg60,omitempty"`
-	MemoryFullAvg60 *float64 `json:"memory_full_avg60,omitempty"`
-	FailedUnits     *uint64  `json:"failed_units,omitempty"`
-	PendingUpdates  *int     `json:"pending_updates,omitempty"`
-	UFWEnabled      *bool    `json:"ufw_enabled,omitempty"`
-	IPv4Input       string   `json:"ipv4_input_policy,omitempty"`
-	IPv6Input       string   `json:"ipv6_input_policy,omitempty"`
+	Filesystems      map[string]filesystem `json:"filesystems,omitempty"`
+	MemAvailableKiB  *uint64               `json:"mem_available_kib,omitempty"`
+	SwapTotalKiB     *uint64               `json:"swap_total_kib,omitempty"`
+	SwapFreeKiB      *uint64               `json:"swap_free_kib,omitempty"`
+	OOMKills         *uint64               `json:"oom_kills_since_boot,omitempty"`
+	InotifyWatches   *uint64               `json:"inotify_max_user_watches,omitempty"`
+	InotifyInstances *uint64               `json:"inotify_max_user_instances,omitempty"`
+	CPUSomeAvg60     *float64              `json:"cpu_some_avg60,omitempty"`
+	IOSomeAvg60      *float64              `json:"io_some_avg60,omitempty"`
+	IOFullAvg60      *float64              `json:"io_full_avg60,omitempty"`
+	MemorySomeAvg60  *float64              `json:"memory_some_avg60,omitempty"`
+	MemoryFullAvg60  *float64              `json:"memory_full_avg60,omitempty"`
+	FailedUnits      *uint64               `json:"failed_units,omitempty"`
+	PendingUpdates   *int                  `json:"pending_updates,omitempty"`
+	UFWEnabled       *bool                 `json:"ufw_enabled,omitempty"`
+	IPv4Input        string                `json:"ipv4_input_policy,omitempty"`
+	IPv6Input        string                `json:"ipv6_input_policy,omitempty"`
 }
 
 // Finding reports the outcome of a single host check.
@@ -66,6 +76,7 @@ func Run(ctx context.Context, s system.Facts, configPath string, experimental, c
 	developer, sudo := access(s, cfg)
 	var d Diagnosis
 	login, firewallStatus, updates := d.packageFindings(s)
+	memory, swap := d.memory(s)
 	base := Finding{"Platform", pass, platform.Target + " " + host.Arch + "."}
 	if host.Arch == platform.ExperimentalArch {
 		base.Status = warn
@@ -73,7 +84,9 @@ func Run(ctx context.Context, s system.Facts, configPath string, experimental, c
 	}
 	d.Findings = []Finding{
 		base, systemd(s, host.PIDOne), configStatus, developer, sudo, login, firewallStatus,
-		disk(s), memory(s), d.memoryPressure(s), d.failedUnits(s, host.PIDOne), packageAudit(s), updates, reboot(s),
+		d.disk(s), memory, swap, d.oomKills(s), d.pressure(s, "memory", "Memory pressure"),
+		d.pressure(s, "cpu", "CPU pressure"), d.pressure(s, "io", "I/O pressure"),
+		d.watches(s), d.failedUnits(s, host.PIDOne), packageAudit(s), updates, reboot(s),
 	}
 	if checkUpdates {
 		d.Findings = append(d.Findings, d.pendingUpdates(s))
