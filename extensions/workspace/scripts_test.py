@@ -29,6 +29,8 @@ def rejected(*args, uid=1000, euid=1000):
 rejected(uid=0, euid=0)
 rejected(euid=0)
 for args in (['--private'], ['--port'], ['--port', '0'], ['--port', '65536'], ['--port', 'private'],
+             ['--h'], ['--hand'], ['--h', '--', '--handoff'], ['--handoff', '--handoff'],
+             ['--handoff', '--port', '0'], ['--handoff', 'private', 'path'],
              ['--json', '--json'], ['.', '.'], ['/no-such-private-directory']):
     rejected(*args)
 
@@ -161,13 +163,123 @@ with tempfile.TemporaryDirectory() as temp:
             assert workers[-1] == dict(pid=110, tool='python', worktree=inner['id'], reason='working directory removed')
 
         # Check CLI formatting and explicit directory without reading the real process table.
-        with patch.dict(main.__globals__, report=lambda path, port: report(path, port, proc)), \
+        with patch.dict(main.__globals__, report=lambda path, port, **opts: report(path, port, proc, **opts)), \
                 patch.object(os, 'getuid', return_value=os.getuid() or 1000), \
                 patch.object(os, 'geteuid', return_value=os.getuid()):
             output = io.StringIO()
             with contextlib.redirect_stdout(output):
                 main(['--json', '--port', '5173', str(selected)])
             assert json.loads(output.getvalue())['worktrees'][-1]['selected']
+            with patch.dict(main.__globals__, active_jobs=lambda: []):
+                output = io.StringIO()
+                with contextlib.redirect_stdout(output):
+                    main(['--handoff', '--port', '5173', '--json', str(selected)])
+                view = json.loads(output.getvalue())
+                assert view['schema'] == 1 and view['command'] == 'handoff' and view['complete'] and not view['exit_code']
+                assert view['jobs_status'] == 'available' and view['jobs'] == []
+                assert {r['port'] for r in view['listeners']} == {5173}
+                assert view['worktrees'][-1]['checkout'] == 'unborn'
+
+        # A child serves from a different directory than the supervisor. The
+        # other holder of the same port and checkout is unrelated to that job.
+        unit = 'outpost-job-web.service'
+        process(112, selected, parent=12, cgroup=unit)
+        (proc / '102/cgroup').write_text('0::/user@1000.service/app.slice/' + unit + '\n')
+        ident = '7' * 32
+        active = (f'Id={unit}\nLoadState=loaded\nTransient=yes\nRuntimeDirectory=outpost-job-{ident}\n'
+                  f'SyslogIdentifier=outpost-job-{ident}\nActiveState=active\nSubState=running\nMainPID=112\n').encode()
+        calls = []
+
+        def query(cmd, env, cwd=None):
+            if cmd[0] == '/usr/bin/git':
+                return api['query'](cmd, env, cwd)
+            assert cmd[:5] == ['/usr/bin/systemctl', '--user', '--no-pager', 'show', '--all']
+            assert cmd[-1] == 'outpost-job-*.service' and not any(
+                k in cmd[-2] for k in ('ExecStart', 'Environment', 'WorkingDirectory', 'Description'))
+            assert env == dict(PATH='/usr/bin:/bin', LC_ALL='C.UTF-8', XDG_RUNTIME_DIR=f'/run/user/{os.getuid()}')
+            calls.append(cmd)
+            if isinstance(reply, Exception):
+                raise reply
+            return reply
+
+        before = snapshot()
+        with patch.dict(report.__globals__, query=query):
+            reply = active
+            assert 'jobs' not in report(selected, proc=proc) and not calls
+            view = report(selected, proc=proc, handoff=True)
+            assert len(calls) == 1 and not view['partial'], view
+            assert view['jobs'] == [dict(name='web', job_id=ident, state='running', pid=112,
+                                         worktree=inner['id'], cwd='/proc/112/cwd')]
+            assert [row['job_id'] for row in view['listeners']] == [None, None, ident]
+            assert 'job web' in render(view) and ident in render(view)
+            assert all(tag not in json.dumps(view) + render(view) for tag in ('private', str(base), 'session.scope'))
+            # Losing the socket between observing its FD and reading the cgroup
+            # must not associate the old listener with a replacement process.
+            readlink = os.readlink
+            reads = 0
+
+            def closed(path, *args, **kwargs):
+                global reads
+                if Path(path) == proc / '102/fd/0':
+                    reads += 1
+                    if reads > 1:
+                        raise FileNotFoundError
+                return readlink(path, *args, **kwargs)
+
+            with patch.object(os, 'readlink', closed):
+                changed = report(selected, proc=proc, handoff=True)
+                assert changed['partial'] == ['listener job'] and not any(r['job_id'] for r in changed['listeners'])
+            # Never reuse one socket's membership for another socket held by
+            # the same numeric PID, regardless of descriptor iteration order.
+            second = proc / '102/fd/1'
+            second.symlink_to('socket:[14]')
+            samples = iter([api['job_group'](proc / '102'), b'0::/other.service'])
+
+            def moved(process):
+                return next(samples) if process.name == '102' else api['job_group'](process)
+
+            with patch.dict(report.__globals__, job_group=moved):
+                changed = report(selected, proc=proc, handoff=True)
+                assert sum(r['job_id'] == ident for r in changed['listeners'] if r['pid'] == 102) == 1
+            second.unlink()
+            # The user manager can report a supervisor while it is exiting.
+            # A new process that just reused that PID and unit is not the job.
+            def reused(process):
+                fields = api['process_stat'](process)
+                if process.name == '112':
+                    fields[19] = next(starts)
+                return fields
+
+            def replace_supervisor(*args):
+                with patch.dict(report.__globals__, process_stat=reused):
+                    return api['job_context'](*args)
+
+            for starts in (iter([b'999999999999']), iter([b'1', b'2'])):
+                with patch.dict(report.__globals__, job_context=replace_supervisor):
+                    changed = report(selected, proc=proc, handoff=True)
+                    assert changed['partial'] == ['job directory'] and changed['jobs'][0]['pid'] is None
+                    assert not any(r['job_id'] for r in changed['listeners'])
+            plain = report(base, proc=proc, handoff=True)
+            assert plain['partial'] == ['Git worktrees'] and plain['jobs'][0]['worktree'] is None
+            assert plain['jobs'][0]['cwd'] == '/proc/112/cwd'
+            for reply in (b'', active.replace(b'Transient=yes', b'Transient=no'),
+                          active.replace(b'active', b'failed'), active.replace(b'running', b'exited')):
+                view = report(selected, proc=proc, handoff=True)
+                assert view['jobs'] == [] and view['jobs_status'] == 'available'
+            for reply in (TimeoutError('private'), b'private\n', b'\xff', active * 2, active + b'\n' + active,
+                          active.replace(b'MainPID=112', b'MainPID=private'),
+                          active.replace(b'SyslogIdentifier=', b'SyslogIdentifier=private')):
+                view = report(selected, proc=proc, handoff=True)
+                assert view['jobs'] is None and view['jobs_status'] == 'unavailable'
+                assert view['partial'] == ['job manager'] and not view['worktrees'][1]['review']
+                assert 'private' not in render(view) and len(view['listeners']) == 3
+            for pid in (b'0', b'101', b'123456'):
+                reply = active.replace(b'112', pid)
+                view = report(selected, proc=proc, handoff=True)
+                assert view['jobs'][0]['cwd'] is None and view['partial'] == ['job directory']
+                assert view['jobs'][0]['pid'] is None
+                assert not any(row['job_id'] for row in view['listeners'])
+            assert snapshot() == before
 
         # An unreaped process has no cwd or descriptors. A dead leader can still have live threads.
         process(111)
