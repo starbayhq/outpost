@@ -60,10 +60,17 @@ When you finish an assignment, report what changed, the files touched, the tests
 
 ## Commit messages
 
-Use `type: summary` for regular commits and `type(website): summary` for changes under `website/`. Only website changes take a scope. Use a lowercase type, a colon and one space. Start the summary with a lowercase imperative verb. Keep it short and specific, preserve names like Starbay Outpost and README, and omit the final period.
+Write every commit as `type(scope): summary`.
 
-Choose the type that best describes the main change. Use `feat` for features, `fix` for bug fixes, `docs` for documentation, `test` for tests, `perf` for performance, `refactor` for restructuring and `chore` for maintenance. If the reason needs explaining, leave a blank line and add a short body.
+- **Type:** `feat`, `fix`, `docs`, `test`, `perf`, `refactor` or `chore`, for the main purpose of the change.
+- **Scope:** the subject the change is about, in lowercase and usually one word. Common ones here are `cli`, `doctor`, `workbench`, `extensions`, `usermanager`, `workspace`, `browser`, `t3code`, `agents` and `website`. Reuse one before adding another. Don’t use file names or issue numbers.
+- Leave the scope out only when the change covers the whole repo or no single subject fits.
+- **Summary:** start with a lowercase imperative verb, such as `add`, `fix` or `remove`. Be specific and concise. Keep the case of names and acronyms, and don’t end with a period.
+- When the reason isn’t obvious, explain it in a body after a blank line.
 
-- `feat: look up tailnet names`
-- `fix: set the umask to 022 at startup`
+Examples:
+
+- `feat(usermanager): stop jobs by their saved run ID`
+- `fix(doctor): verify Ubuntu security update origins`
+- `test(browser): confirm the desktop loads a second page`
 - `docs(website): explain how to resume a job`
