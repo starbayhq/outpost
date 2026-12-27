@@ -31,18 +31,18 @@ const docs = 'https://outpost.starbayhq.com';
 export const prompts: Prompt[] = [
   {
     id: 'new-server', task: 'Prepare a new server', chapter: 'start-with-an-agent',
-    text: `Prepare an always-on development server for me with Starbay Outpost.
+    text: `Prepare a fresh Ubuntu 26.04 server on amd64 for me with Starbay Outpost. I want supervised jobs and private previews.
 
-Read ${docs}/llms.txt first. Then work in a checkout of ${outpost.repo} and follow its AGENTS.md. If I already have a private machine repository, use it. Otherwise copy examples/personal into a new folder beside the checkout, follow its instructions and don't publish it. I want a new account called dev, Codex and the Bash PATH block. Leave the other switches as they are.
+Read ${docs}/llms.txt and follow AGENTS.md in a reviewed checkout of ${outpost.repo}. Use my private machine repository and keep its identity checks. If I don't have one, copy examples/personal into a new folder beside the checkout and follow its agent-amd64 instructions for cmd/agent-outpost. Keep the copy private.
 
-Do all of this on my computer: write the configuration, build it and test it against the simulated server. Then tell me which files you tested, how I will log in, what changes for the shell and the network, and what is left for me to decide. Never show a key.
+Choose a new dev account, Codex and the Bash PATH block. Leave other settings alone. Test those choices on the simulated server and build locally. Tell me which files you tested, how I will log in, what changes for the shell, services and network, and what I still need to decide. Never show a key.
 
 Don't connect to a server. Installing Outpost and applying its plan are two decisions, and I make each of them after I have seen what it does.`,
     stops: 'When the tests pass, you have a proposal, and no server has been touched. The installation and the plan stay your decisions.',
     terminal: {
       where: 'computer',
-      commands: ['go build -o ./starbay-outpost ./cmd/starbay-outpost', './starbay-outpost init --print --developer dev', "go -C examples/personal test -mod=readonly -count=1 -v -run '^TestCodingBox$' ."],
-      note: 'In a checkout of Outpost. This prints the stock configuration, then plans an example machine on a simulated server. It installs nothing.'
+      commands: ['go build -o ./starbay-outpost ./cmd/starbay-outpost', './starbay-outpost init --print --developer dev', "go test -mod=readonly -count=1 -v -run '^TestAgentBuild$' ./cmd/agent-outpost"],
+      note: 'In a checkout of Outpost. This prints the stock configuration, then tests the agent VPS on a simulated server. It installs nothing.'
     }
   },
   {

@@ -1,6 +1,7 @@
 ---
 sources:
   - internal/components/workbench.go
+  - internal/components/codex.md
   - internal/components/pins.go
   - internal/components/home.go
   - docs/workbench.md
@@ -52,7 +53,9 @@ Read the <Term id="agents-file">AGENTS.md</Term> instructions for your account.
 cat ~/.codex/AGENTS.md
 ```
 
-The starter asks the agent to wait for explicit requests before committing, pushing or tagging. It also asks for authorization for server changes. Codex can read [project instructions](https://learn.chatgpt.com/docs/agent-configuration/agents-md) too. Treat these files as guidance. They can’t enforce permissions.
+The starter asks the agent to check for changes from other sessions, give simultaneous tasks separate Git worktrees and loopback ports, and check capacity before large builds. It asks for explicit requests before committing, pushing or tagging, and for authorization before server changes. <Source file="internal/components/codex.md" />
+
+The instructions mention optional tools even on a standard build. Have the agent [verify each helper](/handbook/agent-vps/#verify-the-developer-commands) before using it. Apply preserves an existing instructions file. Compare it with the starter before merging any changes. Codex can also read [project instructions](https://learn.chatgpt.com/docs/agent-configuration/agents-md). These files guide the agent but can’t enforce permissions. <Source file="docs/workbench.md" />
 
 ## Sign in from the server
 
@@ -105,6 +108,8 @@ codex
 Try a request with a stopping point, such as “Find the documented test command, show it to me and wait. After I approve it, run the tests and summarize the first failure. Leave the source files alone.”
 
 Read the proposed command before approving it. Once the tests start, disconnect the client and leave the pane open. Check [lingering](/handbook/rex-sessions/#lingering-keeps-the-server-alive) before closing your last login as `dev`. A task can pause while it waits for your next approval. Return to the same pane, read the result and check the working tree for changes.
+
+For a command that can run without input, the agent VPS lets you [set a memory limit for one job](/handbook/agent-vps/#set-a-memory-limit-for-one-job). Ask the agent to wait on that job after reconnecting and report the checkout, result and anything left running. <Source file="docs/agent-vps.md" />
 
 ## Add another agent
 

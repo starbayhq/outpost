@@ -72,6 +72,8 @@ After setup you’ll find a `projects` directory in [your home directory](/handb
 
 The usual setup includes Git and Neovim. It also gives you a configuration for [mise](/handbook/node-and-mise/) that names a version of Node. You install that version as the developer. You can include [Codex](/handbook/coding-agents/) and prepare [rootless Docker](/handbook/rootless-docker/) so you can run containers as yourself. <Source file="README.md" label="What the stock configuration enables" />
 
+If your agent needs to run tests while you’re away, the [agent VPS build](/handbook/agent-vps/) can give a job its own memory limit. When you reconnect, your agent can check the result and tell you which checkout is serving a private preview. <Source file="docs/agent-vps.md" />
+
 ## You decide twice
 
 Outpost is still in development. You [build it from source](/handbook/install-from-source/) with Go 1.27 or later. The first decision is whether to install that program on your server. At this point you can check its version, and you still have the same logins as before.

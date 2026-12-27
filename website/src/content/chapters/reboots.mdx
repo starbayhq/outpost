@@ -42,6 +42,7 @@ Ubuntu starts services according to their systemd units. Starbay Outpost has no 
 | --- | --- |
 | A shell in [Rex](/handbook/rex-sessions/#what-ends-a-session) | The old process ends. Your next connection can start a personal server. A restored tab can contain a fresh shell. |
 | A test, editor or agent started in that shell | The process ends too. Save its progress. A program with its own resume support may be able to start again. |
+| A supervised job or temporary desktop on the [agent VPS](/handbook/agent-vps/) | The session ends. Record job results and save any screenshots you need before restarting. <Source file="docs/extensions.md" /> <Source file="extensions/browser/desktop.md" /> |
 | Your projects and other saved files | They stay on the server’s disk. Unsaved changes in an editor are lost with its process. |
 | A <Term id="user-service">user service</Term> enabled for the account’s [default target](https://manpages.ubuntu.com/manpages/resolute/man7/systemd.special.7.html) | With [lingering](/handbook/rex-sessions/#lingering-keeps-the-server-alive), the service manager for `dev` starts at boot and tries to start the service. Without it, expect to wait for a login as `dev`. |
 | Outpost’s swap file | If Outpost created and enabled `swapfile.swap`, systemd activates it at boot. <Source file="internal/components/baseline.go" /> |

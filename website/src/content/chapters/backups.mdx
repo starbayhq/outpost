@@ -5,6 +5,8 @@ sources:
   - internal/paths/paths.go
   - internal/cli/secret.go
   - internal/components/home.go
+  - extensions/workspace/checkpoint.md
+  - extensions/workspace/scripts/outpost-checkpoint
 ---
 
 <Lede>
@@ -15,7 +17,7 @@ Imagine the disk is gone. Outpost can set up a new machine. Where will you get t
 
 <Before>
 
-Outpost has **no backup or restore command**. Use a project owned by `dev` that you trust at `~/projects/pantry` and a [verified login](/handbook/prepare-ssh/) as `dev`. You’ll need an empty folder on encrypted storage on your computer and enough room on the server for an archive and a test copy.
+You’re responsible for backups. Use a project owned by `dev` that you trust at `~/projects/pantry` and a [verified login](/handbook/prepare-ssh/) as `dev`. You’ll need an empty folder on encrypted storage on your computer and enough room on the server for an archive and a test copy.
 
 </Before>
 
@@ -51,6 +53,45 @@ starbay-outpost status workbench
 ```
 
 Find the data directories and volumes your applications actually use. Include uploads and a consistent export of each database. Use the database’s backup procedure. Don’t rely on a copy of a running database’s data directory. Files can change during the copy even if you’ve paused the application.
+
+## Save unfinished Git work
+
+On the [agent VPS](/handbook/agent-vps/#verify-the-developer-commands), verify the `outpost-checkpoint` helper before use. With your approval an agent can save one checkout’s current commit and history, staged changes and working files in a private Git bundle. The helper leaves the original checkout alone. Continue to the [archive example](#copy-one-project-off-the-server) for files outside Git. <Source file="extensions/workspace/checkpoint.md" />
+
+Pause writers and finish any Git operation such as a merge or rebase. Use the root of a complete checkout with a commit, a full index and no submodules. Review the history and edits for sensitive data first. Pick a fresh path outside the checkout and Git storage.
+
+```bash where="dev"
+cd ~/projects/pantry && git --no-optional-locks status --short --untracked-files=all
+```
+
+If you’re in the right checkout, save the tracked changes. To include a new file, append its exact relative path as Git lists it. Omitted untracked files, ignored files, stashes and other branch tips stay out. <Source file="extensions/workspace/scripts/outpost-checkpoint" />
+
+```bash where="dev" changes
+/usr/local/bin/outpost-checkpoint save "$HOME/pantry.bundle"
+```
+
+Check the counts of included and omitted new files. Save the SHA-256 separately and transfer the unencrypted bundle to protected storage off the server. Keep the original until you’ve tested recovery.
+
+<DeepDive title="Test a Git checkpoint in a new directory">
+
+On the recovery server, verify the same helper as `dev`. Put the trusted bundle in your home directory and set `expected` to the 64 lowercase hexadecimal digits you saved independently. Choose a new destination even after a failed attempt. A partial restore can leave files behind.
+
+```bash where="dev" changes
+/usr/local/bin/outpost-checkpoint restore "$HOME/pantry.bundle" "$expected" "$HOME/recovered"
+```
+
+The helper verifies the digest and restores a detached checkout. After success, compare the commit and both sets of edits with your records. Check any new files you requested. <Source file="extensions/workspace/checkpoint.md" />
+
+```bash where="dev"
+git -C ~/recovered rev-parse HEAD
+git -C ~/recovered --no-optional-locks status --short --untracked-files=all
+git -C ~/recovered diff --cached --stat
+git -C ~/recovered diff --stat
+```
+
+Run the project’s usual checks before resuming. You’ll need to set up a branch and remotes yourself. Save application data and external files such as Git LFS objects separately.
+
+</DeepDive>
 
 ## Copy one project off the server
 

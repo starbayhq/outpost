@@ -5,6 +5,8 @@ sources:
   - examples/personal/README.md
   - examples/personal/coding-box.toml
   - examples/personal/machines_test.go
+  - cmd/agent-outpost/main.go
+  - cmd/agent-outpost/main_test.go
   - .agents/skills/starbay-outpost/SKILL.md
 terms:
   - id: coding-agent
@@ -29,7 +31,7 @@ On your computer, [get the source](/handbook/try-it-locally/#get-the-source) wit
 
 ## Ask for a proposal
 
-The prompt asks for a new [private repository for your machine](/handbook/machine-repository/). The public checkout supplies the program and examples. If you already have a machine repository, replace the instruction to copy the starter with one to use that repository and keep your other settings. <Source file="AGENTS.md" />
+This prompt asks for an [agent VPS](/handbook/agent-vps/) on amd64. It includes supervised jobs and browser tools for private previews. The agent keeps your choices in a [private repository for your machine](/handbook/machine-repository/). If you already have a build that verifies the machine’s identity, keep those checks. <Source file="AGENTS.md" />
 
 <Prompt id="new-server" />
 
@@ -39,11 +41,11 @@ The agent should stop after building and testing locally. It doesn’t need SSH 
 
 <Steps>
 
-1. **Find the build the agent chose.** In the personal starter, `dev` can mean your login name or the name of a build. Both example builds can create the login `dev`. The `dev` build adds a scratch directory and a way to check free space. The `server` build adds those too, checks which machine it’s on and sets up the developer’s services to run after logout. Check the choice in your private `AGENTS.md`. <Source file="examples/personal/README.md" />
+1. **Match the build to your private inventory.** For `agent-amd64`, expect `user-manager`, `agents` and `t3code`. This build provides five developer commands and starts T3 Code on loopback. The experimental `agent-arm64` target needs explicit opt-in and leaves T3 Code out. The smaller `dev` and `server` examples provide a scratch directory and a free space report instead. <Source file="examples/personal/AGENTS.md" />
 
 2. **Check the settings.** Look for the new account, Codex and the lines that let Bash find your tools. The example `coding-box.toml` leaves SSH policy and the firewall alone. It also leaves Docker off. Ask about any other changes in your copy. <Source file="examples/personal/coding-box.toml" />
 
-3. **Ask which file the tests used.** The example test, `TestCodingBox`, exercises `coding-box.toml` on a <Term id="simulated-server">simulated server</Term>. A separate test, `TestLocalConfig`, validates your actual `config.toml`. If your settings differ from the example, ask the agent to [test those choices in memory](/handbook/test-with-a-fake-system/) too. <Source file="examples/personal/machines_test.go" />
+3. **Ask which file the tests used.** `TestAgentBuild` uses a copy of `coding-box.toml` on a <Term id="simulated-server">simulated server</Term>. The private starter compares your file with that input before building. If they differ, ask the agent to [rehearse your actual configuration](/handbook/agent-vps/#rehearse-and-build-locally) with the same components in the same order on your chosen architecture. The starter’s `TestLocalConfig` checks only the two smaller builds. <Source file="examples/personal/README.md" /> <Source file="examples/personal/machines_test.go" />
 
 </Steps>
 
@@ -73,7 +75,9 @@ cat config.toml
 
 For the requested setup, expect `dev` as the developer and `create_developer`, `codex` and `path_block` set to `true`. Check any other enabled switch against your request.
 
-After an approved apply, have the agent repeat the plan and check status. If apply failed, keep the root session open and [find where it stopped](/handbook/recovery/) before anyone retries. With your authorization the agent should [test fresh logins](/handbook/apply-and-verify/#test-both-logins) and check the requested tools and `~/projects/scratch` as `dev` before closing root. Ask it to report what worked and what still needs your attention.
+After an approved apply, have the agent repeat the plan and check status as root. If apply failed, keep the root session open and [find where it stopped](/handbook/recovery/) before anyone retries.
+
+With your authorization the agent should [test fresh logins](/handbook/apply-and-verify/#test-both-logins) and check the tools as `dev` before closing root. On the agent VPS, [verify the five commands](/handbook/agent-vps/#verify-the-developer-commands) and run the doctor. On the smaller examples, check `~/projects/scratch`. Ask what worked, what’s still running and what the agent couldn’t verify. <Source file="examples/personal/README.md" />
 
 </Check>
 

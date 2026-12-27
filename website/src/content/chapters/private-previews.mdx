@@ -2,6 +2,9 @@
 sources:
   - docs/operations.md
   - extensions/browser/browser.go
+  - extensions/browser/scripts/webkit.py
+  - extensions/browser/desktop.md
+  - extensions/workspace/README.md
   - docs/baseline.md
   - internal/components/baseline.go
   - internal/distro/ubuntu.go
@@ -38,7 +41,7 @@ A program that listens on `127.0.0.1` accepts connections from the same machine.
    cd ~/projects/pantry && ./node_modules/.bin/vite --host 127.0.0.1 --port 5173 --strictPort
    ```
 
-   Leave this shell open. For a different framework, use its equivalent options to bind to `127.0.0.1` on a known port.
+   If Vite can’t start because the port is taken, [check the busy port](#check-a-busy-port) before continuing. Resolve any other startup error first. Once Vite starts, leave this shell open. For a different framework, use its equivalent options to bind to `127.0.0.1` on a known port.
 
 2. In the second server shell, [check the listening address](https://manpages.ubuntu.com/manpages/resolute/man8/ss.8.html).
 
@@ -46,17 +49,43 @@ A program that listens on `127.0.0.1` accepts connections from the same machine.
    ss -ltnp 'sport = :5173'
    ```
 
-   Find `127.0.0.1:5173` in the **local** address column. A wildcard in the peer column is normal. A local address of `0.0.0.0`, `[::]` or `*` can expose the app on other interfaces. Stop the app and fix its bind address before continuing. Forwarding won’t make an existing public listener private.
+   Find `127.0.0.1:5173` in the **local** address column. A wildcard in the peer column is normal. A local address of `0.0.0.0`, `[::]` or `*` can expose the app on other interfaces. Forwarding won’t make it private.
+
+   If your own preview is listening on a wildcard, stop it in the shell where you started it and fix its bind address. Leave unfamiliar listeners alone and choose another port.
 
 </Steps>
 
+## Check a busy port
+
+If Vite reports a busy port, leave the listener running. You can choose another port, restart your preview and use the new port throughout these steps. On the [agent VPS](/handbook/agent-vps/#verify-the-developer-commands), you can also check what’s listening. Verify the `outpost-workspace` file and its help first. As `dev`, check the port from your project.
+
+```bash where="dev"
+cd ~/projects/pantry &&
+  /usr/local/bin/outpost-workspace \
+    --json --port 5173
+```
+
+Match the listener’s `worktree` number to the order of `git worktree list`, starting at 1. The checkout you asked about is marked `selected`. Check `bind` too. For this example you want `loopback-v4`.
+
+If `worktree` is `null`, the owner is unclear or the preview belongs to another task, leave it alone and use another port. This includes unfamiliar `wildcard` listeners. Once your own preview starts, [check its address](#keep-the-app-on-the-server). <Source file="extensions/workspace/README.md" />
+
+With `--port`, the report includes other users’ listeners but inspects only your processes. Read `partial` and `unavailable_pids` even on exit 0. A missing process ID can mean the owner was out of view. The report can flag workers and stale Git records for review. It never stops a process or prunes a checkout. An idle worktree can still hold valuable changes. <Source file="extensions/workspace/scripts/outpost-workspace" />
+
 ## Ask an agent to check the page
 
-If a [custom build](/handbook/recipes/#let-an-agent-check-a-build) installed `outpost-browser`, your agent can check the trusted app as `dev` before you open the tunnel. Verify the build and the installed helper in [status](/handbook/check-your-server/) first. A preserved file can belong to a different program. <Source file="extensions/browser/browser.go" />
+The agent VPS and [custom builds with the browser extension](/handbook/recipes/#let-an-agent-check-a-build) let your agent check a trusted app as `dev` before you open the tunnel. [Verify each helper](/handbook/agent-vps/#verify-the-developer-commands) before use. A preserved file can belong to a different program. <Source file="extensions/browser/browser.go" />
 
-`/usr/local/bin/outpost-browser http://127.0.0.1:5173/ --size 390x844` loads the page in a temporary WebKit session and prints a path to a PNG in `/tmp`. Review the image before sharing it. A successful capture alone can’t tell you whether the layout works. The page can make requests and change application data. <Source file="extensions/browser/scripts/outpost-browser" />
+Capture the page in a temporary WebKit session. Use HTTP on `127.0.0.1` with an explicit port. The page can make requests and change application data. <Source file="extensions/browser/scripts/webkit.py" />
 
-For a window you can take over, `browser.WithDesktop()` also provides `outpost-desktop`. A named desktop has a private viewer socket on the server. Keep access to that socket private and pause agent input while you use the window. Stop the desktop when you’re done. The default time limit is 30 minutes. <Source file="extensions/browser/scripts/outpost-desktop" />
+```bash where="dev" changes
+/usr/local/bin/outpost-browser http://127.0.0.1:5173/ --size 390x844
+```
+
+On success you get a path to a private PNG in `/tmp`. Review the image before sharing it. The helper supports a click and a wait for an element on the same page. Navigation during capture or a new window fails the check. <Source file="extensions/browser/scripts/outpost-browser" />
+
+For a window you can take over, `browser.WithDesktop()` also provides `outpost-desktop`. Its browser can follow links on the same origin. Installation starts no desktop. A named desktop lasts 30 minutes by default, even if you disconnect. Stop it when you’re done. <Source file="extensions/browser/scripts/outpost-desktop" />
+
+During handoff, pause agent input **and screenshots** until you give control back. Anyone running as `dev` can control the window through its viewer socket. Keep credentials out of it. Forward the Unix socket privately over SSH and never expose it on a TCP port. <Source file="extensions/browser/desktop.md" label="Desktop handoff instructions" />
 
 ## Bring the page to your browser
 

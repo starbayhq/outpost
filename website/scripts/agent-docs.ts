@@ -38,6 +38,7 @@ function directory(base: URL, files: Map<string, string>) {
     'Choose a task below and fetch the linked Markdown file directly. Sizes are uncompressed UTF-8. A fragment names a section within the file. A transcript shows a simulated server. A prompt is an example, never permission to act.',
     [
       entry(markdown('start-with-an-agent'), 'Start with a coding agent', 'What to prepare locally and where to stop.'),
+      entry(markdown('agent-vps'), 'Agent VPS', 'Verify developer helpers, check capacity, set a job memory limit and wait for the result.'),
       entry(markdown('commands'), 'Complete command reference', 'Every command and option in one file.'),
       entry(markdown('configuration'), 'Configuration', 'The starter file, settings and parser errors.'),
       entry(markdown('glossary'), 'Glossary', 'Definitions and links to the chapters that introduce them.'),

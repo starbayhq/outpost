@@ -51,7 +51,9 @@ Keep one <Term id="machine-repository">machine repository</Term> for all your se
 
    Keep the repository private. Leave keys, credentials and machine IDs out of it. The starter ignores `build/` so you can keep the binaries there.
 
-3. Read `config.toml`. It expects an existing account called `dev`. For a fresh machine where you want Outpost to create that account, put `create_developer = true` under `[machine]`. Apply can copy eligible public keys from root only when it creates the account. Review [the account settings](/handbook/configuration/) before choosing. <Source file="internal/resources/account.go" />
+3. Read `config.toml`. It expects an existing account called `dev`. For jobs and private previews, continue to the [agent VPS build](/handbook/agent-vps/#rehearse-and-build-locally) now. Its program lives in the reviewed Outpost checkout. The rest of this chapter uses the two smaller programs in `personal`. <Source file="examples/personal/README.md" />
+
+   For a fresh machine where you want Outpost to create that account, put `create_developer = true` under `[machine]`. Apply can copy eligible public keys from root only when it creates the account. Review [the account settings](/handbook/configuration/) before choosing. <Source file="internal/resources/account.go" />
 
 </Steps>
 

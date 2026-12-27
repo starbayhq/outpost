@@ -1,0 +1,205 @@
+---
+sources:
+  - docs/agent-vps.md
+  - cmd/agent-outpost/main.go
+  - cmd/agent-outpost/main_test.go
+  - examples/personal/README.md
+  - .agents/skills/starbay-outpost/SKILL.md
+  - extensions/usermanager/scripts/outpost-job
+  - docs/extensions.md
+---
+
+<Lede>
+
+A test suite takes an hour. You want your agent to run it on the server, leave room for a preview and tell you how it finished even if the connection drops.
+
+</Lede>
+
+<Before>
+
+Start on your computer with a [reviewed checkout](/handbook/try-it-locally/#get-the-source), Go 1.27 or later and `shasum`. You can [ask your agent for a proposal](/handbook/start-with-an-agent/) or prepare the build yourself. If it’s already installed, [check the developer commands](#verify-the-developer-commands) first.
+
+</Before>
+
+## Choose the build
+
+For a fresh Ubuntu Server 26.04 VPS, `cmd/agent-outpost` builds the usual `starbay-outpost` command with extra components. The Go program chooses the helpers. Turning on Codex in the standard configuration alone won’t install them. <Source file="cmd/agent-outpost/main.go" />
+
+| Component | What to look for in the plan |
+| --- | --- |
+| `user-manager` | Enable [lingering](/handbook/rex-sessions/#lingering-keeps-the-server-alive) and start the developer’s systemd manager so jobs can continue after logout. |
+| `agents` | Install `outpost-job`, `outpost-workspace`, `outpost-checkpoint`, `outpost-browser` and `outpost-desktop`, plus packages for the browser and desktop. |
+| `t3code` on amd64 | Install the T3 Code launcher and start the [editor service](/handbook/recipes/#keep-a-service-running) on `127.0.0.1:3773`. |
+
+The example below uses the `agent-amd64` inventory entry. The build uses `Main` and has no <Term id="machine-claim">machine claim</Term>. If your own program checks a claim, keep that check and add the [extensions](/handbook/recipes/) there. <Source file="examples/personal/AGENTS.md" />
+
+For experimental arm64, opt in explicitly. Use `agent-arm64` and `GOARCH=arm64`, expect only `user-manager` and `agents`, and add `--allow-experimental-platform` to the installer and [commands that check the platform](/handbook/commands/#shared-options). <Source file="docs/agent-vps.md" />
+
+## Rehearse and build locally
+
+<Steps>
+
+1. In your [private copy of the starter](/handbook/machine-repository/#one-private-copy), read `coding-box.toml`. It asks for a new `dev` account, Codex and the Bash PATH block. SSH policy, the firewall, tuning, Tailscale and Docker stay off. In a new copy with untouched settings, use that file if it matches your request. Preserve existing choices in any other copy. <Source file="examples/personal/coding-box.toml" />
+
+   ```bash where="computer"
+   cp coding-box.toml config.toml
+   ```
+
+2. From the private copy, find the Outpost source selected by Go. Check the path and revision against the checkout you reviewed. Stop if they differ or the checkout contains unexpected edits.
+
+   ```bash where="computer"
+   export GOWORK=off
+   outpost_dir=$(go list -mod=readonly -m -f '{{.Dir}}' github.com/starbayhq/outpost) &&
+     printf '%s\n' "$outpost_dir" &&
+     git -C "$outpost_dir" rev-parse HEAD &&
+     git -C "$outpost_dir" status -sb
+   ```
+
+   Compare your settings with the test’s input before running the [simulation](/handbook/try-it-locally/#try-the-agent-vps).
+
+   ```bash where="computer"
+   cmp config.toml "$outpost_dir/cmd/agent-outpost/testdata/coding-box.toml" &&
+     go -C "$outpost_dir" test -mod=readonly -count=1 -v -run '^TestAgentBuild$' ./cmd/agent-outpost
+   ```
+
+   Stop on any failure. The sample checks both architectures in memory. It can’t prove that packages are available or that you’ll be able to log in. <Source file="cmd/agent-outpost/main_test.go" />
+
+   **If `cmp` finds a difference**, keep your settings and adapt `TestAgentBuild` in your private repository. Create the simulated machine with `f := testsupport.FreshCloud()`. Read your actual `config.toml` and use `f.File` to put its contents at `/etc/outpost/config.toml`. Set the fake’s answer to `dpkg --print-architecture` to your target. <Source file="testsupport/fake.go" />
+
+   Copy the `agents` and `components` functions from the reviewed program into your private test. Pass `components(arch)...` to `testsupport.Run` in the build’s order. That gives you `usermanager.Component`, then `agents`, then `t3code.Component` on amd64 only. Adapt the simulated packages, probes and expected changes to your settings. Check the plan, apply it in memory and recheck plan and status before building. <Source file="cmd/agent-outpost/main.go" /> <Source file="cmd/agent-outpost/main_test.go" />
+
+3. In the same terminal, build for the chosen architecture. Save the two source revisions and all three checksums. A request for a proposal ends here. <Source file="examples/personal/README.md" />
+
+   ```bash where="computer"
+   machine=agent-amd64
+   mkdir -p "build/$machine" &&
+     CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go -C "$outpost_dir" build \
+       -mod=readonly -trimpath -buildvcs=false \
+       -ldflags='-buildid= -s -w' \
+       -o "$PWD/build/$machine/starbay-outpost" ./cmd/agent-outpost &&
+     shasum -a 256 "build/$machine/starbay-outpost" config.toml \
+       "$outpost_dir/packaging/install-custom.sh"
+   ```
+
+</Steps>
+
+## Review the live plan separately
+
+<Access />
+
+Once authorized to connect, [verify the SSH destination](/handbook/prepare-ssh/) and [check the system ID](/handbook/install-a-custom-build/#claim-the-server). Stop if you find prior provisioning or unexpected files. With approval to install, follow the [custom installation steps](/handbook/install-a-custom-build/#approve-installation) using the terminal where you set `machine` and `outpost_dir`.
+
+Check the installed build and [review the live plan as root](/handbook/start-with-an-agent/#decide-whether-to-apply). Check the keys the new account would receive, the Rex requirements and every service that could start. Skip a clean plan. Keep the original plan ID for a separately approved apply. <Source file="docs/agent-vps.md" />
+
+After apply, repeat plan and status as root. [Test a fresh developer login](/handbook/apply-and-verify/#test-both-logins) and check the tools below before closing the administration session. If SSH or the firewall changed, test a fresh root login by key too.
+
+## Verify the developer commands
+
+On the verified server, run each check separately. Confirm that the login is `dev`. Match the installed build’s `target` and `extra_components` to your inventory before continuing. <Source file="examples/personal/AGENTS.md" />
+
+```bash where="dev"
+id -un
+/usr/local/bin/starbay-outpost version --json
+/usr/local/bin/starbay-outpost status agents --exit-code --json
+/usr/local/bin/starbay-outpost doctor --json
+```
+
+Require [complete reports](/handbook/json-reports/) with schema 1, the right command and matching process exit. For status, check that `selector` is `agents` and every row belongs to it. Resolve failed checks. Full developer status can still exit 10 because `user-manager/enable` needs root. Check that row against root’s report. <Source file="cmd/agent-outpost/main_test.go" />
+
+Look for `agents/file:/usr/local/bin/outpost-job`. Require `present` without `preserved`, `skipped` or `waiting`. Even exit 0 can mean Outpost left someone else’s file in place. Check each helper this way, using its owning component in other builds. Then check `--help` at its absolute path as `dev`. These helpers are files you run directly. The operations catalog lists only named operations. <Source file=".agents/skills/starbay-outpost/SKILL.md" />
+
+## Check capacity
+
+In a trusted Git checkout, check the helper’s options before using them. Verify the project tools in this shell too. Give simultaneous tasks separate worktrees, private temporary directories and distinct loopback ports. <Source file="docs/operations.md" />
+
+```bash where="dev"
+/usr/local/bin/outpost-job --help
+```
+
+If the installed helper lists `limits`, run it in the intended working directory with the temporary directory you plan to use.
+
+```bash where="dev"
+/usr/local/bin/outpost-job limits
+```
+
+Compare the [host readings](/handbook/doctor/#when-a-build-slows-down) with two margins in the JSON. The first, `memory_high_margin_bytes`, measures the room before the kernel can slow allocations. The second, `memory_max_margin_bytes`, measures the room before a hard limit. Plan around the smaller known margin. A login shell and a service can have different limits. The readings reserve no memory. <Source file="extensions/usermanager/scripts/outpost-job" />
+
+Check `storage` too. Investigate any location that doesn’t report `ok`. Low space or too few free file entries can prevent a start or stop a running job. If `/tmp` uses memory, keep large temporary files in a private directory on disk until the job ends. <Source file="docs/extensions.md" />
+
+<DeepDive title="How to read the limits and storage checks">
+
+Each margin uses the tightest visible constraint after subtracting usage at that level, including other jobs sharing it. Zero means you’ve reached the limit. For a margin, `"max"` means no finite limit was visible and `null` means unknown. Check `tasks_margin`, `cpu_quota_cores`, `affinity_cpus` and `open_files_soft` before choosing how many workers to start. <Source file="docs/extensions.md" />
+
+In `storage`, the entries `root`, `work`, `home`, `runtime` and `temporary` cover `/`, the working directory, your home, `/run/user/UID` and `TMPDIR` or `/tmp`. The value identifies a shortage of `space` or `inodes`. An `unknown` reading means the helper couldn’t verify the reserves.
+
+Each filesystem needs 10% free space or 1 GiB, whichever is smaller. For a fixed pool of file entries it also needs 10% free or 16,384 entries, whichever is smaller. The helper checks before launch, about four times a second during the job and again at exit. Other writers can use the available space between checks. <Source file="extensions/usermanager/scripts/outpost-job" />
+
+</DeepDive>
+
+## Set a memory limit for one job
+
+Check that `--help` lists `--memory-mib` and there’s room for a 1 GiB job alongside other work. With approval to run the job, choose a fresh name. Keep credentials out of arguments and output.
+
+This example checks unstaged changes for whitespace errors and conflict markers.
+
+```bash where="dev" changes
+/usr/local/bin/outpost-job start check --timeout 300 --memory-mib 1024 -- git diff --check
+```
+
+Put `--memory-mib N` before `--`. Give a positive whole number of MiB. The limit includes the supervisor and applies to this job alone. The supervisor reads the job’s `memory.max` and refuses to run the command if it can’t verify the requested value. <Source file="extensions/usermanager/scripts/outpost-job" />
+
+A tighter parent limit still applies. Swap settings stay unchanged. Omitting the option adds no new ceiling. <Source file="docs/extensions.md" />
+
+The kernel can kill a process that runs out of memory. If the start fails, check the name and state before retrying. Even a missing executable can leave a failed job under that name. <Source file="extensions/usermanager/scripts_test.py" />
+
+<Check>
+
+After reconnecting as `dev`, find the original job. A reboot clears jobs and their results.
+
+```bash where="dev"
+/usr/local/bin/outpost-job list
+/usr/local/bin/outpost-job status check
+```
+
+A running job can return 0 from `status`. Exit 0 from `wait` confirms that the foreground command finished successfully. If you run a wrapper script, it must wait for its children and return a failure when they fail. <Source file="docs/extensions.md" />
+
+```bash where="dev"
+/usr/local/bin/outpost-job wait check --timeout 30
+```
+
+Here `--timeout 30` limits the wait. The job keeps its original 300-second deadline. The default wait is 30 seconds and the default job limit is 24 hours. Each accepts 1 to 86,400 seconds. <Source file="extensions/usermanager/scripts/outpost-job" />
+
+| Exit from `wait` | What to do |
+| --- | --- |
+| 0 | The job `succeeded`. Check the expected result. |
+| 10 | Still starting, running or stopping. Wait again on the same job. |
+| 1 | The job failed or hit its deadline. Check the state and any details on standard error. |
+| 2 | Check for a helper error, including a name reused during the wait. |
+| 3 | The job is missing. Investigate before starting another copy. |
+
+</Check>
+
+## Keep the result before releasing the name
+
+Read the log privately. Once the job finishes, compare peak memory use in bytes with the configured ceiling. Leave room for variation next time. Treat missing readings as unknown. <Source file="tests/integration/scenarios/11-agents.sh" />
+
+```bash where="dev"
+/usr/local/bin/outpost-job log check
+/usr/bin/systemctl --user show outpost-job-check.service -p MemoryPeak -p MemoryMax
+```
+
+After a heavy build, repeat the doctor check as `dev` and compare the readings. Record the checkout, result and anything still running. Release only your own finished job. Using `stop` on a running job cancels it. <Source file="docs/operations.md" /> <Source file="docs/extensions.md" />
+
+```bash where="dev" changes
+/usr/local/bin/outpost-job stop check
+```
+
+For a web project, [check which checkout owns the preview port](/handbook/private-previews/#check-a-busy-port). Before rebuilding the machine, [save unfinished Git work](/handbook/backups/#save-unfinished-git-work).
+
+<Recap>
+
+- Verify each helper’s file in the installed build’s status report before using it.
+- Allow for the supervisor when you set a job’s memory limit.
+- After a disconnect, use `wait` on the original job to check the foreground command’s result.
+
+</Recap>

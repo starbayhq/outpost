@@ -6,6 +6,7 @@ sources:
   - examples/personal/machines_test.go
   - examples/webapp/main.go
   - extensions/githubapp/README.md
+  - cmd/agent-outpost/main.go
 terms:
   - id: recipe
     term: Extension
@@ -68,6 +69,7 @@ The plan and the `extra_components` field in the [JSON report](/handbook/json-re
   rows={[
     { label: 'User manager', tags: ['service'], cells: { apply: 'Enable lingering and start the manager. Optionally install `outpost-job`.', you: 'Choose services and start your jobs.' } },
     { label: 'Browser', tags: ['tools','check'], cells: { apply: 'Install WebKit and the preview command. Optionally add desktops.', you: 'Start a trusted local app and capture a page.' } },
+    { label: 'Workspace', tags: ['checkout','tools','check'], cells: { apply: 'Install the workspace report, the Git checkpoint command or both.', you: 'Review busy ports and worktrees. Choose what to save and test recovery.' } },
     { label: 'Package updates', tags: ['tools'], cells: { apply: 'Publish the update operation.', you: 'Schedule maintenance and authorize the upgrade.' } },
     { label: 'Docker', tags: ['service','check'], cells: { apply: 'Set up the user daemon and select its context.', you: 'Choose images and run containers.' } },
     { label: 'Discourse', tags: ['tools'], cells: { apply: 'Install the `dv` CLI with mise.', you: 'Create a development site. Request updates separately.' } },
@@ -75,7 +77,7 @@ The plan and the `extra_components` field in the [JSON report](/handbook/json-re
     { label: 'Git updates', tags: ['checkout'], cells: { apply: 'Publish the update operation.', you: 'Request a fast-forward of eligible checkouts.' } },
     { label: 'mise pins', tags: ['tools','check'], cells: { apply: 'Install Go or lazygit, or publish a check that uses the Node probe.', you: 'Pick versions and request lazygit updates.' } },
     { label: 'systemd', tags: ['service','check'], cells: { apply: 'Verify unit files or install probes.', you: 'Start the service or enable the timer.' } },
-    { label: 'T3 Code', tags: ['service','tools','check'], cells: { apply: 'Install the CLI and optionally set up a user service.', you: 'Supply the unit and schedule any restart for updates.' } }
+    { label: 'T3 Code', tags: ['service','tools','check'], cells: { apply: 'Install the CLI and optionally set up a user service.', you: 'Choose the supplied unit or write your own. Approve any restart for updates.' } }
   ]}
 />
 
@@ -85,7 +87,15 @@ The plan and the `extra_components` field in the [JSON report](/handbook/json-re
 
 **rootlessdocker** goes after `user-manager`. It also needs `docker.rootless = true` for the built-in package preparation. A disabled setting or a conflicting Docker installation stops inspection. The extension finishes the part of [rootless Docker setup](/handbook/rootless-docker/) you would otherwise do as the developer. <Source file="extensions/rootlessdocker/rootlessdocker.go" />
 
-**t3code** can install just the CLI on Linux amd64. The optional service needs the user manager and a unit you supply. It expects the server to use `~/.t3` and listen on `127.0.0.1:3773`. Reach it through [SSH forwarding](/handbook/private-previews/). Request `t3code/update` from outside the service because an update can restart the program you’re using. <Source file="extensions/t3code/t3code.go" />
+**t3code** offers three choices on Linux amd64. Use `t3code.CLI()` for the launcher alone. After `user-manager`, use `t3code.Component` for the supplied `outpost-t3code.service` and `iproute2`, or `t3code.Service` with your own unit. Both services expect `~/.t3` and a listener on `127.0.0.1:3773`. Connect through [SSH forwarding](/handbook/private-previews/). Handle pairing yourself. <Source file="extensions/t3code/t3code.go" />
+
+<DeepDive title="Check the running editor before an update">
+
+On the server as `dev`, `starbay-outpost status t3code` checks the service as well as the launcher and running version. The editor can start listening before it writes `~/.t3/userdata/server-runtime.json`. With the manager and service active, the service and version checks each allow up to three seconds for a missing record. An existing record gets checked immediately. <Source file="extensions/t3code/scripts/runtime.sh" />
+
+The service check requires the main process ID to match the record and the single loopback listener. A stale ID on a running service stops inspection. The `t3code/update` check compares the launcher version with the record. A mismatch needs attention even when the old service still works. Request the update separately from outside the editor. It can interrupt active work. <Source file="extensions/t3code/scripts/service.sh" /> <Source file="extensions/t3code/scripts/version.sh" />
+
+</DeepDive>
 
 **systemd** lets you check a service you already run. Give `Service` a port to check both the unit and an HTTP 200 response from `/healthz`. Pass zero to check just the unit. For a timer, `VerifyTimer` can reload definitions after you install them. It leaves the decision to enable and start the timer to you. <Source file="extensions/systemd/systemd.go" />
 
@@ -93,11 +103,13 @@ The backup check has a narrower job. Your backup program must write `/var/lib/NA
 
 ## Let an agent check a build
 
-Add `usermanager.Jobs()` to a component after `user-manager`. An agent can start a named job as `dev`, disconnect and check it again after logging back in. A reboot ends the job. <Source file="extensions/usermanager/usermanager.go" />
+The [agent VPS build](/handbook/agent-vps/) combines jobs, workspace tools and browser helpers in `agents` after `user-manager`. You can select them individually in your own component. [Verify the helper files](/handbook/agent-vps/#verify-the-developer-commands) before using them as `dev`. <Source file="cmd/agent-outpost/main.go" />
 
-Verify the build and the installed helper in [status](/handbook/check-your-server/). Use its full path so a command earlier on your shell’s search path can’t take its place. In a trusted Git checkout, `/usr/local/bin/outpost-job start check --timeout 300 -- git diff --check` checks unstaged changes. Pick an unused name in place of `check`.
+`usermanager.Jobs()` installs `outpost-job` for foreground commands that can continue after logout. Check [session limits](/handbook/agent-vps/#check-capacity) first. The `--memory-mib` option on `start` limits one job, including its supervisor. After reconnecting, use `wait` on the original name. Only exit 0 from `wait` confirms the job succeeded. <Source file="extensions/usermanager/scripts/outpost-job" />
 
-Read the state from `/usr/local/bin/outpost-job status check`. A running job and a successful job can both return zero. Wait for `succeeded` before reporting success. A job can stop when storage runs low. If it failed, read `/usr/local/bin/outpost-job log check` privately. Release your own finished job with `/usr/local/bin/outpost-job stop check`. <Source file="extensions/usermanager/scripts/outpost-job" />
+For a lasting limit across the developer’s entire account, `usermanager.MemoryLimits` is a separate root setup. It can slow or stop other work in the same account. The agent VPS build leaves it out. <Source file="extensions/usermanager/usermanager.go" />
+
+`workspace.Report()` installs `outpost-workspace` to [identify a busy port](/handbook/private-previews/#check-a-busy-port) and review worktrees. `workspace.Checkpoint()` installs `outpost-checkpoint` to [save unfinished Git work](/handbook/backups/#save-unfinished-git-work). These are separate from the personal starter’s scratch directory component. <Source file="extensions/workspace/workspace.go" />
 
 For a [private preview](/handbook/private-previews/), use `browser.Resources()` to install `outpost-browser`. Choose `browser.WithDesktop()` to include an interactive display as well. The desktop needs the developer’s user manager. <Source file="extensions/browser/browser.go" />
 

@@ -126,7 +126,7 @@ Follow the account row through the four remaining groups in order.
 - **Baseline.** Check that root can log in by key before allowing password logins to be turned off. Review existing SSH settings alongside the proposed file. Match the proposed firewall ports against the SSH port you used. Check the space needed for swap. [SSH and the firewall](/handbook/ssh-and-firewall/) explains when Outpost leaves either setting alone.
 - **Docker.** Check the links that prevent the system Docker and containerd services from starting. You’ll finish [rootless Docker](/handbook/rootless-docker/) as `dev`. The last Docker row creates the file for [lingering](/handbook/rex-sessions/#lingering-keeps-the-server-alive) so your services can continue after logout.
 
-If you [started with an agent](/handbook/start-with-an-agent/), your plan can look different. The coding box leaves out Baseline and Docker. Check the extra rows for the scratch directory, the free space command and, on the `server` build, the developer’s service manager. <Source file="examples/personal/README.md" />
+If you [started with an agent](/handbook/start-with-an-agent/), the coding box settings leave out Baseline and Docker. On the [agent VPS](/handbook/agent-vps/), check the developer’s service manager, browser packages, five helper files and, on amd64, the T3 Code service. The smaller `dev` and `server` builds add a scratch directory and free space command. Of those two, only `server` sets up the service manager. <Source file="examples/personal/README.md" />
 
 <Check>
 

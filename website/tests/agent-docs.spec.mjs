@@ -96,9 +96,26 @@ test('agents can find the published imports, job outcome and capacity checks', (
   expect(read('/llms-full.txt')).not.toContain('github.com/starbayhq/outpost/recipes/');
   expect(markdown('go-api')).toContain('github.com/starbayhq/outpost/extensions/usermanager');
   const extensions = markdown('recipes');
-  for (const text of ['usermanager.Jobs()', '/usr/local/bin/outpost-job start check', '/usr/local/bin/outpost-job status check', 'succeeded', 'browser.WithDesktop()']) {
+  for (const text of ['usermanager.Jobs()', 'workspace.Report()', 'workspace.Checkpoint()', 't3code.Component', 'browser.WithDesktop()']) {
     expect(extensions).toContain(text);
   }
+  const guide = markdown('agent-vps');
+  expect(markdown('try-it-locally').replace(/\\\n\s+/g, '')).toContain(prompts[0].terminal.commands[2]);
+  for (const text of [
+    'cmd/agent-outpost', 'status agents --exit-code --json', 'agents/file:/usr/local/bin/outpost-job',
+    '/usr/local/bin/outpost-job limits', 'memory_high_margin_bytes', 'memory_max_margin_bytes',
+    '/usr/local/bin/outpost-job start check --timeout 300 --memory-mib 1024 -- git diff --check',
+    'memory.max', '/usr/local/bin/outpost-job status check', '/usr/local/bin/outpost-job wait check --timeout 30',
+    'succeeded', 'MemoryPeak', '/usr/local/bin/outpost-job stop check'
+  ]) expect(guide).toContain(text);
+  expect(guide).toMatch(/\| 10 \| Still starting, running or stopping/);
+  for (const [slug, action] of [
+    ['agent-vps', 'job start'], ['agent-vps', 'job stop'], ['private-previews', 'browser'],
+    ['backups', 'checkpoint save'], ['backups', 'checkpoint restore']
+  ]) {
+    expect(markdown(slug)).toContain('On the server, as dev · Changes the server\n\n```bash\n/usr/local/bin/outpost-' + action);
+  }
+  expect(markdown('private-previews').replace(/\\\n\s+/g, '')).toContain('/usr/local/bin/outpost-workspace --json --port 5173');
   expect(markdown('private-previews')).toContain('/usr/local/bin/outpost-browser http://127.0.0.1:5173/');
   expect(markdown('your-first-plan')).toMatch(/unknown\s+Security updates/);
   expect(markdown('files-and-directories')).toContain('/proc/sys/fs/inotify/max_user_watches');

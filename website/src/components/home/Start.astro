@@ -24,7 +24,7 @@ const plates = import.meta.glob('../../assets/art/plates/*.svg');
   <div class="ways">
     <div id="start-agent">
       <h3>With your coding agent</h3>
-      <p>Ask your agent to build and test a proposal locally. Keep passwords and keys out of chat.</p>
+      <p>Ask for a local proposal. The <a href={pagePath('agent-vps')}>agent VPS build</a> lets you give a job its own memory limit and check a private preview. Keep passwords and keys out of chat.</p>
       <AskSample id="prompt-new-server" text={prompt.text} where={places.computer} prompt />
       <p>{prompt.stops}</p>
       <a href={pagePath(prompt.chapter)}>Start with an agent</a>
@@ -34,9 +34,9 @@ const plates = import.meta.glob('../../assets/art/plates/*.svg');
       <h3>In a terminal</h3>
       <p>Use Linux or macOS with Git and Go 1.27 or later. Get the revision used in the handbook.</p>
       <AskSample id="get-source" text={clone} where={places.computer} />
-      <p>Review the source. Then build Outpost and print the starter configuration. The last command tests a separate example, <code>coding-box.toml</code>, on a simulated server.</p>
+      <p>Review the source. Build the standard command and print its starter configuration. The last command tests the separate agent VPS build with <code>coding-box.toml</code> on a simulated server.</p>
       <AskSample id="try-outpost" text={commands} where="On your computer, in starbay-outpost" />
-      <p>Look for a new <code>dev</code> account, Codex and a change to the Bash search path in the example plan.</p>
+      <p>Look for a new <code>dev</code> account, Codex and five developer commands. The amd64 plan also proposes starting T3 Code on loopback.</p>
       <a href={pagePath('try-it-locally')}>Follow the terminal walkthrough</a>
     </div>
   </div>

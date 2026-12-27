@@ -5,6 +5,7 @@ sources:
   - internal/cli/init.go
   - examples/personal/coding-box.toml
   - examples/personal/machines_test.go
+  - cmd/agent-outpost/main_test.go
 terms:
   - id: simulated-server
     term: Simulated server
@@ -41,7 +42,7 @@ Outpost is a pre-release. There’s no published package or hosted installer. Bu
    ```bash where="computer"
    git clone https://github.com/starbayhq/outpost.git starbay-outpost &&
    cd starbay-outpost &&
-   git switch --detach 0d245e0542db72223573ec691f26047344162eab
+   git switch --detach 609aa3b805337e67888e30c371d809435176714f
    ```
 
    Stop if any step fails. The long number selects the exact source used here. Two development builds can have the same version and different code. Review the source before running it, including any local edits. If you’re [starting with an agent](/handbook/start-with-an-agent/), open this folder in your agent now.
@@ -79,21 +80,34 @@ The test reads `examples/personal/coding-box.toml`. It doesn’t read the previe
 
 Read the first plan in the test output. Find the number of public keys the new account would receive. Look for the lines that would go into `.bashrc`. Find the download address and SHA-256 checksum for Rex. The simulation installs no tools on your computer and never downloads Rex.
 
+## Try the agent VPS
+
+For supervised jobs and private previews, test the [agent VPS build](/handbook/agent-vps/) from the top of the same checkout. It uses its own copy of the coding box settings.
+
+```bash where="computer"
+go test -mod=readonly -count=1 -v \
+  -run '^TestAgentBuild$' \
+  ./cmd/agent-outpost
+```
+
+Compare the plans for amd64 and experimental arm64. Both add the developer’s service manager and five commands under `/usr/local/bin`. Only amd64 adds the T3 Code service. The test checks the files in memory. It can’t show that the service starts on your machine. <Source file="cmd/agent-outpost/main_test.go" />
+
 <Check>
 
-Check which example the test used. From the top of the checkout, read the file directly.
+From the top of the checkout, check that both examples use the same settings.
 
 ```bash where="computer"
 cat examples/personal/coding-box.toml
+cmp examples/personal/coding-box.toml cmd/agent-outpost/testdata/coding-box.toml
 ```
 
-The choices in that file should explain the account, Bash and Codex rows. Look for a passing result for both `dev` and `server` in the test output. These are two example builds. Each applies its plan in memory and checks that a second plan and status as root have no work left. <Source file="examples/personal/machines_test.go" />
+Expect `cmp` to exit 0 without printing anything. Look for passing results for `dev` and `server` in the personal test and for both architectures in the agent test. Each applies its plan in memory and checks that a second plan and status as root have no work left. <Source file="examples/personal/machines_test.go" />
 
 If a test fails, read the first failure and check the source revision and Go version before building for a server.
 
 </Check>
 
-Want to try your own changes in memory? [Test a custom build](/handbook/test-with-a-fake-system/). To set up a real machine with the standard program, [prepare SSH](/handbook/prepare-ssh/) and [build the server archive](/handbook/install-from-source/).
+To try your own changes in memory, [rehearse your agent VPS settings](/handbook/agent-vps/#rehearse-and-build-locally) or [test the Pantry component in the smaller development build](/handbook/test-with-a-fake-system/). To set up a real machine with the standard program, [prepare SSH](/handbook/prepare-ssh/) and [build the server archive](/handbook/install-from-source/).
 
 <Recap>
 

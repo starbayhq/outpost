@@ -26,6 +26,8 @@ Start in your [tested machine repository](/handbook/test-with-a-fake-system/) wi
 
 ## Build one command locally
 
+For an [agent VPS](/handbook/agent-vps/#rehearse-and-build-locally), build from `cmd/agent-outpost` using that guide. Once you have the three checksums, keep that terminal open and [verify the server](#claim-the-server) below. This build uses `Main` and needs no claim. <Source file="cmd/agent-outpost/main.go" />
+
 Pick the target you tested. The command below builds `dev`, the unbound development box with Pantry. For the bound build, change the assignment to `machine=server`. That build has `workspace` and `user-manager` and leaves Pantry out. Review the Go code, embedded scripts and `config.toml` first. The starter expects an existing developer unless you chose account creation.
 
 ```bash where="computer"

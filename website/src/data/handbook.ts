@@ -19,7 +19,7 @@ export const outpost = {
   checked: '2026-12-26',
   repo: 'https://github.com/starbayhq/outpost',
   /** Links to GitHub point at this commit, and `pnpm source:sync` copies it into .source/. */
-  commit: '0d245e0542db72223573ec691f26047344162eab'
+  commit: '609aa3b805337e67888e30c371d809435176714f'
 } as const;
 
 /** One color for each place where something runs or is kept. See --layer-* in tokens.css. */
@@ -287,6 +287,10 @@ export const chapters: Chapter[] = [
     slug: 'web-application', part: 'build', title: 'A machine for a web application', kind: 'guide', effect: 'local',
     summary: 'Read a small example that deploys a service, checks it and keeps its secret out of the plan.'
   },
+  {
+    slug: 'agent-vps', part: 'build', title: 'A VPS for coding agents', kind: 'guide', effect: 'change',
+    summary: 'Verify the five developer commands, set a memory limit for one job and check the result after reconnecting.'
+  },
 
   // Reference
   {
@@ -327,7 +331,7 @@ export const paths = [
   {
     id: 'agent', title: 'With a coding agent',
     blurb: 'Your agent builds and tests your setup. You approve installation and the plan separately.',
-    chapters: ['what-outpost-does', 'choose-a-server', 'prepare-ssh', 'start-with-an-agent', 'your-first-plan', 'apply-and-verify', 'rex-sessions']
+    chapters: ['what-outpost-does', 'choose-a-server', 'prepare-ssh', 'start-with-an-agent', 'your-first-plan', 'apply-and-verify', 'agent-vps', 'rex-sessions']
   },
   {
     id: 'terminal', title: 'In a terminal',

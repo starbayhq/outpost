@@ -73,6 +73,8 @@ Open a terminal on the server with [Outpost and its configuration](/handbook/you
 
 **Present** means Outpost has no work scheduled for that row. It can also mean it has preserved your own installation. Use `--compact` for a quick check once you know what’s there. It hides ordinary present rows, including preserved entries, but keeps SSH key warnings. <Source file="internal/engine/plan.go" />
 
+Before running a developer helper, [check its exact file row](/handbook/agent-vps/#verify-the-developer-commands) in the JSON report. On the agent VPS, `starbay-outpost status agents --exit-code --json` as `dev` covers all five commands. A preserved path can hold another program even when status returns 0. <Source file="cmd/agent-outpost/main_test.go" />
+
 ## Use the result in a script
 
 ```bash where="root"

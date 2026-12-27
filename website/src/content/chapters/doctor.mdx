@@ -98,6 +98,8 @@ For pending updates, zero passes. An unsuccessful query, error output, duplicate
 
 Before starting another build, check available memory and swap. If the kernel has killed a process for lack of memory, compare the count with a reading from before the job on the same boot. A build can finish and free its memory while the pressure averages still show recent stalls. These are readings for the whole server. The service running a job may have tighter limits.
 
+On the agent VPS, [check the developer session’s limits](/handbook/agent-vps/#check-capacity) as `dev` in the project directory. Compare both memory margins with the host readings. A job can run out of memory under its own ceiling while the server still has room. The host count alone can’t tell you which job lost a process. <Source file="docs/extensions.md" />
+
 <DeepDive title="When disk and pressure warnings appear">
 
 Disk use warns at 85% of space or inodes on any of the four paths. Below 1 GiB free, `/` or `/var` fails the check and `/home` warns. The 1 GiB threshold doesn’t apply to `/tmp`. A failure takes precedence over a warning. If a path can’t be measured and the rest pass, the result is `unknown`. Check both counts as root.

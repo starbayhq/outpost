@@ -42,13 +42,13 @@ That distinction also applies to an empty plan. Running `plan` creates no state 
 | You want to know | What the installed program reads |
 | --- | --- |
 | Which build is this? | `version` reports information compiled into the program. |
-| What jobs can I ask it to run? | `operations` lists the jobs compiled into this build. |
+| Which operations can I request? | `operations` lists the named operations compiled into this build. |
 | What would the starter file say? | `init --print` can query the host’s account databases on Linux. It prints the proposed file. |
 | What would change? | `plan` compares the configuration with the machine. |
 | What’s there now? | `status` can inspect everything configured or a single component or script. |
 | Is the host healthy? | `doctor` checks the host, including things outside the plan. |
 
-For instance, if you want to know whether a build offers a particular job, `operations` can answer without reading this server’s configuration. Learning what a job does and authorizing it to run are separate decisions. <Source file="internal/cli/cli.go" />
+For example, `operations` can tell you about an update operation without reading this server’s configuration. Learning what it does and authorizing it to run are separate decisions. To find a developer command such as `outpost-job`, [check its file in status](/handbook/agent-vps/#verify-the-developer-commands). <Source file="internal/cli/operations.go" />
 
 In [interactive status](/handbook/check-your-server/), moving between rows reads the report you already have. Refresh checks the machine again. If you started with just the workbench, refreshing still leaves the other components out. <Source file="internal/cli/interactive.go" />
 
