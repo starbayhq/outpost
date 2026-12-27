@@ -24,13 +24,13 @@ Before you order a server, check the image and the processor separately. An amd6
 | Starting point | A [fresh machine](/handbook/choose-a-server/) with {facts.platform.name} Server {facts.platform.release} LTS ({facts.platform.codename}) |
 | Kernel and release | Linux, <code>ID={facts.platform.id}</code> and <code>{'VERSION_ID="' + facts.platform.release + '"'}</code> in `/etc/os-release` |
 | Supported architecture | <code>{facts.platform.stableArch}</code> as reported by dpkg |
-| Experimental architecture | <code>{facts.platform.experimentalArch}</code> with `--allow-experimental-platform` |
+| Experimental architecture | <code>{facts.platform.experimentalArch}</code>, if you opt in |
 | Installation and system changes | <code>{facts.platform.init}</code> as process 1, from `/proc/1/comm` |
 | Rex on amd64 | SSE4.2 exposed to the server’s operating system |
 
 The release check uses the ID and version. A matching codename alone won’t do. A second declaration of either field makes Outpost refuse the release, even if both copies agree. <Source file="internal/platform/platform.go" />
 
-On arm64, give the installer and each command that checks the platform the experimental flag. The choice lasts for one invocation. Without it, `doctor` stops at the platform check with [exit code 3](/handbook/exit-codes/). With it, the platform finding is a warning and the other checks can run. <Source file="packaging/install.sh" /> <Source file="internal/doctor/doctor.go" />
+On arm64, add `--allow-experimental-platform` to the installer and to each command that checks the platform. The choice lasts for one invocation. Without it, `doctor` stops at the platform check with [exit code 3](/handbook/exit-codes/). With it, the platform finding is a warning and the other checks can run. <Source file="packaging/install.sh" /> <Source file="internal/doctor/doctor.go" />
 
 A successful `plan` can tell you that the release and architecture passed. It doesn’t establish that systemd is process 1. Outpost checks that separately before `init` writes the configuration and before `apply`, `upgrade TOOL --yes`, `run` or `secret` can change the machine. <Source file="internal/cli/init.go" /> <Source file="internal/cli/configured.go" />
 

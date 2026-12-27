@@ -55,6 +55,9 @@ code, pre, kbd {
   overflow-wrap: anywhere;
 }
 a > code { color: inherit; }
+/* One option of a command, such as --json. See src/lib/options.ts.
+   Expressive Code resets every element in its blocks, so name them too. */
+.option, .expressive-code .option { white-space: nowrap; }
 img, svg { max-width: 100%; }
 button, input, select { font: inherit; color: inherit; }
 button, select { cursor: pointer; }

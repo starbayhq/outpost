@@ -65,6 +65,9 @@ function pageText(doc: Document, page: URL, chapter?: Chapter) {
   const escape = md.escape.bind(md);
   md.escape = text => escape(text).replaceAll('<', '\\<');
   for (const node of prose.querySelectorAll('script, style, link, template, .interactive, .definition, .mark, .copy, .sr-only, fieldset[hidden], #plan .visually-hidden, #plan .excerpt, #plan .short, #plan .art .drawing, #plan header .label, #plan .controls, dialog, .part .number, .part li .label, [aria-hidden="true"], button, [data-continue]')) node.remove();
+  // Turndown escapes a hyphen at the start of a piece of text, so join the pieces again.
+  for (const option of Array.from(prose.querySelectorAll('.option'))) option.replaceWith(option.textContent);
+  prose.normalize();
   for (const link of prose.querySelectorAll('.actions a + a, .jump a + a, .links a + a, .contents-heading a + a, nav[aria-label="Where things run"] span, nav[aria-label="Where things run"] code')) {
     link.parentNode!.insertBefore(doc.createTextNode(' · '), link);
   }

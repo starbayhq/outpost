@@ -151,6 +151,43 @@ test('reference rows keep short names whole on narrow screens', async ({ page })
   }
 });
 
+// Runs in the browser. Options such as --json that take up more than one line.
+function cutOptions() {
+  const found = [];
+  const range = document.createRange();
+  const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    for (const match of node.data.matchAll(/(?<![\w./-])--?[A-Za-z][\w-]*/g)) {
+      range.setStart(node, match.index);
+      range.setEnd(node, match.index + match[0].length);
+      if (new Set([...range.getClientRects()].map(line => line.top)).size > 1) found.push(match[0]);
+    }
+  }
+  return found;
+}
+
+test('a line break never cuts an option in two, also in search results', async ({ context, page }) => {
+  await context.addInitScript(() => localStorage.setItem('outpost.depth', 'deep'));
+  const cut = new Set();
+  for (const file of readdirSync('dist', { recursive: true }).filter(file => file.endsWith('.html'))) {
+    await page.goto(origin + '/' + file.replace(/index\.html$/, ''));
+    await page.evaluate(() => document.fonts.ready);
+    for (const width of [320, 390, 1440]) {
+      await page.setViewportSize({ width, height: 844 });
+      for (const option of await page.evaluate(cutOptions)) cut.add(`${file} at ${width}px: ${option}`);
+    }
+  }
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(origin + '/handbook/');
+  await page.keyboard.press('Control+k');
+  for (const word of ['json', 'exit-code', 'yes']) {
+    await page.getByRole('searchbox').fill(word);
+    await expect(page.locator('[data-matches] mark', { hasText: '--' + word }).first()).toBeVisible();
+    for (const option of await page.evaluate(cutOptions)) cut.add(`search for ${word}: ${option}`);
+  }
+  expect([...cut]).toEqual([]);
+});
+
 test('printed tables and command output fit a narrow page without clipping', async ({ page }) => {
   await page.emulateMedia({ media: 'print' });
   await page.setViewportSize({ width: 660, height: 940 });

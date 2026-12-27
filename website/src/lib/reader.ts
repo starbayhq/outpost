@@ -1,4 +1,6 @@
 /** What the handbook remembers and does in the browser. Every page also reads without it. */
+import { markOptions } from './options';
+
 const root = document.documentElement;
 const keys = { depth: 'outpost.depth', read: 'outpost.read', last: 'outpost.last' };
 
@@ -80,16 +82,17 @@ interface Match { url: string; excerpt: string }
 interface Result extends Match { meta: { title?: string }; sub_results?: (Match & { title: string })[] }
 interface Pagefind { search(query: string): Promise<{ results: { data(): Promise<Result> }[] }> }
 
-/** Pagefind returns HTML with <mark> around each hit. Keep the text and those marks. */
+/** Pagefind returns HTML with <mark> around each hit. Keep the text, those marks and whole options. */
 function excerpt(html: string) {
+  const copy = (from: Node): (Node | string)[] => [...from.childNodes].map(node => {
+    if (!(node instanceof HTMLElement && node.matches('mark, span.option'))) return node.textContent ?? '';
+    const element = document.createElement(node.tagName);
+    element.className = node.className;
+    element.append(...copy(node));
+    return element;
+  });
   const fragment = document.createDocumentFragment();
-  for (const node of new DOMParser().parseFromString(html, 'text/html').body.childNodes) {
-    if (node instanceof HTMLElement && node.tagName === 'MARK') {
-      const mark = document.createElement('mark');
-      mark.textContent = node.textContent;
-      fragment.append(mark);
-    } else fragment.append(node.textContent ?? '');
-  }
+  fragment.append(...copy(new DOMParser().parseFromString(markOptions(html), 'text/html').body));
   return fragment;
 }
 

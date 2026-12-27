@@ -8,7 +8,7 @@ const label = prompt ? 'Copy prompt' : text.includes('\n') ? 'Copy commands' : '
   <span>{where}</span>
   <Copy from={id} {label} />
 </div>
-{prompt ? <blockquote {id}>{text}</blockquote> : <pre><code {id}>{text.split(/(\s+)/).map(word => word.startsWith('-') ? <span>{word}</span> : word)}</code></pre>}
+{prompt ? <blockquote {id}>{text}</blockquote> : <pre><code {id}>{text}</code></pre>}
 <style>
   .bar {
     display: flex;
@@ -31,8 +31,7 @@ const label = prompt ? 'Copy prompt' : text.includes('\n') ? 'Copy commands' : '
     padding-inline-start: 1.125rem;
     font-size: 0.9375rem;
   }
-  /* Keep flags intact and indent soft wraps without changing the copied commands. */
-  code span { white-space: nowrap; }
+  /* Indent soft wraps without changing the copied commands. */
   pre {
     background: var(--starbay-surface);
     text-indent: -1em each-line;

@@ -14,7 +14,7 @@
   <ol>
     {#each questions as question}
       <li>
-        <strong>{question.q}</strong>
+        <strong><Rich text={question.q} /></strong>
         <ul>{#each question.options as option}<li>{option}</li>{/each}</ul>
         <details>
           <summary>Answer and explanation</summary>
@@ -31,7 +31,7 @@
     {#each questions as question, index}
       {const chosen = $derived(choices[index])}
       <li class="question" aria-labelledby={`${instance}-question-${index}`}>
-        <h3 id={`${instance}-question-${index}`}>{question.q}</h3>
+        <h3 id={`${instance}-question-${index}`}><Rich text={question.q} /></h3>
         <div class="options" role="group" aria-labelledby={`${instance}-question-${index}`}>
           {#each question.options as option, optionIndex}
             {const result = $derived(chosen === undefined ? undefined : optionIndex === question.answer ? 'correct' : optionIndex === chosen ? 'wrong' : undefined)}

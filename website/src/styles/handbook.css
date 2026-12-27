@@ -398,7 +398,9 @@ kbd {
 @media (width < 32rem) {
   .prose :is(.output pre, .prompt pre, .help, .api pre, .prompt figcaption, .output figcaption),
   .access, .lesson:not(.before, .check), .dive, .deep-dive summary { padding-inline: 0.75rem; }
-  .scroll :where(th, td) { padding: 0.5rem; }
+  .scroll :is(th, td) { padding: 0.5rem; }
+  /* The same room for text as above, with the smaller padding. */
+  .scroll :is(th, td):last-child { min-width: 7.5rem; }
   .steps > ol { padding-inline-start: 1.25em; }
   .steps > ol > li { padding-inline-start: 0; }
 }
