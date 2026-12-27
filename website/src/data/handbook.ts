@@ -16,10 +16,10 @@ export const handbook = {
 /** The revision of Outpost that every explanation, quote and source link was checked against. */
 export const outpost = {
   version: '0.1.0-dev',
-  checked: '2026-12-26',
+  checked: '2026-12-27',
   repo: 'https://github.com/starbayhq/outpost',
   /** Links to GitHub point at this commit, and `pnpm source:sync` copies it into .source/. */
-  commit: '609aa3b805337e67888e30c371d809435176714f'
+  commit: '90d9968043796c8444865b84c83d46c8aecedc0a'
 } as const;
 
 /** One color for each place where something runs or is kept. See --layer-* in tokens.css. */

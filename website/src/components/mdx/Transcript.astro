@@ -16,7 +16,8 @@ interface Props {
 const { name, lines, short } = Astro.props;
 const run = transcript(name);
 const shown = lines ? pick(run.lines, lines, `${Astro.url.pathname}: <Transcript name="${name}">`) : run.lines;
-const indent = (line: string) => /^ */.exec(line)![0].length;
+/** Where a wrapped line continues. The rows of `info` start with a label of a fixed width, and the rest stays beside it. */
+const indent = (line: string) => run.command.startsWith('starbay-outpost info') && /^ {2}\S.{11} {2}\S/.test(line) ? 14 : /^ */.exec(line)![0].length;
 /** The spaces at the start get an element of their own, so that a phone can show fewer of them. */
 const split = (line: string): { text: string; tone?: string; deep?: boolean }[] => {
   const [first, ...rest] = pieces(line), spaces = /^ */.exec(first?.text ?? '')![0];

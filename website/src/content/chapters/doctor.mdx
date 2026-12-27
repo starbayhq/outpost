@@ -98,7 +98,7 @@ For pending updates, zero passes. An unsuccessful query, error output, duplicate
 
 Before starting another build, check available memory and swap. If the kernel has killed a process for lack of memory, compare the count with a reading from before the job on the same boot. A build can finish and free its memory while the pressure averages still show recent stalls. These are readings for the whole server. The service running a job may have tighter limits.
 
-On the agent VPS, [check the developer session’s limits](/handbook/agent-vps/#check-capacity) as `dev` in the project directory. Compare both memory margins with the host readings. A job can run out of memory under its own ceiling while the server still has room. The host count alone can’t tell you which job lost a process. <Source file="docs/extensions.md" />
+On the agent VPS, [check whether the next job fits](/handbook/agent-vps/#check-capacity) as `dev` in the project directory. That check compares a memory budget with the host and with the room left under the session’s limits. A job can run out of memory under its own ceiling while the server still has room. The host count alone can’t tell you which job lost a process. <Source file="docs/extensions.md" />
 
 <DeepDive title="When disk and pressure warnings appear">
 

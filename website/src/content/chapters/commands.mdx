@@ -3,6 +3,7 @@ sources:
   - internal/cli/args.go
   - internal/cli/cli.go
   - internal/cli/configured.go
+  - internal/cli/info.go
   - internal/cli/init.go
   - internal/cli/confirmation.go
   - internal/engine/apply.go
@@ -36,6 +37,18 @@ The numbers below are [exit codes](/handbook/exit-codes/). Across commands, 0 me
 **Read only, any account.** Works on your computer too. Use `--json` to check a build before taking it to a server. The target describes what the program accepts. It tells you nothing about the machine running it. Exits 0, 1 or 2. <Source file="internal/cli/cli.go" />
 
 <Transcript name="version" />
+
+## info
+
+<Command name="info" />
+
+**Read only, any account that can read the configuration.** Use it for a short look at a configured server before you start work. It lists the workbench tools and developer helpers, then the CPUs, memory, disk space and stalls on the host. It runs no package audit, service check or check script from a custom build. <Source file="internal/cli/info.go" />
+
+<Transcript name="info" />
+
+`installed` means the launcher or file is the one Outpost manages. Outpost doesn’t start the tool to test it. A build with [the job helper](/handbook/agent-vps/) also lists the developer’s jobs, if root or the developer asks. The text stops at eight, active jobs first. The [JSON report](/handbook/json-reports/#tools-and-jobs) has every job. <Source file="internal/cli/info.go" />
+
+Exits 0, 1, 2 or 3. A finished report exits 0 even with a failed finding, a missing tool or no answer about jobs, so read the rows. <Source file="internal/cli/info.go" />
 
 ## init
 

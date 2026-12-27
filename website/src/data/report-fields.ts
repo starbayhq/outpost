@@ -12,15 +12,24 @@ export const fields: Record<string, Record<string, string>> = {
     plan_id: 'Review ID from a complete root plan with trusted files and pending work.',
     files_only_eligible: 'Present only with a plan ID and only when every pending row qualifies for apply --files-only. Always true when present.',
     extra_components: 'Names of custom components in declaration order. Empty on the stock build.',
-    findings: 'Doctor checks in display order. An unsupported host gets just the platform finding. Absent if the doctor stops before reporting.',
-    measurements: 'Optional doctor readings. The object can be empty. Filesystem paths without readings are omitted.',
+    findings: 'Doctor checks in display order. An unsupported host gets just the platform finding. Absent if the doctor stops before reporting. On info, only the checks of host capacity that didn’t pass.',
+    measurements: 'Optional readings from doctor and info. The object can be empty. Filesystem paths without readings are omitted.',
     summary: 'Counts for the selected rows of a complete status report.',
     resources: 'Plan or status rows in inspection order. Absent if inspection never started.',
     operations: 'Compiled operations sorted by ID, or just the requested one. Can be empty.',
-    version: 'Outpost release string, on version only.',
+    version: 'Outpost release string, on version and info.',
     config_schema_version: 'Accepted TOML schema number, on version only.',
     status_selectors: 'Kinds of status arguments this build understands, on version only.',
-    target: 'Platform requirements compiled into the program, on version only.'
+    target: 'Platform requirements compiled into the program, on version only.',
+    os: 'Distribution ID of the server, on info only.',
+    release: 'Release number of the distribution, on info only.',
+    architecture: 'Architecture dpkg reports, on info only.',
+    systemd_pid1: 'True if systemd runs as process 1, on info only.',
+    actor: 'Account that ran info, one of root, developer or other.',
+    trusted_inputs: 'True if the running executable and the configuration both passed the trust check, on info only.',
+    tools: 'Enabled workbench tools and the developer helpers in this build, on info only.',
+    jobs_status: 'How to read jobs, one of available, not_configured or unavailable. On info only.',
+    jobs: 'Active and finished jobs of the developer, active ones first. Null unless jobs_status is available. On info only.'
   },
   summary: {
     total: 'Number of resource rows in this snapshot.',
@@ -75,6 +84,8 @@ export const fields: Record<string, Record<string, string>> = {
   },
   measurements: {
     filesystems: 'Readings by path for /, /var, /home and /tmp. Each includes available_bytes and, when known, used_percent and inodes_used_percent.',
+    online_cpus: 'Number of CPUs online on the server. A login or a job can be limited to fewer.',
+    mem_total_kib: 'Total memory the kernel reports, in KiB.',
     mem_available_kib: 'Estimated memory available to new work on the host, in KiB.',
     swap_total_kib: 'Total active swap in KiB. Zero means no active swap.',
     swap_free_kib: 'Free swap in KiB, reported together with the total.',
@@ -95,5 +106,15 @@ export const fields: Record<string, Record<string, string>> = {
   last: {
     started: 'Attempt start in UTC, formatted as RFC 3339. Absent without a record.',
     exit_code: 'Recorded result from 0 through 255. Absent until a result is recorded.'
+  },
+  tool: {
+    name: 'Name of the workbench tool or the helper command.',
+    state: 'One of installed, missing, drifted, preserved, skipped, waiting or unknown.',
+    version: 'Version inferred from a verified managed launcher. Omitted for helpers.'
+  },
+  job: {
+    name: 'Name chosen when the job was started.',
+    job_id: 'ID of this one start, 32 lowercase hexadecimal characters.',
+    state: 'One of starting, running, stopping, succeeded, failed or timeout.'
   }
 };

@@ -1,0 +1,17 @@
+Starbay Outpost 0.1.0-dev  Ubuntu 26.04  amd64  ·  developer
+  Components    user-manager  agents  t3code
+  installed     mise 2026.12.6  tree-sitter 0.27.2  gh 2.106.1  rex 1.0.1  codex
+                0.175.0  outpost-browser  outpost-desktop  outpost-job
+                outpost-workspace  outpost-checkpoint
+
+  Jobs          2 active or retained
+  running       tests  c81f3a6d07e94b52b6d09e4471fa2c38
+  succeeded     whitespace  5b0e7c92d1f84a36a7c3e95f20d8b641
+
+Host capacity
+  CPUs          2 online
+  Memory        1024 MiB available of 2048 MiB
+  Disk          8.0 GiB free on /home
+  Stalls (60s)  CPU 0.0%  ·  memory 0.0%  ·  I/O 0.0%
+  warn          Swap  No active swap. Limit concurrent builds.
+  Check outpost-job limits in the work session before starting a build.

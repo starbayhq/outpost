@@ -158,6 +158,13 @@
     "user": "root",
     "exit": 0
   },
+  "info": {
+    "args": [
+      "info"
+    ],
+    "user": "dev",
+    "exit": 0
+  },
   "init": {
     "args": [
       "init",
@@ -441,6 +448,21 @@
       "--json"
     ],
     "user": "root",
+    "exit": 0
+  },
+  "info-agent": {
+    "args": [
+      "info"
+    ],
+    "user": "dev",
+    "exit": 0
+  },
+  "info-agent-json": {
+    "args": [
+      "info",
+      "--json"
+    ],
+    "user": "dev",
     "exit": 0
   }
 }

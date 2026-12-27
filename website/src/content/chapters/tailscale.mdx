@@ -76,7 +76,7 @@ Tailscale’s service runs as root. By default it [adds its own firewall rules](
 
 Outpost suggests three choices for [the first connection](https://tailscale.com/docs/reference/tailscale-cli/up). <Source file="internal/cli/configured.go" />
 
-- `--accept-dns=false` keeps the server’s current name resolution. It won’t adopt the tailnet’s DNS settings.
+- `--accept-dns=false` keeps the server’s current name resolution. It won’t adopt the tailnet’s DNS settings, so it can’t look up other machines there by name. A custom build can [add just those names](/handbook/recipes/#look-up-names-in-your-tailnet).
 - `--accept-routes=false` declines routes to other networks advertised by devices on the tailnet. You can still reach permitted tailnet devices by address.
 - `--ssh=false` keeps [Tailscale SSH](https://tailscale.com/docs/features/tailscale-ssh) off. You can still use Ubuntu’s OpenSSH server over the tailnet with your usual SSH key.
 

@@ -122,6 +122,8 @@ loginctl show-user "$USER" -p Linger
 
 With `Linger=no`, the last logout can end your personal Rex server. A reboot or Rex server restart ends running shells even with <Term id="lingering">lingering</Term> enabled. [Check what ends a session](/handbook/rex-sessions/#what-ends-a-session) before restarting anything. <Source file="docs/operations.md" />
 
+A supervised job on the agent VPS runs outside your session. [Look for it](/handbook/agent-vps/#pick-up-work-from-another-session) before you start the same work again. <Source file="docs/extensions.md" />
+
 <Check>
 
 Repeat the read-only check for the problem you found. If you were setting up the server, run these from the root shell.

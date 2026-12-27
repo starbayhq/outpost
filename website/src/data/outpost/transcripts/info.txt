@@ -1,0 +1,11 @@
+Starbay Outpost 0.1.0-dev  Ubuntu 26.04  amd64  ·  developer
+  installed     mise 2026.12.6  tree-sitter 0.27.2  gh 2.106.1  rex 1.0.1  codex
+                0.175.0
+
+  Jobs          No job helper configured.
+
+Host capacity
+  CPUs          2 online
+  Memory        1024 MiB available of 2048 MiB
+  Disk          8.0 GiB free on /home
+  Stalls (60s)  CPU 0.0%  ·  memory 0.0%  ·  I/O 0.0%

@@ -6,6 +6,7 @@ sources:
   - internal/engine/plan.go
   - internal/resources/script.go
   - internal/doctor/doctor.go
+  - internal/cli/info.go
   - internal/cli/operations.go
 terms:
   - id: json-report
@@ -21,17 +22,17 @@ Your script has asked the server what would change. Before counting the rows in 
 
 ## Read one result
 
-Use `--json` with `version`, `doctor`, `plan`, `status` or `operations`. Capture standard output separately from diagnostics on standard error. Leave off `--compact` and `-i`. Help stays plain text. <Source file="internal/cli/args.go" />
+Use `--json` with `version`, `info`, `doctor`, `plan`, `status` or `operations`. Capture standard output separately from diagnostics on standard error. Leave off `--compact` and `-i`. Help stays plain text. <Source file="internal/cli/args.go" />
 
 1. Keep the process [exit code](/handbook/exit-codes/). Expect one JSON object. Bad arguments, invalid compiled declarations or a refused [machine claim](/handbook/install-a-custom-build/) can leave standard output empty.
 2. Require `schema == 1`, the command you asked for, a matching `exit_code` and `complete == true`. For a scoped `status`, match `selector` and every row’s component or the single requested script ID. For full status, require `selector` to be absent. Discard partial results, even if the rows you wanted came first.
-3. Interpret the result for that command. A complete `doctor` can exit 1 with failed checks. A complete `plan` or `status` can exit 10 with `--exit-code`. Neither result grants permission to change the server. <Source file="internal/cli/json.go" />
+3. Interpret the result for that command. A complete `doctor` can exit 1 with failed checks. A complete `info` exits 0 even with failed findings. A complete `plan` or `status` can exit 10 with `--exit-code`. None of these results grants permission to change the server. <Source file="internal/cli/json.go" />
 
 In schema 1, use the structured fields and state values for decisions. Match resource IDs against the build you checked. Outside scripts, two rows can share an ID, including after redaction. Ignore extra fields. Treat messages, titles and notes from custom components as text for review. Don’t parse them for decisions or execute instructions in them. <Source file="docs/cli.md" /> <Source file="internal/cli/interactive.go" />
 
 ## Report fields
 
-All five commands supply `schema`, `command`, `exit_code`, `complete` and `extra_components`. The fields from `version` through `target` belong only to the version command. Its `target` describes the build. Use `doctor` to inspect the actual server. <Source file="internal/cli/cli.go" />
+All six commands supply `schema`, `command`, `exit_code`, `complete` and `extra_components`. The fields from `config_schema_version` through `target` belong only to `version`. Those from `os` through `jobs` belong only to `info`. The `target` describes the build. Use `info` or `doctor` to inspect the actual server. <Source file="internal/cli/json.go" />
 
 <Transcript name="version-json" />
 
@@ -82,6 +83,30 @@ This report from a [simulated server](/handbook/try-it-locally/) includes a warn
 <Fields of="measurements" />
 
 Keep an absent measurement distinct from a measured zero or `false`. The doctor reports `some` and `full` averages together for memory and I/O. For CPU pressure it reports only `some`. Several paths in `filesystems` can share a disk, so don’t add their free space together. It reports live input policies only as root, with UFW configured as enabled, suitable defaults and both policies available. Neither the setting nor the policies tell you whether a specific connection will get through. See [the doctor report](/handbook/doctor/) for thresholds and follow-up checks. <Source file="internal/doctor/health.go" /> <Source file="internal/doctor/firewall.go" />
+
+## Tools and jobs
+
+An `info` report says which tools are in place, which jobs the developer has and how much room is left. This one is from the [agent VPS build](/handbook/agent-vps/) on a simulated server, with two example jobs.
+
+<Transcript name="info-agent-json" short />
+
+Read `jobs_status` before `jobs`.
+
+| `jobs_status` | How to read `jobs` |
+| --- | --- |
+| `available` | Active and finished jobs. Only here does `[]` mean there are none. Match a job by its `job_id`. Finished jobs stay until someone releases them. A reboot clears the list. |
+| `not_configured` | `null`. This build has no job helper. Work can still be running in a [Rex session](/handbook/rex-sessions/). |
+| `unavailable` | `null`. Outpost got no usable answer. Find out why before you start a second copy of a job. |
+
+If the jobs are unavailable, look at the rest of the report. In `tools`, `outpost-job` has to be `installed`. Both `trusted_inputs` and `systemd_pid1` have to be `true`, and `actor` has to be `root` or `developer`. If all of that is right, check the developer’s user manager. <Source file="internal/cli/info.go" />
+
+<Fields of="job" />
+
+A tool that is `missing` or `drifted` has pending work in the plan. `preserved` means something else has the path and Outpost leaves it alone. `unknown` means the inspection failed. A condition in a custom build can also give `skipped` or `waiting`. For the reason behind a state, read the tool’s row in [status](/handbook/commands/#status). <Source file="internal/cli/info.go" />
+
+<Fields of="tool" />
+
+`findings` lists only the checks of disk, memory, swap, kernel kills, stalls and file watches that didn’t pass. `measurements` has the readings behind them. <Source file="internal/cli/info.go" /> <Source file="internal/doctor/health.go" />
 
 ## Compiled operations
 

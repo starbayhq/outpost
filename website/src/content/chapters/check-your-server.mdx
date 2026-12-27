@@ -5,6 +5,7 @@ sources:
   - internal/engine/plan.go
   - internal/resources/script.go
   - internal/cli/configured.go
+  - internal/cli/info.go
   - internal/cli/json.go
 terms:
   - id: status
@@ -74,6 +75,20 @@ Open a terminal on the server with [Outpost and its configuration](/handbook/you
 **Present** means Outpost has no work scheduled for that row. It can also mean it has preserved your own installation. Use `--compact` for a quick check once you know what’s there. It hides ordinary present rows, including preserved entries, but keeps SSH key warnings. <Source file="internal/engine/plan.go" />
 
 Before running a developer helper, [check its exact file row](/handbook/agent-vps/#verify-the-developer-commands) in the JSON report. On the agent VPS, `starbay-outpost status agents --exit-code --json` as `dev` covers all five commands. A preserved path can hold another program even when status returns 0. <Source file="cmd/agent-outpost/main_test.go" />
+
+## See what you can start with
+
+If you just want to get on with some work, ask for the short version. It’s one screen with your tools, any jobs and the room left on the server.
+
+```bash where="dev"
+starbay-outpost info
+```
+
+<Transcript name="info" />
+
+These are the tools Outpost manages, and the numbers are for the whole server. A capacity check that didn’t pass gets a row of its own at the end. The standard build has no job helper. On the [agent VPS](/handbook/agent-vps/#verify-the-developer-commands), the same command lists the developer’s jobs. <Source file="internal/cli/info.go" />
+
+It exits 0 even if something is missing or failed. For the reason, go back to status or [read the doctor report](/handbook/doctor/).
 
 ## Use the result in a script
 

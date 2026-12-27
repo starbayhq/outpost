@@ -3,6 +3,7 @@ sources:
   - internal/apperr/errors.go
   - internal/cli/cli.go
   - internal/cli/configured.go
+  - internal/cli/info.go
   - internal/doctor/doctor.go
   - internal/engine/run.go
   - internal/system/command_linux.go
@@ -27,7 +28,7 @@ Any command can succeed with 0, fail with 1 or reject arguments with 2. The tabl
 | Command | Other possible results |
 | --- | --- |
 | Help, `version`, `operations`, `init --print` | None. These skip the platform check. |
-| `init`, `doctor`, `secret`, upgrade preview | 3 for an unsupported platform. |
+| `init`, `info`, `doctor`, `secret`, upgrade preview | 3 for an unsupported platform. |
 | `plan`, `status` | 3 for an unsupported platform, 10 with `--exit-code`. |
 | `apply`, `upgrade TOOL --yes` | 3 for an unsupported platform, 4 for a busy lock. |
 | `run` | 3 for an unsupported platform, 4 for a busy lock, or the result of the operation. |
@@ -36,7 +37,7 @@ Host changes require systemd as process 1. A different process there gives 3 for
 
 ## When 0 still needs a look
 
-On a supported server, a successful `init` can mean the path already existed. A successful upgrade preview can show a proposed switch. A completed `doctor` can have warnings, skipped checks and unknowns. Look for the findings even when it exits 0. <Source file="internal/doctor/doctor.go" />
+On a supported server, a successful `init` can mean the path already existed. A successful upgrade preview can show a proposed switch. A completed `doctor` can have warnings, skipped checks and unknowns. A completed `info` can even have failed findings, missing tools or no answer about jobs. Read the rows of both when they exit 0. <Source file="internal/doctor/doctor.go" /> <Source file="internal/cli/info.go" />
 
 <Transcript name="doctor-compact" />
 

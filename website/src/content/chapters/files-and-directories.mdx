@@ -155,7 +155,8 @@ Leave the following inputs to the system, package manager or administrator that 
 | `/etc/os-release`, `/proc/1/comm` | Ubuntu release and name of process 1. |
 | `/proc/self/exe` | Running program image for trust and plan checks. |
 | `/`, `/var`, `/home`, `/tmp` | Free space, space used and inodes used. |
-| `/proc/meminfo`, `/proc/swaps`, `/proc/vmstat` | Available memory, swap and kernel out-of-memory kills since boot. |
+| `/proc/stat` | How many CPUs are online. |
+| `/proc/meminfo`, `/proc/swaps`, `/proc/vmstat` | Total and available memory, swap and kernel out-of-memory kills since boot. |
 | `/proc/pressure/cpu`, `/proc/pressure/memory`, `/proc/pressure/io` | Time processes spend waiting for CPU, memory or I/O. |
 | `/proc/sys/fs/inotify/max_user_watches`, `/proc/sys/fs/inotify/max_user_instances` | Per-user limits on file watches and inotify instances. |
 | `/run/reboot-required` | Presence of a reboot request. |

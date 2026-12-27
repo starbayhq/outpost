@@ -57,7 +57,7 @@ Once the TOML decodes, Outpost lists schema problems up to 16 KiB. Fix those fir
 
 ## Who can supply the file
 
-Use `--config PATH` to select a different file for `doctor`, `plan`, `status`, `apply`, `upgrade`, `secret` or `run`. This selects the file for one invocation. It leaves the default path and the locations of [secrets and state](/handbook/files-and-directories/) unchanged. <Source file="internal/cli/args.go" />
+Use `--config PATH` to select a different file for `info`, `doctor`, `plan`, `status`, `apply`, `upgrade`, `secret` or `run`. This selects the file for one invocation. It leaves the default path and the locations of [secrets and state](/handbook/files-and-directories/) unchanged. <Source file="internal/cli/args.go" />
 
 A readable candidate is enough for a plan, status or upgrade preview. For `apply`, `upgrade --yes`, `secret` and `run`, both the executable and configuration must pass the trust check. Outpost resolves links first. Root must own the regular file and every directory on the resolved path. Group and others must have no write permission anywhere along it. <Source file="internal/trust/trust.go" />
 

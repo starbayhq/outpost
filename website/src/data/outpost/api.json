@@ -58,6 +58,20 @@
         "type": "string"
       }
     ],
+    "job": [
+      {
+        "name": "name",
+        "type": "string"
+      },
+      {
+        "name": "job_id",
+        "type": "string"
+      },
+      {
+        "name": "state",
+        "type": "string"
+      }
+    ],
     "last": [
       {
         "name": "started",
@@ -74,6 +88,16 @@
       {
         "name": "filesystems",
         "type": "object",
+        "optional": true
+      },
+      {
+        "name": "online_cpus",
+        "type": "number",
+        "optional": true
+      },
+      {
+        "name": "mem_total_kib",
+        "type": "number",
         "optional": true
       },
       {
@@ -244,6 +268,11 @@
         "type": "array"
       },
       {
+        "name": "version",
+        "type": "string",
+        "optional": true
+      },
+      {
         "name": "findings",
         "type": "array",
         "optional": true
@@ -269,10 +298,6 @@
         "optional": true
       },
       {
-        "name": "version",
-        "type": "string"
-      },
-      {
         "name": "config_schema_version",
         "type": "number"
       },
@@ -283,6 +308,42 @@
       {
         "name": "target",
         "type": "object"
+      },
+      {
+        "name": "os",
+        "type": "string"
+      },
+      {
+        "name": "release",
+        "type": "string"
+      },
+      {
+        "name": "architecture",
+        "type": "string"
+      },
+      {
+        "name": "systemd_pid1",
+        "type": "boolean"
+      },
+      {
+        "name": "actor",
+        "type": "string"
+      },
+      {
+        "name": "trusted_inputs",
+        "type": "boolean"
+      },
+      {
+        "name": "tools",
+        "type": "array"
+      },
+      {
+        "name": "jobs_status",
+        "type": "string"
+      },
+      {
+        "name": "jobs",
+        "type": "array"
       }
     ],
     "resource": [
@@ -417,6 +478,21 @@
         "type": "number",
         "optional": true
       }
+    ],
+    "tool": [
+      {
+        "name": "name",
+        "type": "string"
+      },
+      {
+        "name": "state",
+        "type": "string"
+      },
+      {
+        "name": "version",
+        "type": "string",
+        "optional": true
+      }
     ]
   },
   "outpost": [
@@ -535,6 +611,12 @@
       "doc": "DeveloperFile writes content as dev at an absent, clean path relative to dev's home.\nIts local ID is \"dev-file:<relative>\".\n"
     },
     {
+      "name": "JobHelper",
+      "kind": "func",
+      "decl": "func JobHelper(content string) Resource",
+      "doc": "JobHelper declares the supervised job command. Unlike an ordinary OwnedFile,\nthis opts into info running \"list --json\" as the developer. That command\nmust be observational. Prefer usermanager.Jobs in extension builds.\n"
+    },
+    {
       "name": "OwnedFile",
       "kind": "func",
       "decl": "func OwnedFile(path, content string, mode fs.FileMode, then ...[]string) Resource",
@@ -625,6 +707,12 @@
       "kind": "var",
       "decl": "var ErrCreationConflict = errors.New(\"a file now exists where the plan showed a creation. Run plan again.\")",
       "doc": "ErrCreationConflict reports a planned creation that now needs replacement.\n"
+    },
+    {
+      "name": "AgentHelper",
+      "kind": "func",
+      "decl": "func AgentHelper(r Resource) string",
+      "doc": "AgentHelper identifies installed commands by declaration, never by display ID.\n"
     },
     {
       "name": "ApplyPlanned",
@@ -815,7 +903,7 @@
     {
       "name": "RootFile",
       "kind": "type",
-      "decl": "type RootFile struct {\n\t// Path is the clean absolute destination.\n\tPath string\n\t// Content holds the exact bytes to publish.\n\tContent string\n\t// Mode defaults to 0644 and may use any bits in 0755.\n\tMode fs.FileMode\n\t// Replace allows missing parents to be created and eligible files to be updated.\n\t// An eligible file is regular, owned by root:root, and has a single link.\n\tReplace bool\n\t// Validation runs before publication for a validated owned file.\n\tValidation *Validation\n\t// Then lists the root commands to run in order after a successful write.\n\tThen [][]string\n}",
+      "decl": "type RootFile struct {\n\t// Path is the clean absolute destination.\n\tPath string\n\t// Content holds the exact bytes to publish.\n\tContent string\n\t// Mode defaults to 0644 and may use any bits in 0755.\n\tMode fs.FileMode\n\t// Replace allows missing parents to be created and eligible files to be updated.\n\t// An eligible file is regular, owned by root:root, and has a single link.\n\tReplace bool\n\t// JobHelper opts the fixed job command into read-only discovery.\n\tJobHelper bool\n\t// Validation runs before publication for a validated owned file.\n\tValidation *Validation\n\t// Then lists the root commands to run in order after a successful write.\n\tThen [][]string\n}",
       "doc": "RootFile publishes a root-owned file under trusted directories. By default the parent\nmust exist and an occupied path is preserved.\n"
     },
     {
@@ -957,6 +1045,12 @@
       "kind": "const",
       "decl": "const InspectionLimit = 8 << 20",
       "doc": "InspectionLimit caps file reads and each captured command output stream, in bytes.\n"
+    },
+    {
+      "name": "JobHelper",
+      "kind": "const",
+      "decl": "const JobHelper = \"/usr/local/bin/outpost-job\"",
+      "doc": "JobHelper is the only managed helper queried by info, after verifying its installed file.\n"
     },
     {
       "name": "PackageFormat",
@@ -1239,6 +1333,12 @@
       "kind": "type",
       "decl": "type Result struct {\n\t// Code is the exit status. Some queries use 1 for a negative answer.\n\t// A boundary refusal uses -1.\n\tCode int\n\t// Out holds captured standard output.\n\tOut string\n\t// Err holds captured standard error or a boundary diagnostic.\n\tErr string\n}",
       "doc": "Result carries the status and output of a command.\n"
+    },
+    {
+      "name": "DeveloperJobs",
+      "kind": "func",
+      "decl": "func DeveloperJobs(s Facts, u User) Result",
+      "doc": "DeveloperJobs keeps the fixed list query out of the general developer command policy.\n"
     },
     {
       "name": "HomeLink",

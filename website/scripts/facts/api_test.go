@@ -152,6 +152,8 @@ func TestWebsiteAPI(t *testing.T) {
 			"finding":      jsonFields(reflect.TypeFor[doctor.Finding]()),
 			"measurements": jsonFields(reflect.TypeFor[doctor.Measurements]()),
 			"last":         jsonFields(reflect.TypeOf(resources.ScriptStatus{}.Last)),
+			"tool":         jsonFields(reflect.TypeFor[toolInfo]()),
+			"job":          jsonFields(reflect.TypeFor[jobInfo]()),
 		},
 		"outpost":     apiItems(t, "../..", "github.com/starbayhq/outpost"),
 		"testsupport": apiItems(t, "../../testsupport", "github.com/starbayhq/outpost/testsupport"),

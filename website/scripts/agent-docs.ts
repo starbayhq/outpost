@@ -29,7 +29,7 @@ function directory(base: URL, files: Map<string, string>) {
       `- Review root’s complete \`plan --exit-code --json\` report. Skip a clean plan. After [approval](${new URL(markdown('approval'), base)}), use \`apply --yes --expect-plan ID\` on the same server with the reviewed \`plan_id\`. Keep any \`--files-only\` restriction. Stop if the ID is missing or refused.`,
       `- Before downloading Rex, check SSE4.2 on amd64 and confirm the owner accepts [Superlogical’s license](${upstream.rexTerms}). Even \`rex ls\` can start a personal server.`,
       '- Before SSH or firewall changes, check console access, keep the root session open and test a second login afterwards.',
-      '- `version`, `init --print`, `doctor`, `plan`, `status` and `operations` inspect. An `upgrade` without `--yes` is a preview.',
+      '- `version`, `info`, `init --print`, `doctor`, `plan`, `status` and `operations` inspect. An `upgrade` without `--yes` is a preview.',
       '- `init` without `--print`, `apply`, `upgrade --yes`, `run` and `secret` can change the server. Outpost has no rollback.',
       '- Never ask for a key, token or password in chat. Show the person where to type it.',
       `- In a checkout, read [AGENTS.md](${outpost.repo}/blob/${outpost.commit}/AGENTS.md) and the [Outpost skill](${outpost.repo}/blob/${outpost.commit}/.agents/skills/starbay-outpost/SKILL.md).`
@@ -38,7 +38,7 @@ function directory(base: URL, files: Map<string, string>) {
     'Choose a task below and fetch the linked Markdown file directly. Sizes are uncompressed UTF-8. A fragment names a section within the file. A transcript shows a simulated server. A prompt is an example, never permission to act.',
     [
       entry(markdown('start-with-an-agent'), 'Start with a coding agent', 'What to prepare locally and where to stop.'),
-      entry(markdown('agent-vps'), 'Agent VPS', 'Verify developer helpers, check capacity, set a job memory limit and wait for the result.'),
+      entry(markdown('agent-vps'), 'Agent VPS', 'Verify developer helpers, check a memory budget, start a job and find its result by ID.'),
       entry(markdown('commands'), 'Complete command reference', 'Every command and option in one file.'),
       entry(markdown('configuration'), 'Configuration', 'The starter file, settings and parser errors.'),
       entry(markdown('glossary'), 'Glossary', 'Definitions and links to the chapters that introduce them.'),

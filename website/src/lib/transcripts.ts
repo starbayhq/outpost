@@ -36,13 +36,14 @@ export function transcript(name: string): Transcript {
 /** The words that say how something is, with the color each of them gets. */
 const tones: Record<string, string> = {
   pending: 'todo', waiting: 'todo', attention: 'warn', failed: 'bad', fail: 'bad', warn: 'warn', unknown: 'warn',
-  present: 'good', pass: 'good', skip: 'quiet', skipped: 'quiet', preserved: 'quiet', absent: 'quiet'
+  present: 'good', pass: 'good', skip: 'quiet', skipped: 'quiet', preserved: 'quiet', absent: 'quiet',
+  installed: 'good', running: 'todo', succeeded: 'good'
 };
 export interface Piece { text: string; tone?: string }
 
 /** Split a line of output into pieces, so that the state of a row can have a color. */
 export function pieces(line: string): Piece[] {
-  const row = /^( {2})([a-z]+)( {1,9})(\S.*)$/.exec(line);
+  const row = /^( {2})([a-z]+)( {1,10})(\S.*)$/.exec(line);
   if (row && tones[row[2]]) return [{ text: row[1] }, { text: row[2], tone: tones[row[2]] }, { text: row[3] + row[4] }];
   if (/^[a-z][a-z-]*$/.test(line)) return [{ text: line, tone: 'name' }];
   if (/^\d+ (?:pending|need)|^Nothing to change\.|^Summary /.test(line)) return [{ text: line, tone: 'sum' }];

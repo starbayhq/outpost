@@ -142,7 +142,7 @@ All of these work without an import. For block components, leave an empty line a
 | `<ExitCodes />` | The exit codes |
 | `<Tools />`, `<Packages list="core" />`, `<Packages list="docker" />` | The pinned tools with their digests, and the packages from apt |
 | `<Findings />` | What the doctor looks at. The words are in `src/data/findings.ts` |
-| `<Fields of="report" />` | The fields of a JSON report: `report`, `summary`, `resource`, `operation`, `finding`, `measurements` or `last`. The words are in `src/data/report-fields.ts` |
+| `<Fields of="report" />` | The fields of a JSON report: `report`, `summary`, `resource`, `operation`, `finding`, `measurements`, `last`, `tool` or `job`. The words are in `src/data/report-fields.ts` |
 | `<GoApi package="outpost" names={['Main']} />` | Go declarations with their comments |
 | `<ConfigBuilder />` | The configuration builder from the homepage |
 
@@ -324,7 +324,7 @@ To change an illustration, edit [scripts/draw.mjs](scripts/draw.mjs) or its help
 
 ## Check against Outpost
 
-The handbook describes Outpost 0.1.0-dev at [`609aa3b805337e67888e30c371d809435176714f`](https://github.com/starbayhq/outpost/commit/609aa3b805337e67888e30c371d809435176714f). The `outpost` object in [src/data/handbook.ts](src/data/handbook.ts) controls the pin. Two development builds can have the same version and different behavior.
+The handbook describes Outpost 0.1.0-dev at [`90d9968043796c8444865b84c83d46c8aecedc0a`](https://github.com/starbayhq/outpost/commit/90d9968043796c8444865b84c83d46c8aecedc0a). The `outpost` object in [src/data/handbook.ts](src/data/handbook.ts) controls the pin. Two development builds can have the same version and different behavior.
 
 For a full check, install Git, tar and the Go version required by Outpost’s `go.mod` (currently Go 1.27.0 or later). Go may need to fetch its module dependencies on the first run.
 

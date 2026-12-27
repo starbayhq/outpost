@@ -292,7 +292,8 @@ kbd {
   display: inline-block;
   vertical-align: top;
   max-width: 100%;
-  --hang: min(calc(var(--in, 0ch) + 2ch), 18%);
+  /* A percentage would mean two different widths in the two lines below. */
+  --hang: min(calc(var(--in, 0ch) + 2ch), 18ch);
   padding-inline-start: var(--hang);
   text-indent: calc(-1 * var(--hang));
 }

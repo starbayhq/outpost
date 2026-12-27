@@ -62,10 +62,12 @@ If Vite reports a busy port, leave the listener running. You can choose another 
 ```bash where="dev"
 cd ~/projects/pantry &&
   /usr/local/bin/outpost-workspace \
-    --json --port 5173
+    --handoff --json --port 5173
 ```
 
 Match the listener’s `worktree` number to the order of `git worktree list`, starting at 1. The checkout you asked about is marked `selected`. Check `bind` too. For this example you want `loopback-v4`.
+
+A `job_id` on the listener means a supervised job is behind it. Look for the same ID under `jobs` to see its name and the number of the checkout it started in. The listener shows where the process is now, so the two can differ. Compare the ID with [the one saved at the start](/handbook/agent-vps/#set-a-memory-limit-for-one-job) before you reuse or stop that preview.
 
 If `worktree` is `null`, the owner is unclear or the preview belongs to another task, leave it alone and use another port. This includes unfamiliar `wildcard` listeners. Once your own preview starts, [check its address](#keep-the-app-on-the-server). <Source file="extensions/workspace/README.md" />
 

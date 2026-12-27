@@ -144,18 +144,19 @@ func facts(t *testing.T) {
 		}
 	}
 
-	help := map[string]string{}
-	for _, name := range []string{"", "version", "init", "doctor", "plan", "apply", "upgrade", "status", "secret", "operations", "run"} {
-		args := []string{"--help"}
-		if name != "" {
-			args = []string{name, "--help"}
-		}
-		r := call(testsupport.New(), 0, nil, args...)
+	// The general help names every command. Ask each of them for its own help.
+	general := call(testsupport.New(), 0, nil, "--help")
+	help := map[string]string{"": general.Stdout}
+	for _, row := range regexp.MustCompile(`(?m)^  ([a-z]+) {2,}\S`).FindAllStringSubmatch(general.Stdout, -1) {
+		r := call(testsupport.New(), 0, nil, row[1], "--help")
 		if r.Exit != 0 {
-			t.Fatal(name, r)
+			t.Fatal(row[1], r)
 		}
 		// run keeps standard output for its script, so its help is on standard error.
-		help[name] = r.Stdout + r.Stderr
+		help[row[1]] = r.Stdout + r.Stderr
+	}
+	if general.Exit != 0 || help["info"] == "" || help["run"] == "" {
+		t.Fatal("cannot read the commands from the general help", general)
 	}
 
 	type asset struct {
@@ -291,6 +292,8 @@ func plans(t *testing.T) {
 func transcripts(t *testing.T) {
 	list := map[string]result{}
 	host := testsupport.FreshCloud()
+	// The pinned fake has no /proc/stat, where a server lists its CPUs. Give it two.
+	host.File("/proc/stat", "cpu  100 0\ncpu0 60 0\ncpu1 40 0\n", 0, 0444)
 	run := func(name string, args ...string) { list[name] = call(host, host.UID, nil, args...) }
 	// A refused apply prints the whole plan again before the reason. Keep the reason.
 	refused := func(name string, args ...string) {
@@ -351,6 +354,7 @@ func transcripts(t *testing.T) {
 	run("developer-plan", "plan")
 	run("developer-apply", "apply")
 	run("developer-doctor", "doctor")
+	run("info", "info")
 	host.UID = 0
 
 	// A secret, and a name the command refuses.

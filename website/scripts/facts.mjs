@@ -5,7 +5,7 @@
 //   pnpm facts --check    compare instead of writing, and test the configuration builder
 //
 // It needs Go and `pnpm source:sync`. The build needs neither, because the results are committed.
-// Two Go tests (scripts/facts/) run in a scratch copy of the pinned source, on the simulated
+// Three Go tests (scripts/facts/) run in a scratch copy of the pinned source, on the simulated
 // server that Outpost's own tests use. Nothing connects anywhere and nothing is installed.
 import { spawnSync } from 'node:child_process';
 import { copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync, chmodSync, lstatSync } from 'node:fs';
@@ -55,9 +55,10 @@ try {
   mkdirSync(out);
   copyFileSync('scripts/facts/facts_test.go', join(copy, 'internal/cli/website_facts_test.go'));
   copyFileSync('scripts/facts/api_test.go', join(copy, 'internal/cli/website_api_test.go'));
+  copyFileSync('scripts/facts/agent_test.go', join(copy, 'cmd/agent-outpost/website_agent_test.go'));
 
   const run = (env = {}) => {
-    const result = spawnSync('go', ['test', '-mod=readonly', '-count=1', '-run', '^TestWebsite', './internal/cli'], {
+    const result = spawnSync('go', ['test', '-mod=readonly', '-count=1', '-run', '^TestWebsite', './internal/cli', './cmd/agent-outpost'], {
       cwd: copy, encoding: 'utf8', env: { ...process.env, GOFLAGS: '', GOWORK: 'off', OUTPOST_FACTS_DIR: out, ...env }
     });
     if (result.status !== 0) fail(`go test:\n${result.stdout}${result.stderr}`);
@@ -97,7 +98,7 @@ try {
 
   /* Transcripts, one file for each, and an index with the arguments and the exit codes. */
   const index = {};
-  for (const [name, { stdout, ...rest }] of Object.entries(read('transcripts.json'))) {
+  for (const [name, { stdout, ...rest }] of Object.entries({ ...read('transcripts.json'), ...read('agent.json') })) {
     index[name] = rest;
     files.set(`transcripts/${name}.txt`, stdout);
   }

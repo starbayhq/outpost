@@ -4,6 +4,7 @@ sources:
   - internal/system/policy.go
   - internal/cli/configured.go
   - internal/cli/compose.go
+  - internal/cli/info.go
   - internal/resources/script.go
   - internal/cli/workbench_test.go
   - internal/system/boundary_test.go
@@ -44,6 +45,7 @@ That distinction also applies to an empty plan. Running `plan` creates no state 
 | Which build is this? | `version` reports information compiled into the program. |
 | Which operations can I request? | `operations` lists the named operations compiled into this build. |
 | What would the starter file say? | `init --print` can query the host’s account databases on Linux. It prints the proposed file. |
+| What can I work with? | `info` checks the managed tools, the developer’s jobs and the room left on the host. |
 | What would change? | `plan` compares the configuration with the machine. |
 | What’s there now? | `status` can inspect everything configured or a single component or script. |
 | Is the host healthy? | `doctor` checks the host, including things outside the plan. |
@@ -59,6 +61,8 @@ Outpost asks Ubuntu questions using ordinary system programs. It can ask systemd
 The operating system can still do work. On Linux, `getent` looks up accounts through the [system’s configured sources](https://man7.org/linux/man-pages/man5/nsswitch.conf.5.html). Even `init --print` can involve a network directory. <Source file="internal/system/real_linux.go" />
 
 When root runs `plan`, `status` or `doctor`, home checks can start [`runuser`](https://man7.org/linux/man-pages/man1/runuser.1.html) as part of switching to the developer account. Its session hooks can log activity and, depending on [system configuration](https://man7.org/linux/man-pages/man8/pam_systemd.8.html), start a user service manager. The doctor can also ask `sudo` to list privileges. <Source file="internal/system/developer.go" /> <Source file="internal/doctor/access.go" />
+
+On a build with the job helper, `info` asks that program for the developer’s jobs. It first makes sure that the installed file is the one in the build. Then it runs `outpost-job list --json` as the developer, through `runuser` if you’re root, and gives up after 15 seconds. It can’t run any other helper this way. <Source file="internal/cli/info.go" /> <Source file="internal/system/developer_linux.go" />
 
 The doctor’s `--updates` option looks for candidates in the package lists **already on the server**. It takes no apt lock and keeps the package caches in memory. A count of zero can tell you very little when those lists are old. <Source file="internal/system/apt.go" />
 
@@ -90,7 +94,7 @@ Even when root asks, Outpost checks files in the developer’s home as the devel
 
 Custom Go code can run as soon as the program assembles its list of components, even for `version` or `operations`. Review the build before starting it as root. <Source file="internal/cli/cli.go" />
 
-A build with [compiled scripts](/handbook/scripts-and-operations/) can run a <Term id="check-script">check script</Term> during inspection. A setup check can affect what appears in a plan. Status can also run a standalone check or a check attached to an operation. Opening the operation’s description doesn’t run its action. <Source file="internal/resources/script.go" />
+A build with [compiled scripts](/handbook/scripts-and-operations/) can run a <Term id="check-script">check script</Term> during inspection. A setup check can affect what appears in a plan. Status can also run a standalone check or a check attached to an operation. Opening the operation’s description doesn’t run its action, and `info` runs none of these scripts. <Source file="internal/resources/script.go" /> <Source file="internal/cli/configured.go" />
 
 Outpost checks the executable and configuration before it enables these checks. A report can still read a developer-owned configuration with those checks unavailable. A missing answer is a reason to look at how you ran the command. <Source file="internal/cli/compose.go" />
 
@@ -104,7 +108,7 @@ Finally, a report reserves nothing. Another process can change the machine while
 
 <Recap>
 
-- Plan, status and the doctor make no Outpost writes.
+- Info, plan, status and the doctor make no Outpost writes.
 - A read-only preview can still contact a publisher.
 - A custom check is code you have to trust.
 

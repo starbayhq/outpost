@@ -6,7 +6,12 @@ sources:
   - examples/personal/README.md
   - .agents/skills/starbay-outpost/SKILL.md
   - extensions/usermanager/scripts/outpost-job
+  - extensions/workspace/README.md
   - docs/extensions.md
+terms:
+  - id: job-id
+    term: Job ID
+    definition: A value outpost-job gives to each job it starts. A later job can use the same name, but it gets an ID of its own.
 ---
 
 <Lede>
@@ -64,9 +69,7 @@ For experimental arm64, opt in explicitly. Use `agent-arm64` and `GOARCH=arm64`,
 
    Stop on any failure. The sample checks both architectures in memory. It can’t prove that packages are available or that you’ll be able to log in. <Source file="cmd/agent-outpost/main_test.go" />
 
-   **If `cmp` finds a difference**, keep your settings and adapt `TestAgentBuild` in your private repository. Create the simulated machine with `f := testsupport.FreshCloud()`. Read your actual `config.toml` and use `f.File` to put its contents at `/etc/outpost/config.toml`. Set the fake’s answer to `dpkg --print-architecture` to your target. <Source file="testsupport/fake.go" />
-
-   Copy the `agents` and `components` functions from the reviewed program into your private test. Pass `components(arch)...` to `testsupport.Run` in the build’s order. That gives you `usermanager.Component`, then `agents`, then `t3code.Component` on amd64 only. Adapt the simulated packages, probes and expected changes to your settings. Check the plan, apply it in memory and recheck plan and status before building. <Source file="cmd/agent-outpost/main.go" /> <Source file="cmd/agent-outpost/main_test.go" />
+   **If `cmp` finds a difference**, keep your settings and adapt the test to them before you build. The deep dive after these steps shows how.
 
 3. In the same terminal, build for the chosen architecture. Save the two source revisions and all three checksums. A request for a proposal ends here. <Source file="examples/personal/README.md" />
 
@@ -82,6 +85,14 @@ For experimental arm64, opt in explicitly. Use `agent-arm64` and `GOARCH=arm64`,
    ```
 
 </Steps>
+
+<DeepDive title="How to test settings that differ from the sample">
+
+Adapt `TestAgentBuild` in your private repository. Create the simulated machine with `f := testsupport.FreshCloud()`. Read your actual `config.toml` and use `f.File` to put its contents at `/etc/outpost/config.toml`. Set the fake’s answer to `dpkg --print-architecture` to your target. <Source file="testsupport/fake.go" />
+
+Copy the `agents` and `components` functions from the reviewed program into your private test. Pass `components(arch)...` to `testsupport.Run` in the build’s order. That gives you `usermanager.Component`, then `agents`, then `t3code.Component` on amd64 only. Adapt the simulated packages, probes and expected changes to your settings. Check the plan, apply it in memory and recheck plan and status before building. <Source file="cmd/agent-outpost/main.go" /> <Source file="cmd/agent-outpost/main_test.go" />
+
+</DeepDive>
 
 ## Review the live plan separately
 
@@ -101,12 +112,19 @@ On the verified server, run each check separately. Confirm that the login is `de
 id -un
 /usr/local/bin/starbay-outpost version --json
 /usr/local/bin/starbay-outpost status agents --exit-code --json
+/usr/local/bin/starbay-outpost info --json
 /usr/local/bin/starbay-outpost doctor --json
 ```
 
 Require [complete reports](/handbook/json-reports/) with schema 1, the right command and matching process exit. For status, check that `selector` is `agents` and every row belongs to it. Resolve failed checks. Full developer status can still exit 10 because `user-manager/enable` needs root. Check that row against root’s report. <Source file="cmd/agent-outpost/main_test.go" />
 
 Look for `agents/file:/usr/local/bin/outpost-job`. Require `present` without `preserved`, `skipped` or `waiting`. Even exit 0 can mean Outpost left someone else’s file in place. Check each helper this way, using its owning component in other builds. Then check `--help` at its absolute path as `dev`. These helpers are files you run directly. The operations catalog lists only named operations. <Source file=".agents/skills/starbay-outpost/SKILL.md" />
+
+`info` shows what’s already going on. Here it is without `--json`, on a simulated server with two example jobs.
+
+<Transcript name="info-agent" />
+
+If the jobs are unavailable, [find out why](/handbook/json-reports/#tools-and-jobs) before starting another one. <Source file="internal/cli/info.go" />
 
 ## Check capacity
 
@@ -116,19 +134,35 @@ In a trusted Git checkout, check the helper’s options before using them. Verif
 /usr/local/bin/outpost-job --help
 ```
 
-If the installed helper lists `limits`, run it in the intended working directory with the temporary directory you plan to use.
+The next steps need `check`, `--memory-mib`, `--json` and `--expect-id`. If one is missing, stop and compare the installed build with your inventory.
+
+Ask whether a job with a memory budget of 1 GiB fits. Run this in the intended working directory with the temporary directory you plan to use.
+
+```bash where="dev"
+/usr/local/bin/outpost-job check --memory-mib 1024
+```
+
+| Answer | Exit | What to do |
+| --- | --- | --- |
+| `fits` | 0 | Continue if that leaves room for other work. |
+| `wait` | 10 | Find the shortage in the readings. Wait for room or plan a smaller job. |
+| `unknown` | 2 | Find the missing reading before you start. |
+
+The helper compares the budget with the memory available on the host and the room left under two memory limits on your session. It also looks for three free task slots and enough storage. The answer reserves nothing, so ask again if other work starts. <Source file="extensions/usermanager/scripts/outpost-job" />
+
+Low space or too few free file entries can prevent a start or stop a running job. If `/tmp` uses memory, keep large temporary files in a private directory on disk until the job ends. <Source file="docs/extensions.md" />
+
+<DeepDive title="How to read the limits and storage checks">
+
+To see the readings for your session without a budget, ask for the limits. The answer is JSON.
 
 ```bash where="dev"
 /usr/local/bin/outpost-job limits
 ```
 
-Compare the [host readings](/handbook/doctor/#when-a-build-slows-down) with two margins in the JSON. The first, `memory_high_margin_bytes`, measures the room before the kernel can slow allocations. The second, `memory_max_margin_bytes`, measures the room before a hard limit. Plan around the smaller known margin. A login shell and a service can have different limits. The readings reserve no memory. <Source file="extensions/usermanager/scripts/outpost-job" />
+`memory_high_margin_bytes` is the room before the kernel can slow allocations, and `memory_max_margin_bytes` the room before the hard limit. Plan around the smaller known one. A login shell and a job can have different limits. <Source file="docs/extensions.md" />
 
-Check `storage` too. Investigate any location that doesn’t report `ok`. Low space or too few free file entries can prevent a start or stop a running job. If `/tmp` uses memory, keep large temporary files in a private directory on disk until the job ends. <Source file="docs/extensions.md" />
-
-<DeepDive title="How to read the limits and storage checks">
-
-Each margin uses the tightest visible constraint after subtracting usage at that level, including other jobs sharing it. Zero means you’ve reached the limit. For a margin, `"max"` means no finite limit was visible and `null` means unknown. Check `tasks_margin`, `cpu_quota_cores`, `affinity_cpus` and `open_files_soft` before choosing how many workers to start. <Source file="docs/extensions.md" />
+Each margin uses the tightest visible constraint after subtracting usage at that level, including other jobs sharing it. Zero means you’ve reached the limit. For a margin, `"max"` means no finite limit was visible and `null` means unknown. Check `tasks_margin`, `cpu_quota_cores`, `affinity_cpus` and `open_files_soft` before choosing how many workers to start. A limit you set for one job can’t lift a tighter one above it, and it leaves swap settings alone. <Source file="docs/extensions.md" />
 
 In `storage`, the entries `root`, `work`, `home`, `runtime` and `temporary` cover `/`, the working directory, your home, `/run/user/UID` and `TMPDIR` or `/tmp`. The value identifies a shortage of `space` or `inodes`. An `unknown` reading means the helper couldn’t verify the reserves.
 
@@ -138,68 +172,78 @@ Each filesystem needs 10% free space or 1 GiB, whichever is smaller. For a fixed
 
 ## Set a memory limit for one job
 
-Check that `--help` lists `--memory-mib` and there’s room for a 1 GiB job alongside other work. With approval to run the job, choose a fresh name. Keep credentials out of arguments and output.
+Once the budget fits and you have approval to run the job, choose a fresh name. Keep credentials out of arguments and output.
 
 This example checks unstaged changes for whitespace errors and conflict markers.
 
 ```bash where="dev" changes
-/usr/local/bin/outpost-job start check --timeout 300 --memory-mib 1024 -- git diff --check
+/usr/local/bin/outpost-job start whitespace --timeout 300 --memory-mib 1024 --json -- git diff --check
 ```
 
-Put `--memory-mib N` before `--`. Give a positive whole number of MiB. The limit includes the supervisor and applies to this job alone. The supervisor reads the job’s `memory.max` and refuses to run the command if it can’t verify the requested value. <Source file="extensions/usermanager/scripts/outpost-job" />
+The answer includes a `job_id`. Save it with the name and the server. Another job can use the name later, but this <Term id="job-id">job ID</Term> belongs to this start alone. <Source file="extensions/usermanager/scripts/outpost-job" />
 
-A tighter parent limit still applies. Swap settings stay unchanged. Omitting the option adds no new ceiling. <Source file="docs/extensions.md" />
+Put `--memory-mib N` before `--`. Give a positive whole number of MiB. The limit includes the supervisor and applies to this job alone. Without the option, the job gets no memory limit of its own. The supervisor reads the job’s `memory.max` and refuses to run the command if it can’t verify the requested value. <Source file="extensions/usermanager/scripts/outpost-job" />
 
-The kernel can kill a process that runs out of memory. If the start fails, check the name and state before retrying. Even a missing executable can leave a failed job under that name. <Source file="extensions/usermanager/scripts_test.py" />
+The kernel can kill a process that runs out of memory. If the helper can’t confirm the start, check `status` with the `attempted_job_id` from its report before retrying. Even a missing executable can leave a failed job under that name. <Source file="docs/extensions.md" />
 
 <Check>
 
-After reconnecting as `dev`, find the original job. A reboot clears jobs and their results.
+After reconnecting as `dev`, ask for the job you started. Replace `SAVED_JOB_ID` with the ID you kept.
 
 ```bash where="dev"
-/usr/local/bin/outpost-job list
-/usr/local/bin/outpost-job status check
+id=SAVED_JOB_ID
+/usr/local/bin/outpost-job wait whitespace --expect-id "$id" --timeout 30
 ```
 
-A running job can return 0 from `status`. Exit 0 from `wait` confirms that the foreground command finished successfully. If you run a wrapper script, it must wait for its children and return a failure when they fail. <Source file="docs/extensions.md" />
-
-```bash where="dev"
-/usr/local/bin/outpost-job wait check --timeout 30
-```
+Exit 0 from `wait` confirms that the foreground command finished successfully. A running job can return 0 from `status`. If you run a wrapper script, it must wait for its children and return a failure when they fail. <Source file="docs/extensions.md" />
 
 Here `--timeout 30` limits the wait. The job keeps its original 300-second deadline. The default wait is 30 seconds and the default job limit is 24 hours. Each accepts 1 to 86,400 seconds. <Source file="extensions/usermanager/scripts/outpost-job" />
 
 | Exit from `wait` | What to do |
 | --- | --- |
 | 0 | The job `succeeded`. Check the expected result. |
-| 10 | Still starting, running or stopping. Wait again on the same job. |
+| 10 | Still starting, running or stopping. Wait again with the same ID. |
 | 1 | The job failed or hit its deadline. Check the state and any details on standard error. |
-| 2 | Check for a helper error, including a name reused during the wait. |
-| 3 | The job is missing. Investigate before starting another copy. |
+| 2 | Read the error. An ID mismatch means another job has the name now. Don’t retry without the ID. |
+| 3 | The job is missing, for example after a reboot. Investigate before starting another copy. |
 
 </Check>
 
-## Keep the result before releasing the name
+## Pick up work from another session
 
-Read the log privately. Once the job finishes, compare peak memory use in bytes with the configured ceiling. Leave room for variation next time. Treat missing readings as unknown. <Source file="tests/integration/scenarios/11-agents.sh" />
+If you don’t have the ID, or someone else started the work, look from inside the project.
 
 ```bash where="dev"
-/usr/local/bin/outpost-job log check
-/usr/bin/systemctl --user show outpost-job-check.service -p MemoryPeak -p MemoryMax
+/usr/local/bin/outpost-workspace --handoff --json
+```
+
+If `jobs_status` is `available`, `jobs` has every active job with its ID. Otherwise you don’t know what’s running. [Match a job to its checkout and port](/handbook/private-previews/#check-a-busy-port), read `partial` for gaps and look for local edits yourself. For finished jobs, use `outpost-job list --json`. To follow a job you found, use its name and ID in the commands on this page. Finding it doesn’t give you permission to stop it. <Source file="extensions/workspace/README.md" />
+
+## Keep the result before releasing the name
+
+Read the log privately. Once the job finishes, compare `peak_memory_bytes` in its status with the limit you set. Leave room for variation next time. <Source file="tests/integration/scenarios/11-agents.sh" />
+
+```bash where="dev"
+id=SAVED_JOB_ID
+/usr/local/bin/outpost-job log whitespace --expect-id "$id"
+/usr/local/bin/outpost-job status whitespace --expect-id "$id" --json
 ```
 
 After a heavy build, repeat the doctor check as `dev` and compare the readings. Record the checkout, result and anything still running. Release only your own finished job. Using `stop` on a running job cancels it. <Source file="docs/operations.md" /> <Source file="docs/extensions.md" />
 
 ```bash where="dev" changes
-/usr/local/bin/outpost-job stop check
+id=SAVED_JOB_ID
+/usr/local/bin/outpost-job stop whitespace --expect-id "$id" --json
 ```
+
+With the ID, the helper leaves any other job under that name alone. If the connection drops or the report says `stop-unconfirmed`, check `status` with the same ID before trying again. <Source file="docs/extensions.md" />
 
 For a web project, [check which checkout owns the preview port](/handbook/private-previews/#check-a-busy-port). Before rebuilding the machine, [save unfinished Git work](/handbook/backups/#save-unfinished-git-work).
 
 <Recap>
 
 - Verify each helper’s file in the installed build’s status report before using it.
-- Allow for the supervisor when you set a job’s memory limit.
-- After a disconnect, use `wait` on the original job to check the foreground command’s result.
+- Check that the budget fits, and allow for the supervisor when you set a job’s memory limit.
+- Save the job ID. After a disconnect, use it with `wait` to check the foreground command’s result.
 
 </Recap>
