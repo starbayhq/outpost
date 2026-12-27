@@ -60,4 +60,10 @@ When you finish an assignment, report what changed, the files touched, the tests
 
 ## Commit messages
 
-Start each commit message with a lowercase type and an optional scope in parentheses. Follow it with a colon, a space, and a short imperative subject, as in `fix: set the umask to 022 at startup` or `docs: clarify the restore drill`.
+Use `type: summary` for regular commits and `type(website): summary` for changes under `website/`. Only website changes take a scope. Use a lowercase type, a colon and one space. Start the summary with a lowercase imperative verb. Keep it short and specific, preserve names like Starbay Outpost and README, and omit the final period.
+
+Choose the type that best describes the main change. Use `feat` for features, `fix` for bug fixes, `docs` for documentation, `test` for tests, `perf` for performance, `refactor` for restructuring and `chore` for maintenance. If the reason needs explaining, leave a blank line and add a short body.
+
+- `feat: look up tailnet names`
+- `fix: set the umask to 022 at startup`
+- `docs(website): explain how to resume a job`
