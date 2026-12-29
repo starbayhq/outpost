@@ -155,10 +155,24 @@ func exercise(t *testing.T, arch string) {
 		}
 		var info struct {
 			Architecture string
-			Tools        []struct{ Name, State string }
+			Tools        []struct {
+				Name, State  string
+				Capabilities []string
+			}
+			Maintenance struct {
+				Slice string `json:"t3_agent_slice"`
+			}
+		}
+		capabilities := map[string]string{
+			"browser": "size click wait-for", "desktop": "browse exec screenshot",
+			"job":       "json check memory-mib expect-id stop-expect-id",
+			"workspace": "json port handoff", "checkpoint": "save restore",
 		}
 		raw = run(0, "info", "--json")
 		if json.Unmarshal([]byte(raw), &info) != nil || info.Architecture != arch {
+			t.Fatal(raw)
+		}
+		if arch == "amd64" && info.Maintenance.Slice != "unknown" || arch == "arm64" && info.Maintenance.Slice != "not_configured" {
 			t.Fatal(raw)
 		}
 		found = nil
@@ -170,8 +184,12 @@ func exercise(t *testing.T, arch string) {
 				} else if state == "pending" {
 					want = "missing"
 				}
-				if item.State != want {
-					t.Fatalf("%s: want %s, got %s", tool, want, raw)
+				var caps string
+				if want == "installed" {
+					caps = capabilities[tool]
+				}
+				if item.State != want || strings.Join(item.Capabilities, " ") != caps {
+					t.Fatalf("%s: want %s with %q, got %s", tool, want, caps, raw)
 				}
 				found = append(found, tool)
 			}

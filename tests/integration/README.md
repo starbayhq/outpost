@@ -1,6 +1,6 @@
 # Integration tests
 
-The Starbay Outpost suite has ten stock scenarios in four independent guest groups and a separate group for optional developer helpers. Each group creates an isolated OrbStack machine with a synthetic default login. A failure stops later scenarios that depend on that guest. The remaining groups still run.
+The Starbay Outpost suite has ten stock scenarios in four independent guest groups and a separate group for optional developer helpers. Each group creates an isolated OrbStack machine with a synthetic default login. A failure stops later scenarios that depend on that guest. The remaining groups still run. A separate [offline recovery test](#offline-recovery-on-linux) uses a full VM.
 
 ## Run the suite
 
@@ -32,6 +32,23 @@ On Apple Silicon, GNU tar can fail in translated amd64 guests. If the archive pr
 The fresh guest installs Ubuntu's OpenSSH server package for its stock `sshd -T` settings when the image omits it. The login control uses an ephemeral key, a separate loopback-only sshd, a pinned guest host key and a fresh public-key connection. Effective sudo policy and a harmless denied root command are separate checks. The suite never authenticates to an agent or launches a vendor installer. It reads the published workbench files and verifies the editor's eleven-file Git tree as the developer. The ordinary apply log supplies the GNU coreutils paths and argument forms. No syscall observer is used.
 
 Read-only snapshots cover installed packages, systemd unit-file states, listening sockets, apt lists/cache, and filesystem contents and metadata under `/etc`, `/opt`, `/usr/local`, the developer home, root SSH directory, and product state. Repeat apply must preserve existing logs. The comparison allows only the new root-owned `0640` log reported by apply and the resulting change in directory size and timestamps. When a scenario fails, the runner keeps the last merged CLI output in a private, mode-0600 file under a temporary host directory before deleting the guest. Review it locally and publish only scrubbed observations. SSH fixture keys stay inside the guest.
+
+## Offline recovery on Linux
+
+Run [scenario 12](scenarios/12-recovery.sh) through [the recovery runner](recovery.sh) as an unprivileged user on Linux amd64 with KVM access. It needs Bash, QEMU (`qemu-img` and `qemu-system-x86_64`), `bsdtar` with ISO support, GNU coreutils and Python 3. Allow two virtual CPUs, 2 GiB of guest RAM and space under `$XDG_CACHE_HOME` or `~/.cache` for a temporary disk.
+
+Use an unmodified [Ubuntu 26.04 amd64 cloud image](https://cloud-images.ubuntu.com/releases/resolute/release/) in qcow2 format. Verify the signed Ubuntu checksum list before choosing `image_sha256`. Supply a stock release archive, an independently reviewed stock **ELF** digest, and a reviewed `cmd/agent-outpost` executable and digest from the same source as this checkout. To reproduce the binary builds, use the [release flags](../../docs/testing.md#release-archives) for both commands.
+
+```sh
+bash tests/integration/recovery.sh "$image" "$image_sha256" \
+  "$archive" "$stock_elf_sha256" "$agent" "$agent_elf_sha256"
+```
+
+The runner verifies the inputs and boots a new `outpost-it-` overlay with a read-only seed and no network device. It never connects to a running machine. Allow up to six minutes for two boots, the checks and shutdown. The network wait at boot can take two minutes. The runner removes the overlay on exit. On failure it keeps a private serial log in the cache. That log can contain guest identifiers. Share only scrubbed observations.
+
+The guest exercises the stock installer’s activation fixtures. It interrupts a reviewed apply after account creation, retries with the stale plan ID and checks the new plan. It stops before package installation. The guest installs the agent binary and job helper as fixtures for the remaining checks. It forces one job over its memory limit, checks a surviving job by ID and compares host snapshots around root and developer `info` calls. A test service populates the T3 agent slice.
+
+The guest changes and restores the helper, stops the survivor by ID, simulates a reboot request and reboots. A one-shot service checks for a new boot ID, an active user manager before login, a cleared request and an empty job list. The host requires success markers from both boots on a separate serial port. See [recovery results](../../docs/testing.md#recovery-results) for the scope of an observed pass.
 
 ## Isolation and local checks
 

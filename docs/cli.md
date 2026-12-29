@@ -13,7 +13,7 @@ The examples use the default command `starbay-outpost`. For a [custom build](bui
 | Command | Needs root | Changes the host | Prints |
 | --- | --- | --- | --- |
 | `version [--json]` | No | No | Release, configuration schema and extra components. [JSON](#version) also gives the target platform and status selectors |
-| `info [--json]` | No. Use root or the developer for jobs | No | Host, managed tools, developer jobs and resource pressure |
+| `info [--json]` | No. Use root or the developer for jobs | No | Tools, developer jobs, resource pressure and maintenance indicators |
 | `init` | Yes, unless the file exists | Creates `/etc/outpost/config.toml` if absent | One result line |
 | `init --print` | No | No | The starter configuration |
 | `doctor` | No. Some checks need root | No | Nineteen findings on a supported host, plus pending packages with `--updates` |
@@ -102,7 +102,7 @@ Every report has `schema` (currently 1), `command`, `exit_code`, `complete` and 
 | Command | Report fields |
 | --- | --- |
 | `version` | `version`, `config_schema_version`, `target` and `status_selectors`. [Build details](#version) |
-| `info` | [Host and tools](#info), `jobs_status`, `jobs`, host `measurements` and any non-passing workload `findings` |
+| `info` | [Host and tools](#info), `jobs_status`, `jobs`, `maintenance`, host `measurements` and any non-passing workload `findings` |
 | `doctor` | Ordered `findings` with `title`, `status` and `message`, plus optional [measurements](#doctor). A developer can see `unknown` for protected checks |
 | `plan`, `status` | `resources` in inspection order with `component`, `id`, `state` and `message`. State is `present`, `pending`, `waiting`, `attention` or `error`. An error ends the list at the failing resource |
 | `operations` | `operations` sorted by ID, empty on stock builds. An exact selector returns a one-element list. [Operation fields](#operations) |
@@ -172,15 +172,38 @@ The report identifies the build (`version` and `extra_components`), host (`os`, 
 
 Each `tools` entry names an enabled Workbench tool or a declared developer helper. An `installed` launcher or file matches Outpost’s inspection, with a `version` when the launcher identifies one. Check runtime prerequisites separately. Other states are `missing`, `drifted`, `preserved`, `skipped`, `waiting` and `unknown`. Inspect the owning component with `status` for details.
 
+For a matching installed helper with trusted inputs, `capabilities` lists features declared by the build. No helper runs to discover features. An absent list means support is unknown. After verifying the file, use its `--help` if a feature you need is missing.
+
+| Helper | Capabilities in the agent build |
+| --- | --- |
+| `outpost-job` | `json`, `check`, `memory-mib`, `expect-id` for wait, status and log, and `stop-expect-id` for cancellation by saved ID |
+| `outpost-workspace` | `json`, `port`, `handoff` |
+| `outpost-checkpoint` | `save`, `restore` |
+| `outpost-browser` | `size`, `click`, `wait-for` |
+| `outpost-desktop` | `browse`, `exec`, `screenshot` |
+
 | `jobs_status` | How to read `jobs` |
 | --- | --- |
 | `available` | The developer’s active and retained jobs. Only `[]` confirms an empty list. Each row has `name`, `job_id` and `state`. |
 | `not_configured` | `null`. This build and configuration declare no job helper. |
 | `unavailable` | `null`. Check the installed helper, caller, trusted inputs and developer’s systemd user manager before launching more work. |
 
-The text view shows up to eight jobs, with active jobs first, then failed jobs and completed successes. JSON keeps all rows. Match the saved ID with [`outpost-job status NAME --expect-id ID --json`](extensions.md#resume-a-job) before continuing. Jobs belong to the current boot. A missing record cannot establish the outcome of previous work.
+The text view shows up to eight jobs, with active jobs first, then failed jobs and completed successes. JSON keeps all rows. Where available, each row includes `duration_ms`, `peak_memory_bytes` and the [structured failure](extensions.md#resume-a-job). Missing measurements are unknown. A failed job with `failure.reason` of `oom-kill` lost a process to memory pressure. The host’s cumulative kill count alone cannot identify a job. Match the saved ID with `outpost-job status NAME --expect-id ID --json` before continuing. Jobs belong to the current boot. A missing record cannot establish the outcome of previous work.
 
 Exit 0 means the snapshot completed. Check `jobs_status`, tool states and any findings even at exit 0. [Workload measurements](#doctor) cover the host. Run [`outpost-job limits`](extensions.md#check-session-limits) inside the intended session to see its own limits. Use `doctor` for a broader health check.
+
+#### Before maintenance
+
+Review `maintenance` before an update or reboot. Earlier builds may omit it. The report takes no lock and schedules nothing.
+
+| Field | Meaning |
+| --- | --- |
+| `active_jobs` | Count of starting, running and stopping jobs across the full list. `null` unless `jobs_status` is `available`. Retained results do not count. |
+| `t3_agent_slice` | `populated` or `empty` describes processes in the developer’s T3 agent cgroup. Missing or unreadable evidence gives `unknown`. A build without `t3code/service` reports `not_configured`. |
+| `work` | `busy` if a job is active or the T3 slice is populated. Otherwise `unknown` if the job list or configured T3 observation is unavailable. `no_activity_observed` means the available checks found no activity. |
+| `reboot_requested` | `true` or `false` from the same Ubuntu indicator as `doctor`. `null` if the check failed. This is independent of `work`. |
+
+T3 can run without [agent scopes](https://github.com/pingdotgg/t3code/blob/v0.1.17/apps/server/src/process/agentScope.ts#L220-L249). An empty slice cannot rule out a turn waiting for input. Check T3 sessions, terminals and other services separately. Verify any unknowns and confirm the scope of an interruption with the owner. A quiet snapshot never authorizes a restart.
 
 ### init
 

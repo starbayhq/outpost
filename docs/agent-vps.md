@@ -53,7 +53,7 @@ r=/usr/local/bin/starbay-outpost
 
 Run these separately and follow the [report checks](../.agents/skills/starbay-outpost/SKILL.md#pick-the-smallest-relevant-check). Match the extras to the table. [Info](cli.md#info) reports tools, host pressure and jobs. Look for `jobs_status` of `available` before treating the job list as complete. Use `status` for exact resource details. For example, `agents/file:/usr/local/bin/outpost-job` must be present with no preserved, skipped or waiting flag before using that file. Full developer status can exit 10 because `user-manager/enable` needs root. Cross-check that row against the root report. Use the verified absolute paths for the developer commands below.
 
-From a Git checkout, check the preview port and whether there’s room for another build. Look for `--handoff` and `check` in the respective helpers’ `--help`. Run the following with the intended temporary directory. The example checks a 1 GiB budget.
+From a Git checkout, check the preview port and whether there’s room for another build. Check the installed helpers’ [capabilities](cli.md#info) for `handoff` and `check`, respectively, and `json` on both. If a capability is missing, check the verified helper’s `--help`. Run the following with the intended temporary directory. The example checks a 1 GiB budget.
 
 ```sh
 /usr/local/bin/outpost-workspace --handoff --port 3000 --json
@@ -62,7 +62,7 @@ From a Git checkout, check the preview port and whether there’s room for anoth
 
 In the [handoff](../extensions/workspace/README.md#pick-up-another-session), match the listener’s `job_id` and worktree. Compare the Git revision and check local edits before reusing a preview. Review `partial` even on exit 0. The [budget check](extensions.md#check-a-job-budget) returns `fits`, `wait` or `unknown`. It reserves nothing. For a shortage, inspect the reported reason and any affected storage locations. On a small VPS, check whether `/tmp` uses memory before unpacking a large archive. Older helpers offer `outpost-workspace --port 3000` and [`outpost-job limits`](extensions.md#check-session-limits).
 
-Choose a fresh name for each job. Check `/usr/local/bin/outpost-job --help` for `--json` and `--expect-id` before using the handoff below. If listed, `--memory-mib N` before `--` sets a hard limit for that job in MiB. Allow room for the supervisor and other work. The following small check looks for whitespace errors and conflict markers in unstaged changes.
+Choose a fresh name for each job. Confirm the job helper’s `json` and `expect-id` capabilities before using the handoff below. With `memory-mib`, `--memory-mib N` before `--` sets a hard limit for that job in MiB. Allow room for the supervisor and other work. The following small check looks for whitespace errors and conflict markers in unstaged changes.
 
 ```sh
 /usr/local/bin/outpost-job start checks --timeout 300 --json -- git diff --check
@@ -70,7 +70,7 @@ Choose a fresh name for each job. Check `/usr/local/bin/outpost-job --help` for 
 
 Save the returned `job_id` with the machine and name. After reconnecting, set `id` to that saved value and run `/usr/local/bin/outpost-job wait checks --expect-id "$id" --timeout 30 --json`. Exit 0 confirms success. Exit 10 means the job is still in progress. Repeat the same wait. Check [other results and log access](extensions.md#resume-a-job) before retrying. Stop on an ID mismatch.
 
-To cancel a job or release its result after review, check the `stop` line in `--help` for `--expect-id`. Use `/usr/local/bin/outpost-job stop checks --expect-id "$id" --json` with the saved ID. If interrupted, [check the original job](extensions.md#cancel-a-job-or-release-its-result) before retrying.
+To cancel a job or release its result after review, confirm `stop-expect-id` or check the `stop` line in `--help` for `--expect-id`. Use `/usr/local/bin/outpost-job stop checks --expect-id "$id" --json` with the saved ID. If interrupted, [check the original job](extensions.md#cancel-a-job-or-release-its-result) before retrying.
 
 For a trusted app already running on `http://127.0.0.1:3000/`, use `/usr/local/bin/outpost-browser http://127.0.0.1:3000/` for a [single screenshot](extensions.md#headless-browser-checks). When someone needs to interact with the same window, [open a temporary desktop](../extensions/browser/desktop.md) and pause agent input during handoff. The shared developer account is one trust boundary.
 

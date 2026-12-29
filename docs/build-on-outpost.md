@@ -167,6 +167,8 @@ The example owns a oneshot `webapp.service` with `StandardInput=null` and `ExecS
 | `Validation` | Candidate path, absolute validator command, public summary and optional prerequisite check. |
 | `ValidatedOwnedFile(path, content, mode, validation)` | Publish only after validating an identical candidate. A foreign destination stops inspection. |
 | `OwnedFile(path, content, mode, then ...[]string)` | Local ID `file:<path>`. Creates or replaces an eligible root-owned file when bytes or permissions differ. Runs follow-up vectors in order after publication. |
+| `AgentHelper(path, content, capabilities ...string)` | Like `OwnedFile` at `0755`. [Info](cli.md#info) recognizes the five standard helper paths. Use public capability names that follow the script name rules. At `/usr/local/bin/outpost-job` this also opts into the developer query below. |
+| `JobHelper(content)` | Declares the job helper without capability metadata. Both constructors require the job helper’s `list --json` to be observational. Prefer [usermanager.Jobs](extensions.md#developer-jobs). An ordinary `OwnedFile` at the same path never opts in. |
 | `Unless(resource, guard)` | A guard returning a reason marks the resource present with that reason. A guard error fails inspection. |
 | `WaitFor(resource, guard)` | A reason marks the resource `waiting` until a new plan finds its prerequisite satisfied. A guard error fails inspection. |
 | `DockerConflict(f Facts) (string, error)` | Returns the stock Docker conflict reason or an inspection error. Check `Config.DockerRootless` separately. |

@@ -32,7 +32,7 @@ var jobs string
 
 // Jobs installs a command developers can use to run jobs under their user manager.
 func Jobs() outpost.Resource {
-	return outpost.JobHelper(jobs)
+	return outpost.AgentHelper("/usr/local/bin/outpost-job", jobs, "json", "check", "memory-mib", "expect-id", "stop-expect-id")
 }
 
 // MemoryLimits follows setup of the developer's user manager. The limits are

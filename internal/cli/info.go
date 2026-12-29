@@ -20,27 +20,84 @@ import (
 )
 
 type hostInfo struct {
-	OS           string     `json:"os"`
-	Release      string     `json:"release"`
-	Architecture string     `json:"architecture"`
-	Systemd      bool       `json:"systemd_pid1"`
-	Actor        string     `json:"actor"`
-	Trusted      bool       `json:"trusted_inputs"`
-	Tools        []toolInfo `json:"tools"`
-	JobsStatus   string     `json:"jobs_status"`
-	Jobs         []jobInfo  `json:"jobs"`
+	OS           string          `json:"os"`
+	Release      string          `json:"release"`
+	Architecture string          `json:"architecture"`
+	Systemd      bool            `json:"systemd_pid1"`
+	Actor        string          `json:"actor"`
+	Trusted      bool            `json:"trusted_inputs"`
+	Tools        []toolInfo      `json:"tools"`
+	JobsStatus   string          `json:"jobs_status"`
+	Jobs         []jobInfo       `json:"jobs"`
+	Maintenance  maintenanceInfo `json:"maintenance"`
 }
 
 type toolInfo struct {
-	Name    string `json:"name"`
-	State   string `json:"state"`
-	Version string `json:"version,omitempty"`
+	Name         string   `json:"name"`
+	State        string   `json:"state"`
+	Version      string   `json:"version,omitempty"`
+	Capabilities []string `json:"capabilities,omitempty"`
 }
 
 type jobInfo struct {
-	Name  string `json:"name"`
-	ID    string `json:"job_id"`
-	State string `json:"state"`
+	Name     string      `json:"name"`
+	ID       string      `json:"job_id"`
+	State    string      `json:"state"`
+	Duration *uint64     `json:"duration_ms,omitempty"`
+	Peak     *uint64     `json:"peak_memory_bytes,omitempty"`
+	Failure  *jobFailure `json:"failure,omitempty"`
+}
+
+type jobFailure struct {
+	Reason   string `json:"reason"`
+	ExitCode uint8  `json:"exit_code,omitempty"`
+	Signal   uint8  `json:"signal,omitempty"`
+}
+
+// Older helpers can omit the details. Never echo arbitrary developer text.
+func (j jobInfo) validFailure() bool {
+	f := j.Failure
+	if f == nil {
+		return true
+	}
+	if j.State == "timeout" {
+		return *f == (jobFailure{Reason: "timeout"})
+	}
+	if j.State != "failed" {
+		return false
+	}
+	switch f.Reason {
+	case "exit-code":
+		return f.ExitCode != 0 && f.Signal == 0
+	case "signal":
+		return f.Signal != 0 && f.Signal <= 64 && f.ExitCode == 0
+	case "oom-kill", "exec", "memory", "space", "inodes", "storage-unknown", "watchdog", "unknown":
+		return f.ExitCode == 0 && f.Signal == 0
+	}
+	return false
+}
+
+func (j jobInfo) details() []string {
+	fields := []string{j.Name, j.ID}
+	if f := j.Failure; f != nil && j.State == "failed" {
+		switch f.Reason {
+		case "exit-code":
+			fields = append(fields, fmt.Sprintf("exit %d", f.ExitCode))
+		case "signal":
+			fields = append(fields, fmt.Sprintf("signal %d", f.Signal))
+		case "oom-kill":
+			fields = append(fields, "out of memory")
+		default:
+			fields = append(fields, f.Reason)
+		}
+	}
+	if j.Duration != nil {
+		fields = append(fields, fmt.Sprintf("%.1fs", float64(*j.Duration)/1000))
+	}
+	if j.Peak != nil {
+		fields = append(fields, fmt.Sprintf("peak %.1f MiB", float64(*j.Peak)/(1<<20)))
+	}
+	return fields
 }
 
 // Inspect only the Workbench launchers and compiled helper files. No extension
@@ -60,7 +117,7 @@ func (c composition) info(ctx context.Context, f system.Facts, host platform.Fac
 
 	for _, component := range c.components {
 		for _, r := range component.Resources {
-			path := resources.AgentHelper(r)
+			path, capabilities := resources.AgentHelper(r)
 			name, tool := strings.CutPrefix(r.ID(), "workbench/tool:")
 			if path != "" {
 				name = strings.TrimPrefix(path, "/usr/local/bin/")
@@ -82,6 +139,8 @@ func (c composition) info(ctx context.Context, f system.Facts, host platform.Fac
 				item.State = "drifted"
 			case inspection.Pending:
 				item.State = "missing"
+			case trusted:
+				item.Capabilities = capabilities
 			}
 			info.Tools = append(info.Tools, item)
 			if path != system.JobHelper {
@@ -100,6 +159,7 @@ func (c composition) info(ctx context.Context, f system.Facts, host platform.Fac
 		return err
 	}
 	var measures doctor.Measurements
+	info.Maintenance = info.maintenance(f, user, known, c.scripts["t3code/service"] != nil)
 	findings := slices.DeleteFunc(measures.Workload(f), func(row doctor.Finding) bool { return row.Status == "pass" })
 	if err := ctx.Err(); err != nil {
 		return err
@@ -138,7 +198,7 @@ func readJobs(result system.Result) []jobInfo {
 	names, ids := map[string]bool{}, map[string]bool{}
 	for _, row := range list.Jobs {
 		if !paths.ValidName(row.Name) || output.Redact(row.Name) != row.Name || !jobID.MatchString(row.ID) ||
-			jobStates[row.State].role == "" || names[row.Name] || ids[row.ID] {
+			jobStates[row.State].role == "" || !row.validFailure() || names[row.Name] || ids[row.ID] {
 			return nil
 		}
 		names[row.Name], ids[row.ID] = true, true
@@ -180,7 +240,11 @@ func (h hostInfo) render(w output.Writer, out io.Writer, extras []string, m doct
 	}
 	groups := map[string][]string{}
 	for _, item := range h.Tools {
-		groups[item.State] = append(groups[item.State], strings.TrimSpace(item.Name+" "+item.Version))
+		label := strings.TrimSpace(item.Name + " " + item.Version)
+		if len(item.Capabilities) != 0 {
+			label += " (" + strings.Join(item.Capabilities, ", ") + ")"
+		}
+		groups[item.State] = append(groups[item.State], label)
 	}
 	for _, state := range []string{"installed", "missing", "drifted", "preserved", "waiting", "skipped", "unknown"} {
 		if tools := groups[state]; len(tools) > 0 {
@@ -198,14 +262,28 @@ func (h hostInfo) render(w output.Writer, out io.Writer, extras []string, m doct
 	case "unavailable":
 		line("warn", "Jobs", "Unavailable. Check the helper and the developer’s user manager.")
 	default:
-		line("label", "Jobs", fmt.Sprintf("%d active or retained", len(h.Jobs)))
+		active := *h.Maintenance.ActiveJobs
+		line("label", "Jobs", fmt.Sprintf("%d active, %d retained", active, len(h.Jobs)-active))
 		shown := min(len(h.Jobs), 8)
 		for _, job := range h.Jobs[:shown] {
-			line(jobStates[job.State].role, job.State, job.Name, job.ID)
+			line(jobStates[job.State].role, job.State, job.details()...)
 		}
 		if more := len(h.Jobs) - shown; more > 0 {
 			line("muted", "", fmt.Sprintf("%d more jobs. Use %s info --json for the full list.", more, paths.Command))
 		}
+	}
+	mnt := h.Maintenance
+	reboot := "reboot request unknown"
+	if mnt.RebootRequested != nil {
+		reboot = "no reboot requested"
+		if *mnt.RebootRequested {
+			reboot = "reboot requested"
+		}
+	}
+	work := map[string]string{"busy": "work in progress", "unknown": "activity unknown", "no_activity_observed": "no activity observed"}
+	line("label", "Maintenance", work[mnt.Work], reboot)
+	if mnt.T3AgentSlice != "not_configured" {
+		line("label", "T3 agents", "slice "+mnt.T3AgentSlice+" · check active turns separately")
 	}
 	fmt.Fprintf(&b, "\n%s\n", w.Label("heading", "Host capacity"))
 	if m.OnlineCPUs > 0 {

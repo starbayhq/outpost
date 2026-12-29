@@ -160,7 +160,7 @@ func (o options) validate() error {
 
 // The parser accepts exactly the commands with a help entry.
 var commandHelp = map[string]string{
-	"info": " [--config PATH] [--json]\n\nShow this host, managed tools, developer jobs and resource pressure.\n" +
+	"info": " [--config PATH] [--json]\n\nShow tools, developer jobs, resource pressure and maintenance indicators.\n" +
 		"Check jobs_status before treating a JSON job list as empty.",
 	"version": " [--json]\n\nShow the release and configuration schema version.\n" +
 		"Use --json to include the target platform and supported status selectors.",

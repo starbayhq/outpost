@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"io/fs"
 	"slices"
 	"strings"
 	"testing"
@@ -52,9 +53,18 @@ type snapshot struct {
 	OS, Release, Architecture, Version, Actor string
 	Systemd                                   bool `json:"systemd_pid1"`
 	Trusted                                   bool `json:"trusted_inputs"`
-	Tools                                     []struct{ Name, State, Version string }
-	JobsStatus                                string `json:"jobs_status"`
-	Jobs                                      []map[string]string
+	Tools                                     []struct {
+		Name, State, Version string
+		Capabilities         []string
+	}
+	JobsStatus  string `json:"jobs_status"`
+	Jobs        []map[string]any
+	Maintenance struct {
+		Work   string
+		Active *int   `json:"active_jobs"`
+		Slice  string `json:"t3_agent_slice"`
+		Reboot *bool  `json:"reboot_requested"`
+	}
 }
 
 func (r snapshot) tool(name string) string {
@@ -124,7 +134,7 @@ func TestInfoDeveloperJobs(t *testing.T) {
 			t.Fatalf("%+v %v", r, f.queries)
 		}
 		for i, state := range []string{"running", "failed"} {
-			if len(r.Jobs[i]) != 3 || r.Jobs[i]["state"] != state || len(r.Jobs[i]["job_id"]) != 32 {
+			if len(r.Jobs[i]) != 3 || r.Jobs[i]["state"] != state || len(r.Jobs[i]["job_id"].(string)) != 32 {
 				t.Fatal(r.Jobs)
 			}
 		}
@@ -134,7 +144,7 @@ func TestInfoDeveloperJobs(t *testing.T) {
 				t.Fatal(out, diag)
 			}
 			for _, row := range r.Jobs {
-				if !strings.Contains(out, row["name"]+"  "+row["job_id"]) {
+				if !strings.Contains(out, fmt.Sprintf("%s  %s", row["name"], row["job_id"])) {
 					t.Fatal(out)
 				}
 			}
@@ -142,6 +152,131 @@ func TestInfoDeveloperJobs(t *testing.T) {
 		f.result.Out = listStart + `]}`
 		if empty := readInfo(t, f, extra); empty.JobsStatus != "available" || empty.Jobs == nil || len(empty.Jobs) != 0 {
 			t.Fatal(empty.Jobs)
+		}
+	}
+}
+
+func TestInfoJobDetails(t *testing.T) {
+	extra := component(outpost.AgentHelper(system.JobHelper, helperBody, "expect-id", "check"))
+	f := infoHost()
+	f.result.Out = listStart + `
+	{"name":"tests","state":"failed","job_id":"11111111111111111111111111111111","failure":{"reason":"oom-kill","message":"private-fixture"},"duration_ms":12500,"peak_memory_bytes":1572864},
+	{"name":"exit","state":"failed","job_id":"22222222222222222222222222222222","failure":{"reason":"exit-code","exit_code":42}},
+	{"name":"stopped","state":"failed","job_id":"33333333333333333333333333333333","failure":{"reason":"signal","signal":9}},
+	{"name":"slow","state":"timeout","job_id":"44444444444444444444444444444444","failure":{"reason":"timeout"},"duration_ms":0,"peak_memory_bytes":null}]}`
+	r := readInfo(t, f, extra)
+	if len(f.queries) != 1 || len(r.Jobs) != 4 || r.Maintenance.Work != "no_activity_observed" ||
+		r.Maintenance.Active == nil || *r.Maintenance.Active != 0 || r.Maintenance.Slice != "not_configured" {
+		t.Fatal(r)
+	}
+	j := r.Jobs[3]
+	if j["duration_ms"] != 12500.0 || j["peak_memory_bytes"] != 1572864.0 || j["failure"].(map[string]any)["reason"] != "oom-kill" ||
+		r.Jobs[1]["duration_ms"] != 0.0 || r.Jobs[1]["peak_memory_bytes"] != nil {
+		t.Fatal(r.Jobs)
+	}
+	out, diag := scriptCLI(t, f, extra, 0, "info", "--no-color")
+	if diag != "" || strings.Contains(out, "private-fixture") {
+		t.Fatal(out, diag)
+	}
+	for _, want := range []string{"expect-id, check", "out of memory", "12.5s", "peak 1.5 MiB", "exit 42", "signal 9"} {
+		if !strings.Contains(strings.Join(strings.Fields(out), " "), want) {
+			t.Fatal(want, out)
+		}
+	}
+}
+
+func TestInfoRejectsInvalidJobDetails(t *testing.T) {
+	for _, detail := range []string{
+		`"failure":{"reason":"private-fixture"}`, `"failure":{"reason":"timeout"}`,
+		`"failure":{"reason":"signal"}`, `"failure":{"reason":"signal","signal":65}`, `"failure":{"reason":"exit-code","exit_code":256}`,
+		`"failure":{"reason":"oom-kill","exit_code":2}`, `"duration_ms":-1`, `"peak_memory_bytes":"private-fixture"`,
+	} {
+		f := infoHost()
+		f.result.Out = listStart + strings.Replace(twoJobs, `"state":"failed"`, `"state":"failed",`+detail, 1) + `]}`
+		r := readInfo(t, f, component(outpost.JobHelper(helperBody)))
+		if r.JobsStatus != "unavailable" || r.Jobs != nil || r.Maintenance.Active != nil || r.Maintenance.Work != "unknown" {
+			t.Fatal(detail, r)
+		}
+	}
+}
+
+func TestInfoCapabilitiesRequireVerifiedContent(t *testing.T) {
+	const path = "/usr/local/bin/outpost-workspace"
+	for _, tc := range []struct {
+		what, capability string
+		edit             func(*jobHost)
+	}{
+		{"invalid label", "bad\nprivate-fixture", func(*jobHost) {}},
+		{"different bytes", "handoff", func(f *jobHost) { f.Nodes[path].Data = "newer" }},
+		{"untrusted config", "handoff", func(f *jobHost) { f.Nodes[paths.Config].UID = 1000 }},
+	} {
+		t.Run(tc.what, func(t *testing.T) {
+			f := infoHost()
+			f.File(path, helperBody, 0, 0755)
+			tc.edit(f)
+			r := readInfo(t, f, component(outpost.AgentHelper(path, helperBody, tc.capability)))
+			if r.tool("outpost-workspace") == "" || len(f.queries) != 0 {
+				t.Fatal(r)
+			}
+			for _, tool := range r.Tools {
+				if len(tool.Capabilities) != 0 {
+					t.Fatal(tool)
+				}
+			}
+		})
+	}
+}
+
+func TestInfoMaintenance(t *testing.T) {
+	const events = "/sys/fs/cgroup/user.slice/user-1000.slice/user@1000.service/app.slice/app-t3code.slice/app-t3code-agents.slice/cgroup.events"
+	t3 := func(outpost.Config) outpost.Component {
+		s := job("setup")
+		s.Name = "service"
+		return outpost.Component{Name: "t3code", Resources: []outpost.Resource{s}}
+	}
+	helper := component(outpost.JobHelper(helperBody))
+	for _, tc := range []struct{ data, slice, work string }{
+		{"populated 1\nfrozen 0\n", "populated", "busy"},
+		{"frozen 0\npopulated 0\n", "empty", "no_activity_observed"},
+		{"populated 0\npopulated 1\n", "unknown", "unknown"},
+		{"populated private-fixture\n", "unknown", "unknown"},
+		{"frozen 0\n", "unknown", "unknown"},
+		{"", "unknown", "unknown"},
+	} {
+		f := infoHost()
+		f.UID = 1000
+		f.result.Out = listStart + `]}`
+		if tc.data != "" {
+			f.File(events, tc.data, 0, 0444)
+		}
+		m := readInfo(t, f, helper, t3).Maintenance
+		if m.Active == nil || *m.Active != 0 || m.Slice != tc.slice || m.Work != tc.work || m.Reboot == nil || *m.Reboot || len(f.queries) != 1 {
+			t.Fatalf("%+v: %+v", tc, m)
+		}
+	}
+	f := infoHost()
+	f.File(paths.Reboot, "", 0, 0644)
+	stopping := strings.NewReplacer("ssh-test", "preview", "111", "333", "running", "stopping").Replace(oneJob)
+	f.result.Out = listStart + stopping + "," + twoJobs + `]}`
+	m := readInfo(t, f, helper, t3).Maintenance
+	if m.Work != "busy" || m.Slice != "unknown" || m.Active == nil || *m.Active != 2 || m.Reboot == nil || !*m.Reboot {
+		t.Fatal(m)
+	}
+	f.File(events, "populated 1\n", 0, 0444)
+	f.Errors["Stat "+paths.Reboot] = fs.ErrPermission
+	m = readInfo(t, f, t3).Maintenance
+	if m.Work != "busy" || m.Active != nil || m.Reboot != nil {
+		t.Fatal(m)
+	}
+	f.Nodes[paths.Config].UID = 1000
+	f.Calls = nil
+	m = readInfo(t, f, helper, t3).Maintenance
+	if m.Work != "unknown" || m.Active != nil || m.Slice != "unknown" {
+		t.Fatal(m)
+	}
+	for _, call := range f.Calls {
+		if slices.Contains(call.Args, events) {
+			t.Fatal(call)
 		}
 	}
 }

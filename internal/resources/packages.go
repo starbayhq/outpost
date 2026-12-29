@@ -65,7 +65,7 @@ func packageRequest(missing []string) string {
 // Apply refreshes apt lists, rechecks missing packages, and requests them with removal disabled.
 func (p Packages) Apply(ctx context.Context, s system.System) error {
 	plan, _ := ctx.Value(reviewKey{}).(*Inspection)
-	missing, err := p.requested(s, plan)
+	missing, err := p.requested(ctx, s, plan)
 	if err != nil || len(missing) == 0 {
 		return err
 	}
@@ -73,7 +73,7 @@ func (p Packages) Apply(ctx context.Context, s system.System) error {
 		return err
 	}
 	// Another package manager can finish work while apt refreshes the lists.
-	missing, err = p.requested(s, &Inspection{packages: missing})
+	missing, err = p.requested(ctx, s, &Inspection{packages: missing})
 	if err != nil || len(missing) == 0 {
 		return err
 	}
@@ -85,8 +85,12 @@ func (p Packages) Apply(ctx context.Context, s system.System) error {
 	return Command(ctx, s, 30*time.Minute, "apt-get install", system.AptInstall(missing...))
 }
 
-func (p Packages) requested(s system.Facts, plan *Inspection) ([]string, error) {
+func (p Packages) requested(ctx context.Context, s system.Facts, plan *Inspection) ([]string, error) {
 	missing, err := missingPackages(s, p.Names)
+	// Cancellation can interrupt dpkg-query before it returns complete rows.
+	if ctx.Err() != nil {
+		return nil, ctx.Err()
+	}
 	if err == nil && plan != nil {
 		// A wrapper embedding only Resource forwards the description but loses
 		// the structured list. Require the identical request in that case.

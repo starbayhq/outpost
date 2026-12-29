@@ -2,6 +2,7 @@ package resources
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"io/fs"
 	"path/filepath"
@@ -271,6 +272,20 @@ func TestPackageQueryPreservesOrderAndRechecks(t *testing.T) {
 	changes := f.Mutations()
 	if len(changes) != 2 || !slices.Equal(changes[1].Args[8:], []string{"make", "g++"}) {
 		t.Fatal(changes)
+	}
+}
+
+func TestCancelledPackageQueryStopsBeforeApt(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	f := systemtest.New()
+	f.OnQuery = func(argv []string) (system.Result, bool) {
+		cancel()
+		return system.Result{Code: -1}, true
+	}
+	p := Packages{Names: []string{"git", "make"}}
+	if err := p.Apply(ctx, f); !errors.Is(err, context.Canceled) || strings.Contains(err.Error(), "dpkg --audit") || len(f.Mutations()) != 0 {
+		t.Fatal(err, f.Calls)
 	}
 }
 

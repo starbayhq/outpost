@@ -204,7 +204,7 @@ The `t3code/service` probe checks the file digest, boot enablement, loaded path,
 
 `starbay-outpost status t3code/update` compares the verified launcher version with `serverVersion` in `~/.t3/userdata/server-runtime.json` without running T3 Code. A failed restart can leave the old server healthy. A version mismatch counts as current attention even then. It never schedules setup or a restart. Use `starbay-outpost status t3code` to check service health as well. Once the versions match, a previous nonzero update exit alone counts as history only.
 
-Setup and update also run `t3 status --json` and refuse LAN access, T3 Connect or a second service installed by T3. Run `starbay-outpost run t3code/update` from outside T3 Code only after approving a possible interruption. It uses the vendor’s stable updater and restarts only when the running version differs. Verify SSH access afterward. The extension has offline tests for setup, service checks and updates. It provides no rollback.
+Setup and update also run `t3 status --json` and refuse LAN access, T3 Connect or a second service installed by T3. Before updating, review [maintenance indicators](cli.md#before-maintenance) in `starbay-outpost info --json` and check open T3 Code turns. The updater does not wait for idle sessions. Run `starbay-outpost run t3code/update` from outside T3 Code only after approving a possible interruption. It uses the vendor’s stable updater and restarts only when the running version differs. Verify SSH access afterward. The extension has offline tests for setup, service checks and updates. It provides no rollback.
 
 ## Author contract
 

@@ -15,6 +15,7 @@ To test a release on Ubuntu, use only a disposable guest created for that run. R
 | Release controls | `bash tests/integration/test-release.sh` | Go 1.27, Bash, Python 3, `shasum`, `ssh-keygen` | A temporary directory |
 | Custom installer | `python3 -IB tests/install_custom.py` | Linux amd64 or arm64, Go, Bash, Python 3 | Personal example in a temporary filesystem fixture. Covers updates, interrupted renames, recovery, lock contention and rejected inputs |
 | Integration | `bash tests/integration/run.sh` | macOS, OrbStack, a reviewed release | Disposable guests only |
+| [Recovery](../tests/integration/README.md#offline-recovery-on-linux) | `bash tests/integration/recovery.sh` with verified inputs | Linux amd64, KVM, a stock archive and agent binary | One disposable Ubuntu VM with no network device |
 
 `TestOnlySystemAccessesHost` enforces the system boundary. It parses the module-root Go files and the Go files under `cmd`, `internal`, `extensions` and `testsupport` outside the `internal/system` package. It fails on imports of `os/exec`, `os/user`, `syscall`, `net` and `net/` packages other than `net/url` and `net/netip`; on `filepath.Walk`, `WalkDir`, `Glob`, `EvalSymlinks` and `Abs`; and on any `os` member except `Args`, `Stdin`, `Stdout`, `Stderr` and `Exit` in the module-root package, `internal/cli` and `cmd`. `TestReadOnlyBoundary` checks that the read-only wrapper refuses mutation and unlisted commands. `TestReadOnlyCommandEntryPoints` runs `doctor`, `plan` and `status` against the recording fake. `TestStockResourceIDs` pins every stock resource ID.
 
@@ -56,6 +57,31 @@ Before any guest test that downloads Rex, review [Superlogical’s terms](https:
 | `agents` | 11 agent tools | Opt in separately for jobs, shared memory budgets and task limits, out-of-memory failures, storage and inode pressure, job handoff across worktrees, cancellation by saved ID, listener evidence, Git recovery, concurrent WebKit checks, separate desktop pointers and a private viewer socket |
 
 Local guests have limits. OrbStack guests share the host kernel; they are not full virtual machines or cloud servers. On Apple Silicon, amd64 guests run translated and their `tar` cannot unpack archives, so `fresh` and `existing` stop at an archive check. Use a disposable full amd64 VM for those cases if the archive check fails. Arm64 runs natively but is an experimental platform.
+
+## Recovery results
+
+On 2026-12-29 the [offline recovery test](../tests/integration/README.md#offline-recovery-on-linux) ran on [Ubuntu 26.04 cloud image 20261212](https://cloud-images.ubuntu.com/releases/resolute/release/), kernel `7.0.0-48-generic`, under QEMU 11.1.3 with KVM, two CPUs, 2 GiB of RAM and no network device. The image matched Ubuntu’s signed SHA-256 list. Go 1.27.5 built the following `0.1.0-dev` inputs with the [release flags](#release-archives). These results apply only to these bytes.
+
+| Input | SHA-256 |
+| --- | --- |
+| Ubuntu amd64 qcow2 | `3deac6366b7ab3a2f0c60e96292362ec707ea245c8a5d3cbdff02f5afaa6f1c0` |
+| Linux amd64 stock archive | `b5893ef18cc7316f239f1c027bdb0dae96dc12067473654e7b4bab0a21b27530` |
+| Linux amd64 stock ELF | `c1ebe4370bb0684a28d65d0eb085957867975445b32f688a9b985ccb18f476df` |
+| Linux amd64 agent ELF | `a95cb239b4ada46dcaed74d603d480280451501073310d7b76c5b8d82f4bc36a` |
+
+| Ubuntu amd64 check | Observed result |
+| --- | --- |
+| Stock installation and activation | Reinstall preserved the selected version. A changed binary failed activation with exit 1. Explicit activation recovered from a simulated interruption between publishing a directory and switching the launcher. Both versions used the same executable. |
+| Stock `apply --yes --expect-plan` | SIGINT during the package step returned 1 with a cancellation message. Replaying the old ID returned 1. A fresh `plan --exit-code --json` returned 10 with the account present and packages pending. |
+| Agent job failure | A job allocating 160 MiB under a 96 MiB limit failed. `outpost-job wait` returned 1. Root and developer `info --json` returned 0 with `oom-kill`, elapsed time, peak memory and one running job matching its saved ID. Host snapshots matched. |
+| Agent helper replacement | Changing the helper suppressed its capabilities and made the job list unavailable. A test process in the T3 slice still produced `busy`. After restoring the helper, stopping the surviving job by ID left one retained result and zero active jobs. |
+| Guest reboot | `info` reported a staged reboot request. After the boot ID changed, the developer’s user manager was active before login. Root `info --json` returned 0 with the request cleared and an available, empty job list. The missing T3 slice kept `work` at `unknown`. |
+
+The runner exited 0 after guest shutdown. The temporary overlay and seed were removed. The VM used a test service in the T3 slice and enabled lingering directly in the fixture.
+
+Experimental Linux arm64 passed repeat archive builds and an independent static ELF comparison for archive `0daf6ec0001dee0f21e7e1b6cf35fd12795f987e82fe529763350873871715f3`. The agent cross-built. Neither arm64 executable ran in a guest.
+
+These checks leave the [provider and release checks](roadmap.md#before-the-first-release) open. They cover no live T3 session, package installation, remote access change, upgrade from an earlier supported release or restore of owner data.
 
 ## Release archives
 

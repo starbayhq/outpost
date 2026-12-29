@@ -15,10 +15,10 @@ var checkpoint string
 
 // Report installs read-only diagnostics for listeners, processes and worktrees.
 func Report() outpost.Resource {
-	return outpost.OwnedFile("/usr/local/bin/outpost-workspace", report, 0755)
+	return outpost.AgentHelper("/usr/local/bin/outpost-workspace", report, "json", "port", "handoff")
 }
 
 // Checkpoint installs the Git bundle save and restore command.
 func Checkpoint() outpost.Resource {
-	return outpost.OwnedFile("/usr/local/bin/outpost-checkpoint", checkpoint, 0755)
+	return outpost.AgentHelper("/usr/local/bin/outpost-checkpoint", checkpoint, "save", "restore")
 }

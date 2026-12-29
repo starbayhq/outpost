@@ -228,6 +228,8 @@ Check the effective SSH policy and test another fresh key login. Removing this o
 
 ## Reboot and verify
 
+Check [`info --json` before maintenance](cli.md#before-maintenance). Save the IDs of running jobs, review their output with the developer and arrange for work to finish or be saved. Check active T3 turns, terminals and other services separately. A job ID cannot recover a result after a reboot.
+
 Schedule the reboot yourself and keep console or rescue access available. A pending kernel upgrade can take effect on reboot. Running terminal sessions and manually started listeners end at reboot. Restart any listeners you still need and verify their exposure from outside the host.
 
 After reboot, use a fresh SSH session to run `starbay-outpost status --exit-code`, `starbay-outpost doctor` and `systemctl --failed`. Check the active SSH and UFW policies, swap and sysctl settings. If you enabled rootless Docker, check the developer’s Docker context and service. If you installed Tailscale, verify the intended network state. Inspect any failures before starting another apply.

@@ -206,7 +206,15 @@ func OwnedFile(path, content string, mode fs.FileMode, then ...[]string) Resourc
 // this opts into info running "list --json" as the developer. That command
 // must be observational. Prefer usermanager.Jobs in extension builds.
 func JobHelper(content string) Resource {
-	file := resources.RootFile{Path: system.JobHelper, Content: content, Mode: 0755, Replace: true, JobHelper: true}
+	return AgentHelper(system.JobHelper, content)
+}
+
+// AgentHelper declares a 0755 owned command. For the five standard helper paths,
+// info reports capabilities only on an exact match. At /usr/local/bin/outpost-job
+// this also opts into the same observational query as JobHelper.
+func AgentHelper(path, content string, capabilities ...string) Resource {
+	file := resources.RootFile{Path: path, Content: content, Mode: 0755, Replace: true,
+		JobHelper: path == system.JobHelper, Capabilities: slices.Clone(capabilities)}
 	return resources.WithID(file, "file:"+file.Path)
 }
 

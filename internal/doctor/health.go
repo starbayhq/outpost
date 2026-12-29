@@ -227,14 +227,24 @@ func (m *Measurements) failedUnits(s system.Facts, pidOne string) Finding {
 	return Finding{title, pass, "No failed systemd units."}
 }
 
+// RebootRequested reports the host's request, or nil if the indicator cannot be inspected.
+func RebootRequested(s system.Facts) *bool {
+	_, err := s.Stat(paths.Reboot)
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	requested := err == nil
+	return &requested
+}
+
 func reboot(s system.Facts) Finding {
 	const title = "Reboot"
-	_, err := s.Stat(paths.Reboot)
-	if errors.Is(err, fs.ErrNotExist) {
-		return Finding{title, pass, "No reboot request recorded."}
-	}
-	if err != nil {
+	requested := RebootRequested(s)
+	if requested == nil {
 		return Finding{title, unknown, "Cannot inspect the reboot indicator."}
+	}
+	if !*requested {
+		return Finding{title, pass, "No reboot request recorded."}
 	}
 	return Finding{
 		title, warn, "The host requests a reboot. Schedule it when work can be interrupted.",
