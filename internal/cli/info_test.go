@@ -253,6 +253,13 @@ func TestInfoMaintenance(t *testing.T) {
 		if m.Active == nil || *m.Active != 0 || m.Slice != tc.slice || m.Work != tc.work || m.Reboot == nil || *m.Reboot || len(f.queries) != 1 {
 			t.Fatalf("%+v: %+v", tc, m)
 		}
+		if tc.slice == "populated" {
+			var text bytes.Buffer
+			code := cli.RunContext(t.Context(), nil, []string{"info", "--no-color"}, f, nil, &text, &text, helper, t3)
+			if code != 0 || !strings.Contains(text.String(), "T3 agent processes present") || strings.Contains(text.String(), "work in progress") {
+				t.Fatal(text.String())
+			}
+		}
 	}
 	f := infoHost()
 	f.File(paths.Reboot, "", 0, 0644)

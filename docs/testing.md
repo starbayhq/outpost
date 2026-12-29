@@ -16,6 +16,7 @@ To test a release on Ubuntu, use only a disposable guest created for that run. R
 | Custom installer | `python3 -IB tests/install_custom.py` | Linux amd64 or arm64, Go, Bash, Python 3 | Personal example in a temporary filesystem fixture. Covers updates, interrupted renames, recovery, lock contention and rejected inputs |
 | Integration | `bash tests/integration/run.sh` | macOS, OrbStack, a reviewed release | Disposable guests only |
 | [Recovery](../tests/integration/README.md#offline-recovery-on-linux) | `bash tests/integration/recovery.sh` with verified inputs | Linux amd64, KVM, a stock archive and agent binary | One disposable Ubuntu VM with no network device |
+| [Agent VPS](../tests/integration/README.md#agent-vps-on-linux) | `bash tests/integration/recovery.sh --agent-vps` with verified inputs | Linux amd64, KVM, outbound downloads and an agent binary | One disposable Ubuntu VM, two SSH logins, a reboot and a local T3 turn |
 
 `TestOnlySystemAccessesHost` enforces the system boundary. It parses the module-root Go files and the Go files under `cmd`, `internal`, `extensions` and `testsupport` outside the `internal/system` package. It fails on imports of `os/exec`, `os/user`, `syscall`, `net` and `net/` packages other than `net/url` and `net/netip`; on `filepath.Walk`, `WalkDir`, `Glob`, `EvalSymlinks` and `Abs`; and on any `os` member except `Args`, `Stdin`, `Stdout`, `Stderr` and `Exit` in the module-root package, `internal/cli` and `cmd`. `TestReadOnlyBoundary` checks that the read-only wrapper refuses mutation and unlisted commands. `TestReadOnlyCommandEntryPoints` runs `doctor`, `plan` and `status` against the recording fake. `TestStockResourceIDs` pins every stock resource ID.
 
@@ -65,9 +66,9 @@ On 2026-12-29 the [offline recovery test](../tests/integration/README.md#offline
 | Input | SHA-256 |
 | --- | --- |
 | Ubuntu amd64 qcow2 | `3deac6366b7ab3a2f0c60e96292362ec707ea245c8a5d3cbdff02f5afaa6f1c0` |
-| Linux amd64 stock archive | `b5893ef18cc7316f239f1c027bdb0dae96dc12067473654e7b4bab0a21b27530` |
-| Linux amd64 stock ELF | `c1ebe4370bb0684a28d65d0eb085957867975445b32f688a9b985ccb18f476df` |
-| Linux amd64 agent ELF | `a95cb239b4ada46dcaed74d603d480280451501073310d7b76c5b8d82f4bc36a` |
+| Linux amd64 stock archive | `ddb8f82a404b1aa4fc488ca4d2d223eda7d6b01d4b74480fcaebd36ebf7b0b89` |
+| Linux amd64 stock ELF | `ce77d9994cb439db6f8feb6675b32c14d231d14034c696a8b6f5285c0fdd0863` |
+| Linux amd64 agent ELF | `ecedd1dc266b95113a151b60c648941638401c0c19ae9b0d1ab99dcee0bb2d4f` |
 
 | Ubuntu amd64 check | Observed result |
 | --- | --- |
@@ -79,9 +80,24 @@ On 2026-12-29 the [offline recovery test](../tests/integration/README.md#offline
 
 The runner exited 0 after guest shutdown. The temporary overlay and seed were removed. The VM used a test service in the T3 slice and enabled lingering directly in the fixture.
 
-Experimental Linux arm64 passed repeat archive builds and an independent static ELF comparison for archive `0daf6ec0001dee0f21e7e1b6cf35fd12795f987e82fe529763350873871715f3`. The agent cross-built. Neither arm64 executable ran in a guest.
+Experimental Linux arm64 passed repeat archive builds and an independent static ELF comparison for archive `5b14c2fddc2686a7527077d7908b7e89dbdc8d1859f460c197f8df9664057de6`. The agent cross-built. Neither arm64 executable ran in a guest.
 
-These checks leave the [provider and release checks](roadmap.md#before-the-first-release) open. They cover no live T3 session, package installation, remote access change, upgrade from an earlier supported release or restore of owner data.
+The offline drill stops before package installation and uses a test process in the T3 slice. The [agent VPS rehearsal](#agent-vps-results) covers package installation and a running T3 server.
+
+## Agent VPS results
+
+On 2026-12-29 the [agent VPS rehearsal](../tests/integration/README.md#agent-vps-on-linux) exited 0 with `--agent-vps install-rex`. It used the Ubuntu amd64 image and QEMU version [listed above](#recovery-results), two virtual CPUs and 4 GiB of RAM. The `cmd/agent-outpost` executable built with Go 1.27.5 had SHA-256 `ecedd1dc266b95113a151b60c648941638401c0c19ae9b0d1ab99dcee0bb2d4f`. The runner removed the overlay and seed after shutdown.
+
+| Check | Observed result |
+| --- | --- |
+| Fresh install | The custom installer verified the agent executable. The coding box plan returned 10. Apply with the reviewed ID returned 0. Ubuntu installed the packages without removing existing ones or changing apt sources. The developer ran `rex version` and got `rex 1.0.1`. |
+| Access and convergence | Only the eligible key reached the new account. A separate SSH login confirmed the developer UID and PATH. Sudo was denied. Plan, status and repeat apply returned 0. Apply reported nothing to change. |
+| After reboot | The developer’s user manager and T3 service were active before the developer logged in. The original test key worked against the same host key. Plan and status returned 0. |
+| Reconnection | With the external interface down, T3 Code 0.1.17 and Codex 0.175.0 started a turn against the local model fixture. A new CLI process saw the same running turn after the launch client exited. With zero supervised jobs, `info` reported T3 agent processes. |
+| Independent cancellation | A concurrent supervised job raised `active_jobs` to one. Stopping it by saved ID returned the count to zero. The original T3 run stayed active. |
+| Service interruption | After the T3 service stopped and started, the same thread continued with a new run ID and completed with the fixture’s response. The agent slice was still populated immediately afterwards. This is why [maintenance activity](cli.md#before-maintenance) distinguishes processes from turns. |
+
+The SSH daemon listened on guest loopback for both logins. The model fixture required no account. This run leaves the [provider and release checks](roadmap.md#before-the-first-release) open, including external SSH and firewall policy, client pairing, provider authentication, upgrades from a supported release and restoring owner data.
 
 ## Release archives
 

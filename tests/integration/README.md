@@ -1,6 +1,6 @@
 # Integration tests
 
-The Starbay Outpost suite has ten stock scenarios in four independent guest groups and a separate group for optional developer helpers. Each group creates an isolated OrbStack machine with a synthetic default login. A failure stops later scenarios that depend on that guest. The remaining groups still run. A separate [offline recovery test](#offline-recovery-on-linux) uses a full VM.
+The Starbay Outpost suite has ten stock scenarios in four independent guest groups and a separate group for optional developer helpers. Each group creates an isolated OrbStack machine with a synthetic default login. A failure stops later scenarios that depend on that guest. The remaining groups still run. On Linux, [offline recovery](#offline-recovery-on-linux) and the [agent VPS rehearsal](#agent-vps-on-linux) each use a fresh full VM.
 
 ## Run the suite
 
@@ -49,6 +49,23 @@ The runner verifies the inputs and boots a new `outpost-it-` overlay with a read
 The guest exercises the stock installer’s activation fixtures. It interrupts a reviewed apply after account creation, retries with the stale plan ID and checks the new plan. It stops before package installation. The guest installs the agent binary and job helper as fixtures for the remaining checks. It forces one job over its memory limit, checks a surviving job by ID and compares host snapshots around root and developer `info` calls. A test service populates the T3 agent slice.
 
 The guest changes and restores the helper, stops the survivor by ID, simulates a reboot request and reboots. A one-shot service checks for a new boot ID, an active user manager before login, a cleared request and an empty job list. The host requires success markers from both boots on a separate serial port. See [recovery results](../../docs/testing.md#recovery-results) for the scope of an observed pass.
+
+## Agent VPS on Linux
+
+Run the same KVM runner with `--agent-vps` for [first installation](scenarios/13-agent-vps.sh) and [T3 Code](scenarios/14-t3code.sh). Use the verified Ubuntu image from the [offline test](#offline-recovery-on-linux) and a reviewed [agent build](../../docs/agent-vps.md#build-and-review). The second argument is required. Choose `preserve-rex` to reserve the Rex launcher with a foreign symlink. Choose `install-rex` only after accepting [Superlogical’s terms](https://www.superlogical.com/terms) and checking SSE4.2 support.
+
+```sh
+bash tests/integration/recovery.sh --agent-vps preserve-rex \
+  "$image" "$image_sha256" "$agent" "$agent_elf_sha256"
+```
+
+Allow two virtual CPUs, 4 GiB of guest RAM and a sparse 20 GiB disk. The runner limits QEMU to 30 minutes. The guest uses outbound networking to install Ubuntu packages and download pinned tools. It has no host port forwards, host filesystems, operator keys or provider credentials. The test account and temporary SSH keys belong only to this guest.
+
+1. Install the custom binary, check its digest and components, install the [coding box configuration](../../examples/personal/coding-box.toml) and apply the complete pending plan by ID. Verify the account, eligible key, unchanged apt sources, packages, Workbench, developer PATH and sudo denial. Run a second apply and require a clean plan.
+2. Reboot. Before the first developer login, check the user manager and T3 service. Verify the boot ID changed and the SSH host key stayed the same. Connect as the developer again using the original disposable client key. Both connections use a separate loopback SSH daemon.
+3. Disconnect the guest’s uplink. Use the installed T3 Code and Codex clients with a [loopback model fixture](guest/t3-model.py). Observe a running turn from a new client, check activity with and without a supervised job and stop only that job by ID. Restart the T3 service and require the same thread to finish on a new run. Review the process observation after completion separately from the thread result.
+
+The host requires success markers for installation, repeat apply, reconnection and the T3 check. Keep failed boot logs private. [Recorded results](../../docs/testing.md#agent-vps-results)
 
 ## Isolation and local checks
 

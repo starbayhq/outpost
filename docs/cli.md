@@ -203,7 +203,9 @@ Review `maintenance` before an update or reboot. Earlier builds may omit it. The
 | `work` | `busy` if a job is active or the T3 slice is populated. Otherwise `unknown` if the job list or configured T3 observation is unavailable. `no_activity_observed` means the available checks found no activity. |
 | `reboot_requested` | `true` or `false` from the same Ubuntu indicator as `doctor`. `null` if the check failed. This is independent of `work`. |
 
-T3 can run without [agent scopes](https://github.com/pingdotgg/t3code/blob/v0.1.17/apps/server/src/process/agentScope.ts#L220-L249). An empty slice cannot rule out a turn waiting for input. Check T3 sessions, terminals and other services separately. Verify any unknowns and confirm the scope of an interruption with the owner. A quiet snapshot never authorizes a restart.
+The [agent VPS test](testing.md#agent-vps-results) observed a populated T3 slice immediately after a turn completed. With no active job, the text report says `T3 agent processes present`. Check the thread in T3 before deciding whether it still needs time to finish.
+
+T3 can also run without [agent scopes](https://github.com/pingdotgg/t3code/blob/v0.1.17/apps/server/src/process/agentScope.ts#L220-L249). An empty slice cannot rule out a turn waiting for input. Check T3 sessions, terminals and other services separately. Verify any unknowns and confirm the scope of an interruption with the owner. A quiet snapshot never authorizes a restart.
 
 ### init
 

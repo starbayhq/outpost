@@ -6,6 +6,8 @@ Before downloading Rex, review [Superlogical’s license](https://www.superlogic
 
 These are the [pins compiled into Outpost](../internal/components/pins.go). Each SHA-256 covers the download before decompression.
 
+Rex review on 2026-12-29 confirmed that the [stable release feed](https://blob.superlogical.com/api/releases/rex/stable) still lists 1.0.1. The release commit, Linux archive URLs and SHA-256 values match both pins below.
+
 | Tool and version | Linux | Format | Download | SHA-256 | Launcher |
 | --- | --- | --- | --- | --- | --- |
 | mise 2026.12.6 | amd64 | raw | [mise-v2026.12.6-linux-x64](https://github.com/jdx/mise/releases/download/v2026.12.6/mise-v2026.12.6-linux-x64) | `78c52668fc94bc7e4b82a902f9a192f80296edd7a04990c4ff4da47d174ccdef` | `/usr/local/bin/mise` |

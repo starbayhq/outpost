@@ -280,7 +280,11 @@ func (h hostInfo) render(w output.Writer, out io.Writer, extras []string, m doct
 			reboot = "reboot requested"
 		}
 	}
-	work := map[string]string{"busy": "work in progress", "unknown": "activity unknown", "no_activity_observed": "no activity observed"}
+	busy := "T3 agent processes present"
+	if mnt.ActiveJobs != nil && *mnt.ActiveJobs > 0 {
+		busy = "active jobs"
+	}
+	work := map[string]string{"busy": busy, "unknown": "activity unknown", "no_activity_observed": "no activity observed"}
 	line("label", "Maintenance", work[mnt.Work], reboot)
 	if mnt.T3AgentSlice != "not_configured" {
 		line("label", "T3 agents", "slice "+mnt.T3AgentSlice+" · check active turns separately")

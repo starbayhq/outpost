@@ -11,6 +11,10 @@ comm -23 "$work/installed-before" "$work/installed-after" >"$work/removed"
 [[ -L /usr/local/bin/fd && $(readlink /usr/local/bin/fd) == /usr/bin/fdfind ]]
 while read -r launcher folder; do
     link=/usr/local/bin/$launcher
+    if [[ $launcher == rex && ${1:-} == preserve-rex ]]; then
+        [[ $(readlink "$link") == /usr/bin/false && ! -e /opt/outpost/$folder ]]
+        continue
+    fi
     dir=/opt/outpost/$folder
     [[ -L $link && $(stat -c '%u:%g' "$link") == 0:0 && -d $dir && ! -L $dir ]]
     real=$(realpath -e "$link")
@@ -23,7 +27,9 @@ gh gh-2.106.1
 rex rex-1.0.1
 codex codex-0.175.0
 TOOLS
-as_dev /usr/local/bin/rex version | grep -Fx 'rex 1.0.1'
+if [[ ${1:-} != preserve-rex ]]; then
+    as_dev /usr/local/bin/rex version | grep -Fx 'rex 1.0.1'
+fi
 as_dev python3 -IB - <<'PY'
 import os, tomllib
 from pathlib import Path
