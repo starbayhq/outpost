@@ -141,6 +141,11 @@ func readRootKeys(s system.Facts, sources []string, settings map[string]string) 
 			return keySeed{reason: "Cannot read a root authorized key file."}
 		}
 		for line := range strings.SplitSeq(string(data), "\n") {
+			// DigitalOcean's agent adds a temporary key for each web console login and
+			// removes it by this ending. A copy would keep it valid for good.
+			if strings.HasSuffix(strings.TrimSpace(line), "dotty_ssh") {
+				continue
+			}
 			keyType, key := plainKey(line)
 			if key != "" && !seen[key] && acceptedKey(settings, keyType, key) {
 				seen[key] = true

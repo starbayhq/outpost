@@ -86,29 +86,30 @@ func TestPlainKeyFields(t *testing.T) {
 	}
 }
 
+func testRSAKey(bits int) string {
+	blob := binary.BigEndian.AppendUint32(nil, 7)
+	blob = append(blob, "ssh-rsa\x00\x00\x00\x03\x01\x00\x01"...)
+	blob = binary.BigEndian.AppendUint32(blob, uint32(bits/8+1))
+	blob = append(append(blob, 0, 0x80), make([]byte, bits/8-1)...)
+	return "ssh-rsa " + base64.StdEncoding.EncodeToString(blob)
+}
+
 // sshd ignores a key its policy refuses, so that key must not count as root's way in.
 func TestRootKeyPolicy(t *testing.T) {
-	rsa := func(bits int) string {
-		blob := binary.BigEndian.AppendUint32(nil, 7)
-		blob = append(blob, "ssh-rsa\x00\x00\x00\x03\x01\x00\x01"...)
-		blob = binary.BigEndian.AppendUint32(blob, uint32(bits/8+1))
-		blob = append(append(blob, 0, 0x80), make([]byte, bits/8-1)...)
-		return "ssh-rsa " + base64.StdEncoding.EncodeToString(blob)
-	}
 	const algorithms, methods = "pubkeyacceptedalgorithms ssh-ed25519,", "authenticationmethods any"
 	ed := systemtest.TestKey()
 	for _, tc := range []struct {
 		name, key, from, to, reason string
 	}{
 		{name: "stock Ed25519", key: ed},
-		{name: "stock RSA", key: rsa(2048)},
-		{"one RSA signature", rsa(2048), "rsa-sha2-512,", "", ""},
+		{name: "stock RSA", key: testRSAKey(2048)},
+		{"one RSA signature", testRSAKey(2048), "rsa-sha2-512,", "", ""},
 		{"key type refused", ed, algorithms, "pubkeyacceptedalgorithms ", "that sshd accepts"},
 		{"only a certificate accepted", ed, algorithms, "pubkeyacceptedalgorithms ssh-ed25519-cert-v01@openssh.com,", "that sshd accepts"},
 		{"algorithms unknown", ed, "pubkeyacceptedalgorithms", "other", "that sshd accepts"},
-		{"RSA with SHA-1 only", rsa(2048), "rsa-sha2-512,rsa-sha2-256", "ssh-rsa", "that sshd accepts"},
-		{"RSA below limit", rsa(2048), "requiredrsasize 1024", "requiredrsasize 3072", "that sshd accepts"},
-		{"RSA limit unknown", rsa(2048), "requiredrsasize 1024\n", "", "that sshd accepts"},
+		{"RSA with SHA-1 only", testRSAKey(2048), "rsa-sha2-512,rsa-sha2-256", "ssh-rsa", "that sshd accepts"},
+		{"RSA below limit", testRSAKey(2048), "requiredrsasize 1024", "requiredrsasize 3072", "that sshd accepts"},
+		{"RSA limit unknown", testRSAKey(2048), "requiredrsasize 1024\n", "", "that sshd accepts"},
 		{"public key alternative", ed, methods, "authenticationmethods publickey,password publickey", ""},
 		{"second factor", ed, methods, "authenticationmethods publickey,password", "AuthenticationMethods"},
 		{"two keys", ed, methods, "authenticationmethods publickey,publickey", "AuthenticationMethods"},
@@ -130,6 +131,23 @@ func TestRootKeyPolicy(t *testing.T) {
 				t.Fatalf("reason %q, want %q", reason, tc.reason)
 			}
 		})
+	}
+}
+
+func TestProviderConsoleKeySkipped(t *testing.T) {
+	f := newAccountHost()
+	file := f.Nodes[paths.AuthorizedKeys("/root")]
+	console := systemtest.TestKey() + ` {"os_user":"root","actor_email":"dev@example.com","expire_at":"2026-01-01T00:00:00Z"}-dotty_ssh`
+	for _, end := range []string{"\n", "\r\n"} {
+		file.Data = "# Added and Managed by DigitalOcean Droplet Agent" + end + console + end
+		if reason := RootKeyLogin(f, rootSSHQuery); !strings.Contains(reason, "no supported plain public keys") {
+			t.Fatalf("a temporary console key counts as a root login: %q", reason)
+		}
+	}
+	owner := testRSAKey(2048)
+	file.Data = owner + "\n" + console + "\n"
+	if k := rootKeys(f, rootSSHQuery); string(k.data) != owner+"\n" || len(k.counts) != 1 {
+		t.Fatalf("copied %q", k.data)
 	}
 }
 
