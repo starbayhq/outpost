@@ -50,6 +50,42 @@ The guest exercises the stock installer’s activation fixtures. It interrupts a
 
 The guest changes and restores the helper, stops the survivor by ID, simulates a reboot request and reboots. A one-shot service checks for a new boot ID, an active user manager before login, a cleared request and an empty job list. The host requires success markers from both boots on a separate serial port. See [recovery results](../../docs/testing.md#recovery-results) for the scope of an observed pass.
 
+## Restore onto a second guest
+
+Use `restore.sh` for a synthetic backup whose reader needs a fresh machine. It boots two separate Ubuntu amd64 overlays with KVM, two CPUs, 4 GiB of RAM, a 24 GiB virtual disk each and only loopback. Only one guest runs at a time. Prepare a reviewed qcow2 cloud image and a trusted, uncompressed tar fixture with `scenario.sh` at its root. The fixture runs as root inside each guest. Include only disposable data, offline dependencies and the software under test. Never use real backups or credentials.
+
+On Linux, as an unprivileged user, install QEMU, bsdtar, e2fsprogs and GNU coreutils ahead of time. Choose a private disk-backed `XDG_CACHE_HOME`. Supply the trusted SHA-256 for each input. The runner checks both before boot.
+
+```sh
+bash tests/integration/restore.sh "$IMAGE" "$IMAGE_SHA256" "$FIXTURE" "$FIXTURE_SHA256"
+```
+
+Each guest unpacks its own copy in `/fixture` and runs `bash scenario.sh PHASE /transfer`. Start the script with `set -euo pipefail` and `source /mnt/guard`. Refuse a missing marker, unexpected phase or occupied destination. Keep all services on loopback.
+
+- For `backup`, write representative data through the application, run its backup and save the archive and expected checksums under `/transfer` (256 MiB ext4). Keep the expected application values in the reviewed fixture.
+- For `restore`, the same transfer disk is read-only. Check the digest and prerequisites, restore to the new guest, start the application and verify the saved values through it. Exit nonzero if any check fails. A health endpoint alone cannot establish that the data came back.
+
+Both phases must pass. The runner reports whole seconds for the script through unmount (`scenario_seconds`) and for boot through shutdown (`guest_seconds`). It removes its overlays, transfer disk and fixture copy and keeps a private boot log only on failure. A pass applies to the tested fixture. Record any untested remote storage, retention, sign-in and recovery credentials separately.
+
+### Try a workspace checkpoint
+
+From the checkout root, review the [fixture](fixtures/restore/scenario.sh) and [checkpoint helper](../../extensions/workspace/scripts/outpost-checkpoint). Set `IMAGE` and `IMAGE_SHA256` using the verified Ubuntu image from the [offline recovery test](#offline-recovery-on-linux). Run the following in Bash with GNU tar. The fixture needs Git and Python 3.11 or newer in the image.
+
+```bash
+(
+  set -euo pipefail
+  umask 077
+  fixture=$(mktemp "${XDG_CACHE_HOME:-$HOME/.cache}/checkpoint.XXXXXXXX")
+  trap 'rm -f -- "$fixture"' EXIT
+  tar -cf "$fixture" -C tests/integration/fixtures/restore scenario.sh \
+    -C "$PWD/extensions/workspace/scripts" outpost-checkpoint
+  digest=$(sha256sum < "$fixture" | cut -d' ' -f1)
+  bash tests/integration/restore.sh "$IMAGE" "$IMAGE_SHA256" "$fixture" "$digest"
+)
+```
+
+The first guest saves a checkpoint as `dev`. The second checks the original commit, staged and unstaged content, one selected new file and the omission of another. The test stores the receipt beside the bundle to exercise the transfer. Keep the digest separately for a real checkpoint.
+
 ## Agent VPS on Linux
 
 Run the same KVM runner with `--agent-vps` for [first installation](scenarios/13-agent-vps.sh) and [T3 Code](scenarios/14-t3code.sh). Use the verified Ubuntu image from the [offline test](#offline-recovery-on-linux) and a reviewed [agent build](../../docs/agent-vps.md#build-and-review). The second argument is required. Choose `preserve-rex` to reserve the Rex launcher with a foreign symlink. Choose `install-rex` only after accepting [Superlogical’s terms](https://www.superlogical.com/terms) and checking SSE4.2 support.

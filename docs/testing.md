@@ -16,6 +16,7 @@ To test a release on Ubuntu, use only a disposable guest created for that run. R
 | Custom installer | `python3 -IB tests/install_custom.py` | Linux amd64 or arm64, Go, Bash, Python 3 | Personal example in a temporary filesystem fixture. Covers updates, interrupted renames, recovery, lock contention and rejected inputs |
 | Integration | `bash tests/integration/run.sh` | macOS, OrbStack, a reviewed release | Disposable guests only |
 | [Recovery](../tests/integration/README.md#offline-recovery-on-linux) | `bash tests/integration/recovery.sh` with verified inputs | Linux amd64, KVM, a stock archive and agent binary | One disposable Ubuntu VM with no network device |
+| [Fresh-host restore](../tests/integration/README.md#restore-onto-a-second-guest) | `bash tests/integration/restore.sh` with a verified image and synthetic fixture | Linux amd64, KVM, QEMU, bsdtar, e2fsprogs | Two offline Ubuntu guests with a read-only transfer disk on restore |
 | [Agent VPS](../tests/integration/README.md#agent-vps-on-linux) | `bash tests/integration/recovery.sh --agent-vps` with verified inputs | Linux amd64, KVM, outbound downloads and an agent binary | One disposable Ubuntu VM, two SSH logins, a reboot and a local T3 turn |
 
 `TestOnlySystemAccessesHost` enforces the system boundary. It parses the module-root Go files and the Go files under `cmd`, `internal`, `extensions` and `testsupport` outside the `internal/system` package. It fails on imports of `os/exec`, `os/user`, `syscall`, `net` and `net/` packages other than `net/url` and `net/netip`; on `filepath.Walk`, `WalkDir`, `Glob`, `EvalSymlinks` and `Abs`; and on any `os` member except `Args`, `Stdin`, `Stdout`, `Stderr` and `Exit` in the module-root package, `internal/cli` and `cmd`. `TestReadOnlyBoundary` checks that the read-only wrapper refuses mutation and unlisted commands. `TestReadOnlyCommandEntryPoints` runs `doctor`, `plan` and `status` against the recording fake. `TestStockResourceIDs` pins every stock resource ID.
@@ -83,6 +84,10 @@ The runner exited 0 after guest shutdown. The temporary overlay and seed were re
 Experimental Linux arm64 passed repeat archive builds and an independent static ELF comparison for archive `5b14c2fddc2686a7527077d7908b7e89dbdc8d1859f460c197f8df9664057de6`. The agent cross-built. Neither arm64 executable ran in a guest.
 
 The offline drill stops before package installation and uses a test process in the T3 slice. The [agent VPS rehearsal](#agent-vps-results) covers package installation and a running T3 server.
+
+### Fresh-host checkpoint restore
+
+On 2026-12-29 the [checkpoint fixture](../tests/integration/README.md#try-a-workspace-checkpoint) passed on two separate offline overlays of the Ubuntu amd64 image above. Backup took 13 seconds and restore took 14 seconds including boot and shutdown. The recovered checkout had the original detached HEAD, the staged and unstaged versions of the same file and only the selected untracked file. The transfer disk was read-only on the second guest. The tested `outpost-checkpoint` had SHA-256 `9627d5f7baa881192bdb605761e3d8933dc66014e54e56da9ab079bfadac3466`.
 
 ## Agent VPS results
 
